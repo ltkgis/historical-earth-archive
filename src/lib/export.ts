@@ -1,0 +1,145 @@
+import { CATEGORY_LABELS, type MediaItem } from "./types";
+
+export function absoluteUrl(origin: string, value: string | null): string | null {
+  if (!value) return null;
+  if (value.startsWith("https://") || value.startsWith("http://")) return value;
+  if (value.startsWith("/")) return `${origin}${value}`;
+  return value;
+}
+
+export function streetViewUrl(item: MediaItem): string | null {
+  if (item.street_view_url) return item.street_view_url;
+  if (item.lat === null || item.lon === null) return null;
+  const heading = item.camera_heading_deg;
+  const base = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${item.lat},${item.lon}`;
+  return heading === null ? base : `${base}&heading=${heading}`;
+}
+
+export function flatProperties(item: MediaItem, origin: string) {
+  return {
+    id: item.id,
+    title: item.title,
+    capture_year: item.capture_year,
+    date_label: item.date_label || item.capture_date,
+    date_precision: item.date_precision,
+    media_type: item.media_type,
+    category: item.category ? CATEGORY_LABELS[item.category] ?? item.category : null,
+    category_id: item.category,
+    latitude: item.lat,
+    longitude: item.lon,
+    elevation_m: item.elevation_m,
+    bearing_deg: item.camera_heading_deg,
+    media_url: absoluteUrl(origin, item.image_url),
+    source_url: item.source_url,
+    license: item.license,
+    contributor_name: item.contributor_name,
+    street_view_url: streetViewUrl(item),
+    streetview_url: streetViewUrl(item),
+    description: item.description,
+    evidence_notes: item.evidence_notes || item.provenance,
+    capture_date: item.capture_date,
+    fov_deg: item.fov_deg,
+    confidence: item.confidence,
+    verification_status: item.verification_status,
+    contributor_handle: item.contributor_handle,
+    collection_name: item.collection_name,
+  };
+}
+
+export function toGisFeature(item: MediaItem, origin: string) {
+  return {
+    type: "Feature" as const,
+    id: item.id,
+    geometry:
+      item.lat !== null && item.lon !== null
+        ? { type: "Point" as const, coordinates: [item.lon, item.lat] }
+        : null,
+    properties: flatProperties(item, origin),
+  };
+}
+
+function xmlEscape(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function toKml(items: MediaItem[], origin: string): string {
+  const placemarks = items
+    .filter((item) => item.lat !== null && item.lon !== null)
+    .map((item) => {
+      const props = flatProperties(item, origin);
+      const thumb = props.media_url
+        ? `<img src="${xmlEscape(props.media_url)}" width="240" alt="${xmlEscape(item.title)}"/>`
+        : "";
+      const source = item.source_url
+        ? `<p><a href="${xmlEscape(item.source_url)}">Source record</a></p>`
+        : "";
+      const street = props.streetview_url
+        ? `<p><a href="${xmlEscape(props.streetview_url)}">Compare in Street View</a></p>`
+        : "";
+      const yearLabel = item.date_label || (item.capture_year === null ? "date unknown" : String(item.capture_year));
+      const bearing = item.camera_heading_deg === null ? "" : `<p>Bearing ${xmlEscape(String(item.camera_heading_deg))}°</p>`;
+      const description = `<![CDATA[${thumb}<p><strong>${xmlEscape(item.title)}</strong></p><p>${xmlEscape(yearLabel)} · ${xmlEscape(item.contributor_name)}</p>${bearing}<p>${xmlEscape(item.description || props.evidence_notes || "")}</p>${source}${street}]]>`;
+      const timestamp = item.capture_year === null ? "" : `<TimeStamp><when>${item.capture_year}</when></TimeStamp>`;
+      return `    <Placemark>
+      <name>${xmlEscape(item.title)}</name>
+      ${timestamp}
+      <description>${description}</description>
+      <Point><coordinates>${item.lon},${item.lat},${item.elevation_m ?? 0}</coordinates></Point>
+    </Placemark>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Primary-Source Visual History of Earth</name>
+    <description>Approved historical photo and film pins, 1826–present.</description>
+${placemarks}
+  </Document>
+</kml>
+`;
+}
+
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? "" : String(value);
+  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+export function toCsv(items: MediaItem[], origin: string): string {
+  const headers = [
+    "id",
+    "title",
+    "capture_year",
+    "date_label",
+    "date_precision",
+    "media_type",
+    "category",
+    "latitude",
+    "longitude",
+    "elevation_m",
+    "bearing_deg",
+    "media_url",
+    "source_url",
+    "license",
+    "contributor_name",
+    "street_view_url",
+    "description",
+    "evidence_notes",
+  ];
+  const rows = items
+    .filter((item) => item.lat !== null && item.lon !== null)
+    .map((item) => {
+      const props = flatProperties(item, origin);
+      return headers.map((key) => csvCell(props[key as keyof typeof props])).join(",");
+    });
+  return `\uFEFF${headers.join(",")}\n${rows.join("\n")}\n`;
+}
+
+export function requestOrigin(request: Request): string {
+  return new URL(request.url).origin;
+}

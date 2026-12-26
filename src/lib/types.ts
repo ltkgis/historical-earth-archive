@@ -1,0 +1,113 @@
+export const SUBJECT_TAGS = [
+  "glacier",
+  "coastline",
+  "forest",
+  "river",
+  "urban",
+  "geology",
+  "monument",
+  "agriculture",
+] as const;
+
+export const MEDIA_TYPES = ["photo", "film_clip", "film_still"] as const;
+export const ALTERATION_FLAGS = ["unedited_scan", "restored", "ai_upscaled"] as const;
+export const VERIFICATION_STATUSES = [
+  "exact_georeferenced",
+  "community_verified",
+  "candidate",
+  "unplaced",
+] as const;
+export const ORIGINAL_FORMATS = ["8mm", "16mm", "35mm", "glass_plate", "print", "slide"] as const;
+export const LICENSES = [
+  "public_domain",
+  "cc_by_4_owner",
+  "external_embed_only",
+] as const;
+export const DATE_PRECISIONS = ["day", "month", "year", "decade", "circa"] as const;
+
+export const CATEGORIES = [
+  { id: "forest_ecology", label: "Forest & Ecology (e.g., Piñon-Juniper)" },
+  { id: "glaciers_snowpack", label: "Glaciers & Snowpack" },
+  { id: "coastlines_hydrology", label: "Coastlines & Hydrology" },
+  { id: "urban_architecture", label: "Urban & Architecture" },
+  { id: "home_movies_family", label: "Home Movies & Family Archives" },
+  { id: "landmarks_roads", label: "Landmarks & Roads" },
+  { id: "civic_property_land_use", label: "Civic, Property & Land Use" },
+] as const;
+
+export const CATEGORY_IDS = CATEGORIES.map((item) => item.id);
+
+export type SubjectTag = (typeof SUBJECT_TAGS)[number];
+export type MediaType = (typeof MEDIA_TYPES)[number];
+export type AlterationFlag = (typeof ALTERATION_FLAGS)[number];
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+export type OriginalFormat = (typeof ORIGINAL_FORMATS)[number];
+export type License = (typeof LICENSES)[number];
+export type CategoryId = (typeof CATEGORIES)[number]["id"];
+
+export type MediaItem = {
+  id: string;
+  collection_id: string | null;
+  title: string;
+  media_type: MediaType;
+  capture_date: string | null;
+  capture_date_end: string | null;
+  date_precision: string;
+  capture_year: number | null;
+  date_label: string | null;
+  description: string | null;
+  street_view_url: string | null;
+  lat: number | null;
+  lon: number | null;
+  spatial_accuracy_m: number | null;
+  camera_heading_deg: number | null;
+  original_format: string | null;
+  alteration_flag: AlterationFlag;
+  verification_status: VerificationStatus;
+  license: License;
+  rights_attestation: boolean;
+  provenance: string | null;
+  source_url: string | null;
+  image_url: string | null;
+  embed_url: string | null;
+  subject_tags: string[];
+  category: string | null;
+  elevation_m: number | null;
+  fov_deg: number | null;
+  confidence: number | null;
+  evidence_notes: string | null;
+  contributor_name: string;
+  contributor_handle: string | null;
+  collection_name: string | null;
+  moderation_status: string;
+  created_at: string;
+};
+
+export type Verification = {
+  id: string;
+  media_item_id: string;
+  action: string;
+  note: string | null;
+  suggested_lat: number | null;
+  suggested_lon: number | null;
+  suggested_heading_deg: number | null;
+  created_at: string;
+};
+
+export type ContributorRoll = {
+  contributor_name: string;
+  contributor_handle: string | null;
+  pin_count: number;
+  verified_count: number;
+  earliest_year: number;
+};
+
+export const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
+  CATEGORIES.map((item) => [item.id, item.label]),
+);
+
+export const LICENSE_LABELS: Record<License, string> = {
+  public_domain: "Public Domain — pre-1929 / US Gov / expired",
+  cc_by_4_owner: "Original Owner / Family Archive — CC BY 4.0",
+  external_embed_only: "External Public Link / Embed Only",
+};
