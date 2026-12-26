@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { parseRouteCoords } from "./route";
 import type { MediaItem, Verification } from "./types";
 
 function asTags(value: unknown): string[] {
@@ -45,7 +46,9 @@ export function mapItem(row: Record<string, unknown>): MediaItem {
     provenance: row.provenance ? String(row.provenance) : null,
     source_url: row.source_url ? String(row.source_url) : null,
     image_url: row.image_url ? String(row.image_url) : null,
+    video_url: row.video_url ? String(row.video_url) : null,
     embed_url: row.embed_url ? String(row.embed_url) : null,
+    route_coords: parseRouteCoords(row.route_json ?? row.route_coords),
     subject_tags: asTags(row.subject_tags),
     category: row.category ? String(row.category) : null,
     elevation_m: row.elevation_m === null || row.elevation_m === undefined ? null : Number(row.elevation_m),
@@ -120,7 +123,9 @@ export function toFeature(item: MediaItem) {
       provenance: item.provenance,
       source_url: item.source_url,
       image_url: item.image_url,
+      video_url: item.video_url,
       embed_url: item.embed_url,
+      route_coords: item.route_coords,
       subject_tags: item.subject_tags,
       contributor_name: item.contributor_name,
       contributor_handle: item.contributor_handle,

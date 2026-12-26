@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl, { GeoJSONSource, Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
+import type { MeasurePoint } from "@/lib/measure";
+import { interpolateAlongRoute, type RouteCoord } from "@/lib/route";
 
 const COLORS: Record<string, string> = {
   exact_georeferenced: "#0f7a4d",
@@ -103,12 +105,40 @@ function styleFor(basemap: Basemap): maplibregl.StyleSpecification {
     layers.push({ id: "osm", type: "raster", source: "osm" });
   }
 
+  sources["terrain-dem"] = {
+    type: "raster-dem",
+    tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+    encoding: "terrarium",
+    tileSize: 256,
+    maxzoom: 15,
+    attribution: "Terrain tiles: Mapzen, USGS 3DEP, and AWS Open Data",
+  };
+
   return {
     version: 8,
     glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
     sources,
     layers,
   };
+}
+
+function applyTerrain(map: Map, enabled: boolean) {
+  if (!map.getSource("terrain-dem")) {
+    map.addSource("terrain-dem", {
+      type: "raster-dem",
+      tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+      encoding: "terrarium",
+      tileSize: 256,
+      maxzoom: 15,
+      attribution: "Terrain tiles: Mapzen, USGS 3DEP, and AWS Open Data",
+    });
+  }
+  if (enabled) {
+    map.setProjection({ type: "mercator" });
+    map.setTerrain({ source: "terrain-dem", exaggeration: 1.25 });
+  } else if (map.getTerrain()) {
+    map.setTerrain(null);
+  }
 }
 
 function destination(lon: number, lat: number, bearingDeg: number, distM: number): [number, number] {
@@ -172,6 +202,8 @@ function pinsGeojson(items: MediaItem[]): GeoJSON.FeatureCollection {
           id: item.id,
           title: item.title,
           status: item.verification_status,
+          year: item.capture_year ?? item.date_label ?? "n.d.",
+          label: `${item.title} (${item.capture_year ?? item.date_label ?? "n.d."})`,
         },
         geometry: { type: "Point" as const, coordinates: [item.lon as number, item.lat as number] },
       })),
@@ -186,32 +218,58 @@ export function MapView({
   items,
   localGeojson,
   globe,
+  terrain,
   basemap,
   placing,
+  measuring,
+  measureMode,
+  measurePoints,
   focus,
   clusterPins,
   nlcdEnabled,
   nlcdYear,
   nlcdOpacity,
+  nlcdSwipe,
+  nlcdYearLeft,
+  selectedId,
+  routePlayback,
+  drawingRoute,
+  routeDraft,
   onSelect,
   onPlace,
+  onMeasure,
+  onRoutePoint,
   onZoom,
   onBounds,
+  onNlcdSwipe,
 }: {
   items: MediaItem[];
   localGeojson: { type: string; features?: unknown[] } | null;
   globe: boolean;
+  terrain: boolean;
   basemap: Basemap;
   placing: boolean;
+  measuring: boolean;
+  measureMode: "distance" | "area";
+  measurePoints: MeasurePoint[];
   focus: MapFocus | null;
   clusterPins: boolean;
   nlcdEnabled: boolean;
   nlcdYear: number;
   nlcdOpacity: number;
+  nlcdSwipe: boolean;
+  nlcdYearLeft: number;
+  selectedId: string | null;
+  routePlayback: { id: string; progress: number } | null;
+  drawingRoute: boolean;
+  routeDraft: RouteCoord[];
   onSelect: (id: string) => void;
   onPlace: (lat: number, lon: number) => void;
+  onMeasure: (lat: number, lon: number) => void;
+  onRoutePoint: (lon: number, lat: number) => void;
   onZoom: (zoom: number) => void;
   onBounds: (bounds: MapBounds) => void;
+  onNlcdSwipe: (ratio: number) => void;
 }) {
   const root = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Map | null>(null);
@@ -221,18 +279,54 @@ export function MapView({
   const onZoomRef = useRef(onZoom);
   const onBoundsRef = useRef(onBounds);
   const placingRef = useRef(placing);
+  const measuringRef = useRef(measuring);
+  const measureModeRef = useRef(measureMode);
+  const measurePointsRef = useRef(measurePoints);
+  const onMeasureRef = useRef(onMeasure);
   const itemsRef = useRef(items);
   const clusterRef = useRef(clusterPins);
+  const selectedIdRef = useRef(selectedId);
+  const hoverIdRef = useRef<string | null>(null);
+  const routePlaybackRef = useRef(routePlayback);
+  const drawingRouteRef = useRef(drawingRoute);
+  const routeDraftRef = useRef(routeDraft);
+  const onRoutePointRef = useRef(onRoutePoint);
   const nlcdRef = useRef({ enabled: nlcdEnabled, year: nlcdYear, opacity: nlcdOpacity });
+  const nlcdSwipeRef = useRef({ active: nlcdSwipe, yearLeft: nlcdYearLeft });
+  const terrainRef = useRef(terrain);
+  const compareMapRef = useRef<Map | null>(null);
+  const compareHostRef = useRef<HTMLDivElement | null>(null);
   const [bearing, setBearing] = useState(0);
+  const [pitch, setPitch] = useState(0);
+  const [swipeRatio, setSwipeRatio] = useState(0.5);
+  const [mapZoom, setMapZoom] = useState(1.6);
+  const [clusterPopover, setClusterPopover] = useState<{
+    x: number;
+    y: number;
+    clusterId: number;
+    expansionZoom: number;
+    center: [number, number];
+    items: { id: string; title: string; year: string; lon: number; lat: number }[];
+  } | null>(null);
+  terrainRef.current = terrain;
   onSelectRef.current = onSelect;
   onPlaceRef.current = onPlace;
   onZoomRef.current = onZoom;
   onBoundsRef.current = onBounds;
   placingRef.current = placing;
+  measuringRef.current = measuring;
+  measureModeRef.current = measureMode;
+  measurePointsRef.current = measurePoints;
+  onMeasureRef.current = onMeasure;
   itemsRef.current = items;
   clusterRef.current = clusterPins;
+  selectedIdRef.current = selectedId;
+  routePlaybackRef.current = routePlayback;
+  drawingRouteRef.current = drawingRoute;
+  routeDraftRef.current = routeDraft;
+  onRoutePointRef.current = onRoutePoint;
   nlcdRef.current = { enabled: nlcdEnabled, year: nlcdYear, opacity: nlcdOpacity };
+  nlcdSwipeRef.current = { active: nlcdSwipe && nlcdEnabled, yearLeft: nlcdYearLeft };
 
   const syncMarkers = (map: Map) => {
     markers.current.forEach((marker) => marker.remove());
@@ -255,8 +349,26 @@ export function MapView({
         arrow.className = "arrow";
         el.appendChild(arrow);
       }
+      el.addEventListener("mouseenter", () => {
+        hoverIdRef.current = item.id;
+        syncRoutes(map);
+      });
+      el.addEventListener("mouseleave", () => {
+        if (hoverIdRef.current === item.id) hoverIdRef.current = null;
+        syncRoutes(map);
+      });
       el.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (measuringRef.current) {
+          const rect = map.getCanvas().getBoundingClientRect();
+          const point = map.unproject([event.clientX - rect.left, event.clientY - rect.top]);
+          onMeasureRef.current(point.lat, point.lng);
+          return;
+        }
+        if (drawingRouteRef.current) {
+          onRoutePointRef.current(item.lon as number, item.lat as number);
+          return;
+        }
         onSelectRef.current(item.id);
       });
       const marker = new maplibregl.Marker({
@@ -306,6 +418,7 @@ export function MapView({
     if (existing && existingClustered === clustered && Boolean(map.getLayer("archive-clusters")) === clustered) {
       existing.setData(data);
     } else {
+      if (map.getLayer("archive-pin-labels")) map.removeLayer("archive-pin-labels");
       if (map.getLayer("archive-cluster-count")) map.removeLayer("archive-cluster-count");
       if (map.getLayer("archive-clusters")) map.removeLayer("archive-clusters");
       if (map.getLayer("archive-unclustered")) map.removeLayer("archive-unclustered");
@@ -380,6 +493,56 @@ export function MapView({
           "circle-stroke-opacity": clustered ? 1 : 0,
         },
       });
+      map.addLayer({
+        id: "archive-pin-labels",
+        type: "symbol",
+        source: sourceId,
+        minzoom: 8,
+        filter: clustered ? ["!", ["has", "point_count"]] : ["has", "id"],
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Open Sans Regular"],
+          "text-size": 12,
+          "text-anchor": "top",
+          "text-offset": [0, 0.85],
+          "text-max-width": 14,
+          "text-allow-overlap": false,
+          "text-optional": true,
+          "text-padding": 4,
+        },
+        paint: {
+          "text-color": "#1b1712",
+          "text-halo-color": "#f6f0e4",
+          "text-halo-width": 1.8,
+          "text-halo-blur": 0.2,
+        },
+      });
+    }
+    if (!map.getLayer("archive-pin-labels") && map.getSource(sourceId)) {
+      map.addLayer({
+        id: "archive-pin-labels",
+        type: "symbol",
+        source: sourceId,
+        minzoom: 8,
+        filter: clustered ? ["!", ["has", "point_count"]] : ["has", "id"],
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Open Sans Regular"],
+          "text-size": 12,
+          "text-anchor": "top",
+          "text-offset": [0, 0.85],
+          "text-max-width": 14,
+          "text-allow-overlap": false,
+          "text-optional": true,
+          "text-padding": 4,
+        },
+        paint: {
+          "text-color": "#1b1712",
+          "text-halo-color": "#f6f0e4",
+          "text-halo-width": 1.8,
+          "text-halo-blur": 0.2,
+        },
+      });
     }
     const showDots = clustered && map.getZoom() <= CLUSTER_MAX_ZOOM;
     if (map.getLayer("archive-unclustered")) {
@@ -434,12 +597,207 @@ export function MapView({
     });
   };
 
+  const syncMeasure = (map: Map) => {
+    const points = measurePointsRef.current;
+    const coordinates = points.map((point) => [point.lon, point.lat] as [number, number]);
+    const features: GeoJSON.Feature[] = coordinates.map((coordinate, index) => ({
+      type: "Feature",
+      properties: { index },
+      geometry: { type: "Point", coordinates: coordinate },
+    }));
+    if (coordinates.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "path" },
+        geometry: { type: "LineString", coordinates },
+      });
+    }
+    if (measureModeRef.current === "area" && coordinates.length >= 3) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "area" },
+        geometry: { type: "Polygon", coordinates: [[...coordinates, coordinates[0]]] },
+      });
+      features.push({
+        type: "Feature",
+        properties: { kind: "close" },
+        geometry: { type: "LineString", coordinates: [coordinates[coordinates.length - 1], coordinates[0]] },
+      });
+    }
+    const data = { type: "FeatureCollection" as const, features };
+    const source = map.getSource("measure-geom") as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(data);
+    } else {
+      map.addSource("measure-geom", { type: "geojson", data });
+      map.addLayer({
+        id: "measure-fill",
+        type: "fill",
+        source: "measure-geom",
+        filter: ["==", ["get", "kind"], "area"],
+        paint: { "fill-color": "#8d4328", "fill-opacity": 0.22 },
+      });
+      map.addLayer({
+        id: "measure-line",
+        type: "line",
+        source: "measure-geom",
+        filter: ["==", ["geometry-type"], "LineString"],
+        paint: { "line-color": "#f4d27a", "line-width": 4 },
+      });
+      map.addLayer({
+        id: "measure-vertices",
+        type: "circle",
+        source: "measure-geom",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#f6f0e4",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#8d2f2f",
+        },
+      });
+    }
+    map.getCanvas().style.cursor =
+      measuringRef.current || placingRef.current || drawingRouteRef.current ? "crosshair" : "";
+    if (measuringRef.current) map.doubleClickZoom.disable();
+    else map.doubleClickZoom.enable();
+  };
+
+  const syncRoutes = (map: Map) => {
+    const selected = selectedIdRef.current;
+    const hover = hoverIdRef.current;
+    const playback = routePlaybackRef.current;
+    const features: GeoJSON.Feature[] = [];
+    for (const item of itemsRef.current) {
+      const coords = item.route_coords;
+      if (!coords || coords.length < 2) continue;
+      const active = item.id === selected || item.id === hover || item.id === playback?.id;
+      features.push({
+        type: "Feature",
+        properties: { id: item.id, kind: "track", active: active ? 1 : 0 },
+        geometry: { type: "LineString", coordinates: coords },
+      });
+      features.push({
+        type: "Feature",
+        properties: { id: item.id, kind: "end", active: active ? 1 : 0 },
+        geometry: { type: "Point", coordinates: coords[coords.length - 1] },
+      });
+    }
+    const draft = routeDraftRef.current;
+    if (draft.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { id: "draft", kind: "track", active: 1 },
+        geometry: { type: "LineString", coordinates: draft },
+      });
+    }
+    for (const point of draft) {
+      features.push({
+        type: "Feature",
+        properties: { id: "draft", kind: "draft", active: 1 },
+        geometry: { type: "Point", coordinates: point },
+      });
+    }
+    const data = { type: "FeatureCollection" as const, features };
+    const source = map.getSource("archive-routes") as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(data);
+    } else {
+      map.addSource("archive-routes", { type: "geojson", data });
+      map.addLayer({
+        id: "archive-routes-line",
+        type: "line",
+        source: "archive-routes",
+        filter: ["all", ["==", ["get", "kind"], "track"], ["==", ["get", "active"], 0]],
+        paint: {
+          "line-color": "#3ec6d8",
+          "line-width": 3,
+          "line-opacity": 0.72,
+          "line-dasharray": [1.4, 1.1],
+        },
+      });
+      map.addLayer({
+        id: "archive-routes-line-active",
+        type: "line",
+        source: "archive-routes",
+        filter: ["all", ["==", ["get", "kind"], "track"], ["==", ["get", "active"], 1]],
+        paint: {
+          "line-color": "#f0b429",
+          "line-width": 5.5,
+          "line-opacity": 0.96,
+        },
+      });
+      map.addLayer({
+        id: "archive-routes-end",
+        type: "circle",
+        source: "archive-routes",
+        filter: ["==", ["get", "kind"], "end"],
+        paint: {
+          "circle-radius": ["case", ["==", ["get", "active"], 1], 7, 5],
+          "circle-color": ["case", ["==", ["get", "active"], 1], "#f0b429", "#3ec6d8"],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#f6f0e4",
+        },
+      });
+      map.addLayer({
+        id: "archive-routes-draft",
+        type: "circle",
+        source: "archive-routes",
+        filter: ["==", ["get", "kind"], "draft"],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#f6f0e4",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#c47b12",
+        },
+      });
+    }
+
+    const playItem = playback
+      ? itemsRef.current.find((item) => item.id === playback.id)
+      : undefined;
+    const playCoords = playItem?.route_coords;
+    const playPoint =
+      playback && playCoords && playCoords.length >= 2
+        ? interpolateAlongRoute(playCoords, playback.progress)
+        : null;
+    const playData = {
+      type: "FeatureCollection" as const,
+      features: playPoint
+        ? [{
+            type: "Feature" as const,
+            properties: { id: playback?.id ?? "" },
+            geometry: { type: "Point" as const, coordinates: playPoint },
+          }]
+        : [],
+    };
+    const playSource = map.getSource("archive-route-playhead") as GeoJSONSource | undefined;
+    if (playSource) {
+      playSource.setData(playData);
+    } else {
+      map.addSource("archive-route-playhead", { type: "geojson", data: playData });
+      map.addLayer({
+        id: "archive-route-playhead",
+        type: "circle",
+        source: "archive-route-playhead",
+        paint: {
+          "circle-radius": 8,
+          "circle-color": "#fff4c2",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#c45c26",
+        },
+      });
+    }
+  };
+
   const syncAll = (map: Map) => {
     try {
       syncNlcd(map);
       syncCones(map);
       syncPins(map);
       syncMarkers(map);
+      syncMeasure(map);
+      syncRoutes(map);
     } catch {
       map.once("idle", () => syncAll(map));
     }
@@ -458,8 +816,16 @@ export function MapView({
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: "imperial" }), "bottom-right");
     map.on("click", (event) => {
+      if (measuringRef.current) {
+        onMeasureRef.current(event.lngLat.lat, event.lngLat.lng);
+        return;
+      }
       if (placingRef.current) {
         onPlaceRef.current(event.lngLat.lat, event.lngLat.lng);
+        return;
+      }
+      if (drawingRouteRef.current) {
+        onRoutePointRef.current(event.lngLat.lng, event.lngLat.lat);
         return;
       }
       const clusterLayers = ["archive-clusters", "archive-cluster-count"].filter((id) => map.getLayer(id));
@@ -471,11 +837,35 @@ export function MapView({
         const clusterId = Number(cluster.properties.cluster_id);
         const source = map.getSource("archive-pins") as GeoJSONSource;
         const coordinates = cluster.geometry.coordinates as [number, number];
-        void source.getClusterExpansionZoom(clusterId).then((zoom) => {
-          map.easeTo({ center: coordinates, zoom, duration: 700 });
+        const point = map.project(coordinates);
+        void Promise.all([
+          source.getClusterExpansionZoom(clusterId),
+          source.getClusterLeaves(clusterId, 200, 0),
+        ]).then(([expansionZoom, leaves]) => {
+          const listed = leaves.flatMap((leaf) => {
+            const id = leaf.properties?.id;
+            if (typeof id !== "string" || leaf.geometry.type !== "Point") return [];
+            const [lon, lat] = leaf.geometry.coordinates;
+            return [{
+              id,
+              title: String(leaf.properties?.title ?? id),
+              year: String(leaf.properties?.year ?? "n.d."),
+              lon,
+              lat,
+            }];
+          });
+          setClusterPopover({
+            x: point.x,
+            y: point.y,
+            clusterId,
+            expansionZoom,
+            center: coordinates,
+            items: listed,
+          });
         });
         return;
       }
+      setClusterPopover(null);
       if (map.getZoom() <= CLUSTER_MAX_ZOOM && clusterRef.current && map.getLayer("archive-unclustered")) {
         const pinHits = map.queryRenderedFeatures(event.point, { layers: ["archive-unclustered"] });
         const id = pinHits[0]?.properties?.id;
@@ -485,6 +875,7 @@ export function MapView({
     const reportView = () => {
       setBearing(map.getBearing());
       onZoomRef.current(map.getZoom());
+      setMapZoom(map.getZoom());
       const bounds = map.getBounds();
       onBoundsRef.current({
         west: bounds.getWest(),
@@ -497,6 +888,7 @@ export function MapView({
         syncCones(map);
         syncPins(map);
         syncNlcd(map);
+        syncRoutes(map);
       } catch {
         // style reload can race the first zoom event
       }
@@ -504,11 +896,28 @@ export function MapView({
     map.on("zoom", reportView);
     map.on("moveend", reportView);
     map.on("zoomend", reportView);
+    map.on("mousemove", (event) => {
+      if (!map.getLayer("archive-unclustered")) return;
+      const hits = map.queryRenderedFeatures(event.point, { layers: ["archive-unclustered"] });
+      const id = hits[0]?.properties?.id;
+      const next = typeof id === "string" ? id : null;
+      if (hoverIdRef.current === next) return;
+      hoverIdRef.current = next;
+      try {
+        syncRoutes(map);
+      } catch {
+        map.once("idle", () => syncRoutes(map));
+      }
+    });
+    map.on("movestart", () => setClusterPopover(null));
     map.on("rotate", () => setBearing(map.getBearing()));
+    map.on("pitch", () => setPitch(map.getPitch()));
     map.on("load", () => {
       map.resize();
       reportView();
+      setPitch(map.getPitch());
       syncAll(map);
+      applyTerrain(map, terrainRef.current);
     });
     requestAnimationFrame(() => map.resize());
     mapRef.current = map;
@@ -525,7 +934,12 @@ export function MapView({
     const map = mapRef.current;
     if (!map) return;
     map.setStyle(styleFor(basemap));
-    const restore = () => syncAll(map);
+    const restore = () => {
+      syncAll(map);
+      applyTerrain(map, terrainRef.current);
+      setBearing(map.getBearing());
+      setPitch(map.getPitch());
+    };
     map.once("idle", restore);
   }, [basemap]);
 
@@ -534,13 +948,28 @@ export function MapView({
     if (!map) return;
     const apply = () => {
       try {
-        map.setProjection({ type: globe ? "globe" : "mercator" });
+        map.setProjection({ type: globe && !terrainRef.current ? "globe" : "mercator" });
       } catch {
         // older style reloads can race projection changes
       }
     };
     whenMapReady(map, apply);
-  }, [globe, basemap]);
+  }, [globe, terrain, basemap]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      try {
+        applyTerrain(map, terrain);
+        if (terrain && map.getPitch() < 5) map.easeTo({ pitch: 55, duration: 900 });
+        if (!terrain && map.getPitch() > 1) map.easeTo({ pitch: 0, duration: 700 });
+      } catch {
+        map.once("idle", apply);
+      }
+    };
+    whenMapReady(map, apply);
+  }, [terrain]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -548,7 +977,99 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, basemap]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const host = root.current;
+    if (!map || !host) return;
+    const active = nlcdSwipe && nlcdEnabled && map.getZoom() <= NLCD_MAX_ZOOM;
+    const removeCompare = () => {
+      compareMapRef.current?.remove();
+      compareMapRef.current = null;
+      compareHostRef.current?.remove();
+      compareHostRef.current = null;
+    };
+    if (!active) {
+      removeCompare();
+      return;
+    }
+    if (!compareHostRef.current) {
+      const node = document.createElement("div");
+      node.className = "nlcd-compare-map";
+      host.appendChild(node);
+      compareHostRef.current = node;
+    }
+    compareHostRef.current.style.clipPath = `inset(0 ${(1 - swipeRatio) * 100}% 0 0)`;
+    const syncCompare = () => {
+      const compare = compareMapRef.current;
+      if (!compare) return;
+      compare.jumpTo({
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      });
+    };
+    if (!compareMapRef.current) {
+      const compare = new maplibregl.Map({
+        container: compareHostRef.current,
+        style: {
+          version: 8,
+          sources: {
+            "nlcd-left": {
+              type: "raster",
+              tiles: [nlcdTileUrl(nlcdYearLeft)],
+              tileSize: 256,
+            },
+          },
+          layers: [
+            {
+              id: "nlcd-left",
+              type: "raster",
+              source: "nlcd-left",
+              paint: { "raster-opacity": nlcdOpacity },
+            },
+          ],
+        },
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        interactive: false,
+        attributionControl: false,
+      });
+      compareMapRef.current = compare;
+      compare.on("load", () => {
+        compare.resize();
+        syncCompare();
+        syncCones(compare);
+      });
+    } else {
+      const compare = compareMapRef.current;
+      const source = compare.getSource("nlcd-left") as { setTiles?: (tiles: string[]) => void } | undefined;
+      source?.setTiles?.([nlcdTileUrl(nlcdYearLeft)]);
+      if (compare.getLayer("nlcd-left")) compare.setPaintProperty("nlcd-left", "raster-opacity", nlcdOpacity);
+      compare.resize();
+      syncCompare();
+      try {
+        syncCones(compare);
+      } catch {
+        compare.once("idle", () => syncCones(compare));
+      }
+    }
+    map.on("move", syncCompare);
+    return () => {
+      map.off("move", syncCompare);
+    };
+  }, [nlcdSwipe, nlcdEnabled, nlcdYearLeft, nlcdOpacity, swipeRatio, basemap, items, clusterPins]);
+
+  useEffect(() => {
+    return () => {
+      compareMapRef.current?.remove();
+      compareMapRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -556,6 +1077,20 @@ export function MapView({
     const apply = () => syncLocal(map, localGeojson);
     whenMapReady(map, apply);
   }, [localGeojson, basemap]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      try {
+        syncMeasure(map);
+      } catch {
+        map.once("idle", () => syncMeasure(map));
+      }
+    };
+    apply();
+    whenMapReady(map, apply);
+  }, [measuring, measureMode, measurePoints, placing, drawingRoute, basemap]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -581,9 +1116,82 @@ export function MapView({
     whenMapReady(map, fly);
   }, [focus]);
 
+  const swipeVisible = nlcdSwipe && nlcdEnabled && mapZoom <= NLCD_MAX_ZOOM;
+
+  const moveSwipe = (clientX: number) => {
+    const box = root.current?.getBoundingClientRect();
+    if (!box || box.width <= 0) return;
+    const ratio = Math.min(0.96, Math.max(0.04, (clientX - box.left) / box.width));
+    setSwipeRatio(ratio);
+    onNlcdSwipe(ratio);
+  };
+
   return (
     <>
       <div ref={root} className="map-root" />
+      {swipeVisible && (
+        <div
+          className="nlcd-swipe"
+          style={{ left: `${swipeRatio * 100}%` }}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            moveSwipe(event.clientX);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            moveSwipe(event.clientX);
+          }}
+        >
+          <span className="nlcd-swipe-year nlcd-swipe-left">{nlcdYearLeft}</span>
+          <span className="nlcd-swipe-handle" aria-hidden="true" />
+          <span className="nlcd-swipe-year nlcd-swipe-right">{nlcdYear}</span>
+        </div>
+      )}
+      {clusterPopover && (
+        <div
+          className="cluster-popover"
+          style={{
+            left: Math.min(Math.max(clusterPopover.x, 12), (root.current?.clientWidth ?? 320) - 12),
+            top: Math.min(Math.max(clusterPopover.y, 72), (root.current?.clientHeight ?? 320) - 12),
+          }}
+        >
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              const map = mapRef.current;
+              if (!map) return;
+              map.easeTo({
+                center: clusterPopover.center,
+                zoom: Math.max(clusterPopover.expansionZoom, map.getZoom() + 1),
+                duration: 700,
+              });
+              setClusterPopover(null);
+            }}
+          >
+            Zoom in to expand
+          </button>
+          <ul>
+            {clusterPopover.items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const map = mapRef.current;
+                    onSelectRef.current(item.id);
+                    map?.flyTo({ center: [item.lon, item.lat], zoom: 15.5, duration: 900 });
+                    setClusterPopover(null);
+                  }}
+                >
+                  <strong>{item.title}</strong>
+                  <span>{item.year}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <button
         type="button"
         className="north-arrow"
@@ -591,7 +1199,10 @@ export function MapView({
         title="Reset to north"
         onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 400 })}
       >
-        <span className="north-arrow-dial" style={{ transform: `rotate(${-bearing}deg)` }}>
+        <span
+          className="north-arrow-dial"
+          style={{ transform: `rotateX(${Math.min(pitch, 60)}deg) rotate(${-bearing}deg)` }}
+        >
           <span className="north-arrow-n">N</span>
           <span className="north-arrow-needle" />
         </span>

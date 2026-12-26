@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, type Basemap, type MapBounds, type MapFocus } from "./MapView";
+import { archiveCredit, itemLocation, mediaTypeLabel, pinCreditLine } from "@/lib/credit";
+import { parseRouteCoords, type RouteCoord } from "@/lib/route";
 import { SUMMIT_COLLECTION_NAME } from "@/lib/summit-seed";
 import { GROK_BOT_PROMPT } from "@/lib/grok-prompt";
 import {
@@ -15,6 +17,15 @@ import {
   type Verification,
 } from "@/lib/types";
 import { IMPORT_SCHEMA } from "@/lib/schema";
+import {
+  formatArea,
+  formatBearing,
+  formatDistance,
+  lastSegment,
+  pathLengthMeters,
+  polygonAreaM2,
+  type MeasurePoint,
+} from "@/lib/measure";
 
 const NOW = new Date().getFullYear();
 const STATUS_LABEL: Record<string, string> = {
@@ -52,7 +63,9 @@ const emptyContribute = {
   provenance: "",
   source_url: "",
   image_url: "",
+  video_url: "",
   embed_url: "",
+  route_coords: "",
   contributor_name: "",
   contributor_handle: "",
   collection_name: "",
@@ -67,16 +80,35 @@ export function ArchiveApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ item: MediaItem; verifications: Verification[] } | null>(null);
   const [globe, setGlobe] = useState(false);
+  const [terrain, setTerrain] = useState(false);
+  const [measureOn, setMeasureOn] = useState(false);
+  const [measureMode, setMeasureMode] = useState<"distance" | "area">("distance");
+  const [measurePoints, setMeasurePoints] = useState<MeasurePoint[]>([]);
   const [basemap, setBasemap] = useState<Basemap>("us-aerial");
   const [clusterPins, setClusterPins] = useState(true);
   const [nlcdEnabled, setNlcdEnabled] = useState(false);
-  const [nlcdYear, setNlcdYear] = useState(2025);
+  const [nlcdYear, setNlcdYear] = useState(NLCD_YEARS[NLCD_YEARS.length - 1] ?? 2025);
   const [nlcdOpacity, setNlcdOpacity] = useState(0.55);
+  const [nlcdCompare, setNlcdCompare] = useState(false);
+  const [nlcdYearLeft, setNlcdYearLeft] = useState(1985);
+  const [nlcdYearRight, setNlcdYearRight] = useState(NLCD_YEARS[NLCD_YEARS.length - 1] ?? 2025);
+  const [nlcdSwipeOn, setNlcdSwipeOn] = useState(true);
+  const [nlcdAbSide, setNlcdAbSide] = useState<"left" | "right">("left");
   const [mapZoom, setMapZoom] = useState(1.6);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
   const [filterByView, setFilterByView] = useState(true);
   const nlcdAvailable = mapZoom <= NLCD_MAX_ZOOM;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
+  const [filtersCollapsed, setFiltersCollapsed] = useState(false);
+  const [nlcdCollapsed, setNlcdCollapsed] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
+  const [drawerCollapsed, setDrawerCollapsed] = useState(false);
+  const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
+  const sheetDragY = useRef<number | null>(null);
   const [filters, setFilters] = useState<Filters>({
     yearStart: 1826,
     yearEnd: NOW,
@@ -110,15 +142,23 @@ export function ArchiveApp() {
   const [fileInputKey, setFileInputKey] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [photoZoom, setPhotoZoom] = useState(1);
+  const [drawingRoute, setDrawingRoute] = useState(false);
+  const [routePlayback, setRoutePlayback] = useState<{ id: string; progress: number } | null>(null);
 
   function closeModal() {
     setModal(null);
     setPlacing(false);
+    setDrawingRoute(false);
+  }
+
+  function routeDraftPoints(): RouteCoord[] {
+    return parseRouteCoords(form.route_coords) ?? [];
   }
 
   useEffect(() => {
     setLightboxOpen(false);
     setPhotoZoom(1);
+    setRoutePlayback(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -147,7 +187,25 @@ export function ArchiveApp() {
   }
 
   useEffect(() => {
-    if (window.innerWidth >= 860) setFiltersOpen(true);
+    const media = window.matchMedia("(max-width: 767px)");
+    const apply = () => {
+      const nextPhone = media.matches;
+      setPhone(nextPhone);
+      setLayersOpen(false);
+      setMenuOpen(false);
+      setFiltersCollapsed(false);
+      setDrawerCollapsed(false);
+      if (nextPhone) {
+        setFiltersOpen(false);
+        setTimelineOpen(false);
+      } else {
+        setFiltersOpen(true);
+        setTimelineOpen(true);
+      }
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
   }, []);
 
   useEffect(() => {
@@ -240,6 +298,7 @@ export function ArchiveApp() {
     setImageFile(null);
     setFileInputKey((value) => value + 1);
     setPlacing(false);
+    setDrawingRoute(false);
   }
 
   async function submitBatch(event: React.FormEvent) {
@@ -325,6 +384,8 @@ export function ArchiveApp() {
     setBasemap("us-aerial");
     setSelectedId(null);
     setFiltersOpen(false);
+    setMenuOpen(false);
+    setLayersOpen(false);
     setFilters({
       yearStart: 1826,
       yearEnd: NOW,
@@ -378,66 +439,199 @@ export function ArchiveApp() {
   const links = selected ? compareLinks(selected) : null;
 
   return (
-    <div className={`app-shell ${selected ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""}`}>
+    <div className={`app-shell ${selected && !(drawerCollapsed && !phone) ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""}`}>
+      {drawingRoute && (
+        <div className="route-draw-banner">
+          <span>Click the map to add route points</span>
+          <button type="button" className="primary" onClick={() => { setDrawingRoute(false); setModal("contribute"); }}>Done drawing</button>
+        </div>
+      )}
+
       <MapView
         items={visible}
         localGeojson={localGeojson}
         globe={globe}
+        terrain={terrain}
         basemap={basemap}
         placing={placing}
+        measuring={measureOn}
+        selectedId={selectedId}
+        routePlayback={routePlayback}
+        drawingRoute={drawingRoute}
+        routeDraft={routeDraftPoints()}
+        measureMode={measureMode}
+        measurePoints={measurePoints}
         focus={focus}
         clusterPins={clusterPins}
         nlcdEnabled={nlcdEnabled && nlcdAvailable}
-        nlcdYear={nlcdYear}
+        nlcdYear={
+          nlcdCompare
+            ? nlcdSwipeOn
+              ? nlcdYearRight
+              : nlcdAbSide === "left"
+                ? nlcdYearLeft
+                : nlcdYearRight
+            : nlcdYear
+        }
         nlcdOpacity={nlcdOpacity}
+        nlcdSwipe={nlcdCompare && nlcdSwipeOn && nlcdEnabled && nlcdAvailable}
+        nlcdYearLeft={nlcdYearLeft}
+        onNlcdSwipe={() => undefined}
         onZoom={setMapZoom}
         onBounds={setMapBounds}
         onSelect={setSelectedId}
+        onMeasure={(lat, lon) => setMeasurePoints((points) => [...points, { lat, lon }])}
         onPlace={(lat, lon) => {
           setForm((prev) => ({ ...prev, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
           setPlacing(false);
         }}
+        onRoutePoint={(lon, lat) => {
+          setForm((prev) => {
+            const next = [...(parseRouteCoords(prev.route_coords) ?? []), [Number(lon.toFixed(6)), Number(lat.toFixed(6))] as RouteCoord];
+            return { ...prev, route_coords: JSON.stringify(next) };
+          });
+        }}
       />
 
-      <div className="toolbar">
+      <div className={`toolbar ${toolbarCollapsed ? "is-collapsed" : ""}`}>
         <div className="brand">
           <h1>Primary-Source Visual History of Earth</h1>
           <p>Worldwide historical photo and film GIS archive, 1826–present</p>
+          <button type="button" className="panel-collapse" onClick={() => setToolbarCollapsed((value) => !value)}>
+            {toolbarCollapsed ? "Show tools" : "Hide tools"}
+          </button>
         </div>
-        <div className="toolbar-actions">
-          {BASEMAPS.map((option) => (
-            <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => setBasemap(option.id)}>{option.label}</button>
-          ))}
-          <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-          <button className={globe ? "active" : ""} onClick={() => setGlobe((v) => !v)}>{globe ? "Globe on" : "3D globe"}</button>
-          <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
-          <button onClick={() => setFiltersOpen((v) => !v)}>Filters</button>
-          <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); }}>Contribute</button>
-          <button onClick={() => setModal("guide")}>Digitize Guide</button>
-          <button onClick={() => setModal("gis")}>Use in GIS</button>
-          <button onClick={openContributors}>Contributors</button>
-          <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
-          <label className="ghost" style={{ padding: "7px 10px", border: "1px solid var(--line)", background: "white" }}>
-            Overlay Local GeoJSON (Private)
-            <input
-              type="file"
-              accept=".geojson,application/geo+json,application/json"
-              hidden
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                const text = await file.text();
-                const parsed = JSON.parse(text) as { type: string; features?: unknown[] };
-                setLocalGeojson(parsed);
-              }}
-            />
-          </label>
-          <a className="ghost" href="/admin">Admin</a>
-        </div>
+        {!toolbarCollapsed && (
+          <div className="toolbar-actions">
+            {BASEMAPS.map((option) => (
+              <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => setBasemap(option.id)}>{option.label}</button>
+            ))}
+            <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
+            <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
+            <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
+            <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}>Measure</button>
+            <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
+            <button onClick={() => {
+              if (!filtersOpen || filtersCollapsed) {
+                setFiltersOpen(true);
+                setFiltersCollapsed(false);
+              } else {
+                setFiltersCollapsed(true);
+              }
+            }}>Filters</button>
+            <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); }}>Contribute</button>
+            <button onClick={() => setModal("guide")}>Digitize Guide</button>
+            <button onClick={() => setModal("gis")}>Use in GIS</button>
+            <button onClick={openContributors}>Contributors</button>
+            <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
+            <label className="ghost" style={{ padding: "7px 10px", border: "1px solid var(--line)", background: "white" }}>
+              Overlay Local GeoJSON (Private)
+              <input
+                type="file"
+                accept=".geojson,application/geo+json,application/json"
+                hidden
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const text = await file.text();
+                  const parsed = JSON.parse(text) as { type: string; features?: unknown[] };
+                  setLocalGeojson(parsed);
+                }}
+              />
+            </label>
+            <a className="ghost" href="/admin">Admin</a>
+          </div>
+        )}
       </div>
 
-      {filtersOpen && (
+      <div className="phone-bar">
+        <strong>Earth Archive</strong>
+        <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
+        <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
+        <button type="button" className={menuOpen ? "active" : ""} onClick={() => { setMenuOpen((value) => !value); setLayersOpen(false); setFiltersOpen(false); }}>Menu</button>
+      </div>
+
+      {layersOpen && (
+        <div className="phone-sheet layers-sheet">
+          <div className="sheet-handle" />
+          <h2>Layers</h2>
+          <div className="chip-row">
+            {BASEMAPS.map((option) => (
+              <button key={option.id} className={`chip ${basemap === option.id ? "on" : ""}`} onClick={() => setBasemap(option.id)}>{option.label}</button>
+            ))}
+          </div>
+          <div className="row">
+            <button className={clusterPins ? "primary" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
+            <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
+            <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
+          </div>
+          {nlcdAvailable && (
+            <NlcdControls
+              enabled={nlcdEnabled}
+              year={nlcdYear}
+              opacity={nlcdOpacity}
+              compare={nlcdCompare}
+              yearLeft={nlcdYearLeft}
+              yearRight={nlcdYearRight}
+              swipeOn={nlcdSwipeOn}
+              abSide={nlcdAbSide}
+              onEnabled={setNlcdEnabled}
+              onYear={setNlcdYear}
+              onOpacity={setNlcdOpacity}
+              onCompare={(value) => {
+                setNlcdCompare(value);
+                if (value) setNlcdSwipeOn(true);
+              }}
+              onYearLeft={setNlcdYearLeft}
+              onYearRight={setNlcdYearRight}
+              onSwipeOn={setNlcdSwipeOn}
+              onFlip={() => {
+                setNlcdSwipeOn(false);
+                setNlcdAbSide((side) => (side === "left" ? "right" : "left"));
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {menuOpen && (
+        <div className="phone-sheet menu-sheet">
+          <div className="sheet-handle" />
+          <h2>Menu</h2>
+          <div className="menu-list">
+            <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "primary" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
+            <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>
+            <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); setMenuOpen(false); }}>Contribute</button>
+            <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
+            <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>
+            <button onClick={() => { openContributors(); setMenuOpen(false); }}>Contributors</button>
+            <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
+            <label className="ghost file-pick">
+              Overlay Local GeoJSON (Private)
+              <input
+                type="file"
+                accept=".geojson,application/geo+json,application/json"
+                hidden
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const text = await file.text();
+                  const parsed = JSON.parse(text) as { type: string; features?: unknown[] };
+                  setLocalGeojson(parsed);
+                  setMenuOpen(false);
+                }}
+              />
+            </label>
+            <a className="ghost" href="/admin">Admin</a>
+          </div>
+        </div>
+      )}
+
+      {filtersOpen && !filtersCollapsed && (
         <aside className="panel">
+          <button type="button" className="panel-collapse" onClick={() => { if (phone) setFiltersOpen(false); else setFiltersCollapsed(true); }}>
+            {phone ? "Close" : "Collapse"}
+          </button>
           <h2>Filters</h2>
           <label className="view-filter">
             <input type="checkbox" checked={filterByView} onChange={(event) => setFilterByView(event.target.checked)} />
@@ -497,71 +691,120 @@ export function ArchiveApp() {
         </aside>
       )}
 
-      {nlcdAvailable && (
+      {filtersCollapsed && !phone && (
+        <button type="button" className="restore-chip restore-filters" onClick={() => setFiltersCollapsed(false)}>Filters</button>
+      )}
+
+      {nlcdAvailable && !phone && !nlcdCollapsed && (
         <div className="nlcd-panel">
-          <label className="nlcd-toggle">
-            <input type="checkbox" checked={nlcdEnabled} onChange={(event) => setNlcdEnabled(event.target.checked)} />
-            Annual NLCD Land Cover (30 m CONUS)
-          </label>
-          <label>
-            Year
-            <select value={nlcdYear} onChange={(event) => setNlcdYear(Number(event.target.value))}>
-              {NLCD_YEARS.map((year) => (
-                <option key={year} value={year}>{year}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Opacity {Math.round(nlcdOpacity * 100)}%
-            <input
-              type="range"
-              min={0.15}
-              max={0.9}
-              step={0.05}
-              value={nlcdOpacity}
-              onChange={(event) => setNlcdOpacity(Number(event.target.value))}
-            />
-          </label>
+          <button type="button" className="panel-collapse" onClick={() => setNlcdCollapsed(true)}>Collapse</button>
+          <NlcdControls
+            enabled={nlcdEnabled}
+            year={nlcdYear}
+            opacity={nlcdOpacity}
+            compare={nlcdCompare}
+            yearLeft={nlcdYearLeft}
+            yearRight={nlcdYearRight}
+            swipeOn={nlcdSwipeOn}
+            abSide={nlcdAbSide}
+            onEnabled={setNlcdEnabled}
+            onYear={setNlcdYear}
+            onOpacity={setNlcdOpacity}
+            onCompare={(value) => {
+              setNlcdCompare(value);
+              if (value) setNlcdSwipeOn(true);
+            }}
+            onYearLeft={setNlcdYearLeft}
+            onYearRight={setNlcdYearRight}
+            onSwipeOn={setNlcdSwipeOn}
+            onFlip={() => {
+              setNlcdSwipeOn(false);
+              setNlcdAbSide((side) => (side === "left" ? "right" : "left"));
+            }}
+          />
         </div>
       )}
 
-      <div className="legend">
-        <span><i className="swatch" style={{ background: "#0f7a4d" }} /> Exact</span>
-        <span><i className="swatch" style={{ background: "#1d5f9a" }} /> Community</span>
-        <span><i className="swatch" style={{ background: "#b7791f" }} /> Candidate</span>
-        <span><i className="swatch" style={{ background: "#6d4aa8" }} /> Unplaced / local</span>
-      </div>
+      {nlcdAvailable && !phone && nlcdCollapsed && (
+        <button type="button" className="restore-chip restore-nlcd" onClick={() => setNlcdCollapsed(false)}>Land cover</button>
+      )}
 
-      <div className="timeline">
-        <div className="year-readout">{filters.yearStart} – {filters.yearEnd}</div>
-        <div>
-          <input type="range" min={1826} max={NOW} value={filters.yearStart} onChange={(e) => setFilters((f) => ({ ...f, yearStart: Math.min(Number(e.target.value), f.yearEnd) }))} />
-          <input type="range" min={1826} max={NOW} value={filters.yearEnd} onChange={(e) => setFilters((f) => ({ ...f, yearEnd: Math.max(Number(e.target.value), f.yearStart) }))} />
-          <div className="chip-row" style={{ marginTop: 6 }}>
-            {CATEGORIES.map((category) => (
-              <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
-            ))}
-          </div>
+      {!legendCollapsed && (
+        <div className="legend">
+          <span><i className="swatch" style={{ background: "#0f7a4d" }} /> Exact</span>
+          <span><i className="swatch" style={{ background: "#1d5f9a" }} /> Community</span>
+          <span><i className="swatch" style={{ background: "#b7791f" }} /> Candidate</span>
+          <span><i className="swatch" style={{ background: "#6d4aa8" }} /> Unplaced / local</span>
+          <button type="button" className="panel-collapse" onClick={() => setLegendCollapsed(true)}>Collapse</button>
         </div>
-        <div className="help">Time slider and category filter</div>
+      )}
+      {legendCollapsed && !phone && (
+        <button type="button" className="restore-chip restore-legend" onClick={() => setLegendCollapsed(false)}>Legend</button>
+      )}
+
+      <div className={`timeline ${timelineOpen ? "" : "is-collapsed"}`}>
+        <button
+          type="button"
+          className="timeline-handle"
+          onClick={() => setTimelineOpen((value) => !value)}
+        >
+          Filters & Timeline {timelineOpen ? "▼" : "▲"} · {inViewItems.length} in view
+        </button>
+        {timelineOpen && (
+          <>
+            <div className="year-readout">{filters.yearStart} – {filters.yearEnd}</div>
+            <div>
+              <input type="range" min={1826} max={NOW} value={filters.yearStart} onChange={(e) => setFilters((f) => ({ ...f, yearStart: Math.min(Number(e.target.value), f.yearEnd) }))} />
+              <input type="range" min={1826} max={NOW} value={filters.yearEnd} onChange={(e) => setFilters((f) => ({ ...f, yearEnd: Math.max(Number(e.target.value), f.yearStart) }))} />
+              <div className="chip-row" style={{ marginTop: 6 }}>
+                {CATEGORIES.map((category) => (
+                  <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
+                ))}
+              </div>
+            </div>
+            <div className="help">Time slider and category filter</div>
+          </>
+        )}
       </div>
 
-      {selected && (
-        <aside className="drawer">
+      {selected && drawerCollapsed && !phone && (
+        <button type="button" className="restore-chip restore-drawer" onClick={() => setDrawerCollapsed(false)}>Photo info</button>
+      )}
+
+      {selected && !(drawerCollapsed && !phone) && (
+        <aside
+          className="drawer"
+          onTouchStart={(event) => { sheetDragY.current = event.touches[0]?.clientY ?? null; }}
+          onTouchEnd={(event) => {
+            if (!phone || sheetDragY.current == null) return;
+            const delta = (event.changedTouches[0]?.clientY ?? sheetDragY.current) - sheetDragY.current;
+            sheetDragY.current = null;
+            if (delta > 70) setSelectedId(null);
+          }}
+        >
+          <div className="sheet-handle" aria-hidden="true" />
           <div className="drawer-actions">
             <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
+            {!phone && <button className="ghost" onClick={() => setDrawerCollapsed(true)}>Collapse</button>}
             {selected.lat !== null && selected.lon !== null && (
-              <button className="primary" onClick={zoomToSelected}>Zoom to location</button>
+              <button className="primary" onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
             )}
           </div>
           <h2>{selected.title}</h2>
           {selected.description && <p className="help">{selected.description}</p>}
-          <div className="credit">
-            Contributed by {selected.contributor_name}
-            {selected.contributor_handle ? ` · ${selected.contributor_handle}` : ""}
-            {selected.collection_name ? ` · ${selected.collection_name}` : ""}
-          </div>
-          {selected.embed_url ? (
+          <div className="credit">{pinCreditLine(selected)}</div>
+          {selected.video_url ? (
+            <>
+              <ArchiveVideo
+                item={selected}
+                onProgress={(progress) => {
+                  if (!selected.route_coords) return;
+                  setRoutePlayback(progress === null ? null : { id: selected.id, progress });
+                }}
+              />
+              <button type="button" className="video-enlarge" onClick={() => setLightboxOpen(true)}>Click to enlarge</button>
+            </>
+          ) : selected.embed_url ? (
             <iframe src={selected.embed_url} title={selected.title} allow="fullscreen" />
           ) : selected.image_url ? (
             <button type="button" className="photo-enlarge" onClick={() => setLightboxOpen(true)}>
@@ -571,12 +814,14 @@ export function ArchiveApp() {
           ) : null}
           <dl className="meta">
             <dt>Date</dt><dd>{selected.date_label || selected.capture_date}{selected.capture_date_end ? ` – ${selected.capture_date_end}` : ""} ({selected.date_precision})</dd>
+            {itemLocation(selected) && (<><dt>Location</dt><dd>{itemLocation(selected)}</dd></>)}
             <dt>Coordinates</dt><dd>{selected.lat ?? "—"}, {selected.lon ?? "—"}</dd>
             <dt>Accuracy</dt><dd>{selected.spatial_accuracy_m ? `±${selected.spatial_accuracy_m} m` : "—"}</dd>
             <dt>Heading</dt><dd>{selected.camera_heading_deg !== null ? `${selected.camera_heading_deg}°` : "—"}</dd>
+            <dt>Field of view</dt><dd>{selected.fov_deg !== null ? `${selected.fov_deg}°` : "—"}</dd>
             <dt>Format</dt><dd>{selected.original_format ?? "—"}</dd>
             <dt>Category</dt><dd>{selected.category ? CATEGORY_LABELS[selected.category] ?? selected.category : "—"}</dd>
-            <dt>Media</dt><dd>{selected.media_type}</dd>
+            <dt>Media</dt><dd>{mediaTypeLabel(selected.media_type)}</dd>
             <dt>Alteration</dt><dd>{selected.alteration_flag}</dd>
             <dt>Status</dt><dd>{STATUS_LABEL[selected.verification_status]}</dd>
             <dt>License</dt><dd>{LICENSE_LABELS[selected.license]}</dd>
@@ -618,7 +863,7 @@ export function ArchiveApp() {
         </aside>
       )}
 
-      {lightboxOpen && selected?.image_url && (
+      {lightboxOpen && (selected?.image_url || selected?.video_url) && (
         <div
           className="lightbox"
           role="dialog"
@@ -635,19 +880,31 @@ export function ArchiveApp() {
             ×
           </button>
           <figure className="lightbox-figure" onClick={(event) => event.stopPropagation()}>
-            <div className="lightbox-zoom" onClick={(event) => event.stopPropagation()}>
-              <button type="button" onClick={() => setPhotoZoom((zoom) => Math.max(1, Number((zoom - 0.5).toFixed(1))))} aria-label="Zoom photo out">−</button>
-              <button type="button" onClick={() => setPhotoZoom((zoom) => Math.min(4, Number((zoom + 0.5).toFixed(1))))} aria-label="Zoom photo in">+</button>
-              <button type="button" onClick={() => setPhotoZoom(1)}>Reset</button>
-              <span>{photoZoom.toFixed(1)}×</span>
-            </div>
+            {!selected.video_url && (
+              <div className="lightbox-zoom" onClick={(event) => event.stopPropagation()}>
+                <button type="button" onClick={() => setPhotoZoom((zoom) => Math.max(1, Number((zoom - 0.5).toFixed(1))))} aria-label="Zoom photo out">−</button>
+                <button type="button" onClick={() => setPhotoZoom((zoom) => Math.min(4, Number((zoom + 0.5).toFixed(1))))} aria-label="Zoom photo in">+</button>
+                <button type="button" onClick={() => setPhotoZoom(1)}>Reset</button>
+                <span>{photoZoom.toFixed(1)}×</span>
+              </div>
+            )}
             <div className="lightbox-stage">
-              <img
-                src={selected.image_url}
-                alt={selected.title}
-                style={{ width: photoZoom === 1 ? undefined : `${photoZoom * 100}%`, maxWidth: photoZoom === 1 ? "100%" : "none", maxHeight: photoZoom === 1 ? undefined : "none", cursor: photoZoom === 1 ? "zoom-in" : "zoom-out" }}
-                onClick={() => setPhotoZoom((zoom) => (zoom === 1 ? 2 : 1))}
-              />
+              {selected.video_url ? (
+                <ArchiveVideo
+                  item={selected}
+                  onProgress={(progress) => {
+                    if (!selected.route_coords) return;
+                    setRoutePlayback(progress === null ? null : { id: selected.id, progress });
+                  }}
+                />
+              ) : selected.image_url ? (
+                <img
+                  src={selected.image_url}
+                  alt={selected.title}
+                  style={{ width: photoZoom === 1 ? undefined : `${photoZoom * 100}%`, maxWidth: photoZoom === 1 ? "100%" : "none", maxHeight: photoZoom === 1 ? undefined : "none", cursor: photoZoom === 1 ? "zoom-in" : "zoom-out" }}
+                  onClick={() => setPhotoZoom((zoom) => (zoom === 1 ? 2 : 1))}
+                />
+              ) : null}
             </div>
             <figcaption>
               <strong>{selected.title}</strong>
@@ -659,7 +916,7 @@ export function ArchiveApp() {
                 {selected.collection_name ? ` · ${selected.collection_name}` : ""}
               </span>
               <span>
-                {selected.contributor_name} · {LICENSE_LABELS[selected.license]}
+                {archiveCredit(selected)} · {LICENSE_LABELS[selected.license]}
               </span>
             </figcaption>
           </figure>
@@ -696,7 +953,7 @@ export function ArchiveApp() {
                       <div className="field"><label>Latitude</label><input value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} /></div>
                       <div className="field"><label>Longitude</label><input value={form.lon} onChange={(e) => setForm({ ...form, lon: e.target.value })} /></div>
                     </div>
-                    <button type="button" onClick={() => setPlacing(true)}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
+                    <button type="button" onClick={() => { setDrawingRoute(false); setPlacing(true); }}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
                     <div className="grid-2">
                       <div className="field"><label>Accuracy ± meters</label><input value={form.spatial_accuracy_m} onChange={(e) => setForm({ ...form, spatial_accuracy_m: e.target.value })} /></div>
                       <div className="field"><label>Camera heading 0–359</label><input value={form.camera_heading_deg} onChange={(e) => setForm({ ...form, camera_heading_deg: e.target.value })} /></div>
@@ -738,6 +995,31 @@ export function ArchiveApp() {
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
                     <div className="field"><label>Or public image URL</label><input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></div>
                     <div className="field"><label>Internet Archive or YouTube URL</label><input value={form.embed_url} onChange={(e) => setForm({ ...form, embed_url: e.target.value })} /></div>
+                    {(form.media_type === "film_clip" || form.media_type === "film_still") && (
+                      <>
+                        <div className="field"><label>Public video URL</label><input value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} placeholder="https://…" /></div>
+                        <div className="field">
+                          <label>Route coordinates [[lng, lat], …]</label>
+                          <textarea
+                            value={form.route_coords}
+                            onChange={(e) => setForm({ ...form, route_coords: e.target.value })}
+                            rows={3}
+                            placeholder='[[-80.67121, 41.09970], [-80.67121, 41.09986]]'
+                          />
+                        </div>
+                        <div className="row">
+                          <button type="button" className={drawingRoute ? "primary" : ""} onClick={() => { setPlacing(false); setDrawingRoute((value) => !value); setModal(null); }}>
+                            {drawingRoute ? "Drawing route — click the map" : "Draw route on map"}
+                          </button>
+                          <button type="button" onClick={() => {
+                            const points = parseRouteCoords(form.route_coords) ?? [];
+                            setForm({ ...form, route_coords: points.length > 1 ? JSON.stringify(points.slice(0, -1)) : "" });
+                          }}>Undo last route point</button>
+                          <button type="button" onClick={() => setForm({ ...form, route_coords: "" })}>Clear route</button>
+                        </div>
+                        <p className="help">Film and video entries can carry an optional moving track. Draw at least two points, then reopen Contribute to submit.</p>
+                      </>
+                    )}
                     <div className="field"><label>Provenance</label><textarea value={form.provenance} onChange={(e) => setForm({ ...form, provenance: e.target.value })} rows={3} /></div>
                     <div className="field"><label>Evidence notes</label><textarea value={form.evidence_notes} onChange={(e) => setForm({ ...form, evidence_notes: e.target.value })} rows={2} /></div>
                     <div className="field"><label>Source URL</label><input value={form.source_url} onChange={(e) => setForm({ ...form, source_url: e.target.value })} /></div>
@@ -813,6 +1095,62 @@ export function ArchiveApp() {
           </div>
         </div>
       )}
+
+      <button
+        type="button"
+        className={`measure-toggle ${measureOn ? "active" : ""}`}
+        onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}
+      >
+        Measure
+      </button>
+
+      {measureOn && (() => {
+        const total = pathLengthMeters(measurePoints, measureMode === "area");
+        const segment = lastSegment(measurePoints);
+        const totalText = formatDistance(total);
+        const segmentText = segment ? formatDistance(segment.meters) : null;
+        const area = measureMode === "area" ? formatArea(polygonAreaM2(measurePoints)) : null;
+        return (
+          <div className="measure-panel">
+            <div className="measure-modes">
+              <button type="button" className={measureMode === "distance" ? "active" : ""} onClick={() => setMeasureMode("distance")}>Distance</button>
+              <button type="button" className={measureMode === "area" ? "active" : ""} onClick={() => setMeasureMode("area")}>Area</button>
+            </div>
+            <p className="help">
+              {measureMode === "distance"
+                ? "Click the map to add points along a path."
+                : "Click at least 3 points to close a polygon."}
+            </p>
+            {measureMode === "distance" ? (
+              <>
+                <p><strong>{measurePoints.length < 2 ? "Add points" : totalText.imperial}</strong></p>
+                {measurePoints.length >= 2 && <p className="help">{totalText.metric}</p>}
+                {segment && segmentText && (
+                  <p className="help">
+                    Last segment {segmentText.imperial} · {segmentText.metric} · bearing {formatBearing(segment.bearing)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p><strong>{measurePoints.length < 3 ? "Add 3 or more points" : area?.acres}</strong></p>
+                {area && measurePoints.length >= 3 && (
+                  <>
+                    <p className="help">{area.imperial}</p>
+                    <p className="help">{area.metric}</p>
+                    <p className="help">Perimeter {totalText.imperial} · {totalText.metric}</p>
+                  </>
+                )}
+              </>
+            )}
+            <div className="measure-actions">
+              <button type="button" onClick={() => setMeasurePoints((points) => points.slice(0, -1))} disabled={measurePoints.length === 0}>Undo last point</button>
+              <button type="button" onClick={() => setMeasurePoints([])}>Clear</button>
+              <button type="button" className="primary" onClick={() => { setMeasureOn(false); setMeasurePoints([]); }}>Exit Measure</button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -878,6 +1216,106 @@ function LegalFields({
   );
 }
 
+function NlcdControls({
+  enabled,
+  year,
+  opacity,
+  compare,
+  yearLeft,
+  yearRight,
+  swipeOn,
+  abSide,
+  onEnabled,
+  onYear,
+  onOpacity,
+  onCompare,
+  onYearLeft,
+  onYearRight,
+  onSwipeOn,
+  onFlip,
+}: {
+  enabled: boolean;
+  year: number;
+  opacity: number;
+  compare: boolean;
+  yearLeft: number;
+  yearRight: number;
+  swipeOn: boolean;
+  abSide: "left" | "right";
+  onEnabled: (value: boolean) => void;
+  onYear: (value: number) => void;
+  onOpacity: (value: number) => void;
+  onCompare: (value: boolean) => void;
+  onYearLeft: (value: number) => void;
+  onYearRight: (value: number) => void;
+  onSwipeOn: (value: boolean) => void;
+  onFlip: () => void;
+}) {
+  const shownYear = abSide === "left" ? yearLeft : yearRight;
+  return (
+    <div className="nlcd-inline">
+      <label className="nlcd-toggle">
+        <input type="checkbox" checked={enabled} onChange={(event) => onEnabled(event.target.checked)} />
+        Annual NLCD Land Cover (30 m CONUS)
+      </label>
+      {enabled && (
+        <label className="nlcd-toggle">
+          <input type="checkbox" checked={compare} onChange={(event) => onCompare(event.target.checked)} />
+          Compare Years
+        </label>
+      )}
+      {enabled && compare ? (
+        <>
+          <div className="nlcd-years">
+            <label>
+              Left
+              <select value={yearLeft} onChange={(event) => onYearLeft(Number(event.target.value))}>
+                {NLCD_YEARS.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Right
+              <select value={yearRight} onChange={(event) => onYearRight(Number(event.target.value))}>
+                {NLCD_YEARS.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="nlcd-compare-actions">
+            <button type="button" className={swipeOn ? "active" : ""} onClick={() => onSwipeOn(true)}>Swipe</button>
+            <button type="button" className={!swipeOn ? "active" : ""} onClick={onFlip}>
+              A/B toggle{swipeOn ? "" : ` · ${shownYear}`}
+            </button>
+          </div>
+        </>
+      ) : (
+        <label>
+          Year
+          <select value={year} onChange={(event) => onYear(Number(event.target.value))}>
+            {NLCD_YEARS.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Opacity {Math.round(opacity * 100)}%
+        <input
+          type="range"
+          min={0.15}
+          max={0.9}
+          step={0.05}
+          value={opacity}
+          onChange={(event) => onOpacity(Number(event.target.value))}
+        />
+      </label>
+    </div>
+  );
+}
+
 function pinInBounds(item: MediaItem, bounds: MapBounds) {
   if (item.lat === null || item.lon === null) return false;
   if (item.lat < bounds.south || item.lat > bounds.north) return false;
@@ -892,4 +1330,63 @@ function countInView(items: MediaItem[], match: (item: MediaItem) => boolean) {
 function pillClass(selected: boolean, count: number) {
   const tone = count <= 0 ? "pill-red" : count <= 2 ? "pill-yellow" : "pill-green";
   return `chip ${tone} ${selected ? "on" : ""}`;
+}
+
+function ArchiveVideo({
+  item,
+  onProgress,
+}: {
+  item: MediaItem;
+  onProgress: (progress: number | null) => void;
+}) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    let frame = 0;
+    const publish = () => {
+      if (!video.duration || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      onProgressRef.current(Math.min(1, Math.max(0, video.currentTime / video.duration)));
+    };
+    const loop = () => {
+      publish();
+      if (!video.paused && !video.ended) frame = requestAnimationFrame(loop);
+    };
+    const onPlay = () => {
+      cancelAnimationFrame(frame);
+      loop();
+    };
+    const onStop = () => {
+      cancelAnimationFrame(frame);
+      publish();
+    };
+    video.addEventListener("play", onPlay);
+    video.addEventListener("timeupdate", publish);
+    video.addEventListener("seeked", publish);
+    video.addEventListener("pause", onStop);
+    video.addEventListener("ended", onStop);
+    return () => {
+      cancelAnimationFrame(frame);
+      video.pause();
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("timeupdate", publish);
+      video.removeEventListener("seeked", publish);
+      video.removeEventListener("pause", onStop);
+      video.removeEventListener("ended", onStop);
+      onProgressRef.current(null);
+    };
+  }, [item.id, item.video_url]);
+
+  return (
+    <video
+      ref={ref}
+      controls
+      playsInline
+      poster={item.image_url ?? undefined}
+      src={item.video_url ?? undefined}
+    />
+  );
 }

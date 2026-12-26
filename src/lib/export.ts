@@ -1,3 +1,4 @@
+import { archiveCredit } from "./credit";
 import { CATEGORY_LABELS, type MediaItem } from "./types";
 
 export function absoluteUrl(origin: string, value: string | null): string | null {
@@ -30,9 +31,12 @@ export function flatProperties(item: MediaItem, origin: string) {
     elevation_m: item.elevation_m,
     bearing_deg: item.camera_heading_deg,
     media_url: absoluteUrl(origin, item.image_url),
+    video_url: absoluteUrl(origin, item.video_url),
+    route_coords: item.route_coords,
     source_url: item.source_url,
     license: item.license,
     contributor_name: item.contributor_name,
+    credit: archiveCredit(item),
     street_view_url: streetViewUrl(item),
     streetview_url: streetViewUrl(item),
     description: item.description,
@@ -105,7 +109,12 @@ ${placemarks}
 }
 
 function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
+  const text =
+    value === null || value === undefined
+      ? ""
+      : Array.isArray(value) || typeof value === "object"
+        ? JSON.stringify(value)
+        : String(value);
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
@@ -124,9 +133,12 @@ export function toCsv(items: MediaItem[], origin: string): string {
     "elevation_m",
     "bearing_deg",
     "media_url",
+    "video_url",
+    "route_coords",
     "source_url",
     "license",
     "contributor_name",
+    "credit",
     "street_view_url",
     "description",
     "evidence_notes",

@@ -1,3 +1,10 @@
+import {
+  AGATHLA_LOCATION,
+  AGATHLA_PIN_ID,
+  YOUNGSTOWN_EAGLE_LOCATION,
+  YOUNGSTOWN_EAGLE_PIN_ID,
+  YOUNGSTOWN_EAGLE_ROUTE,
+} from "./credit";
 import { sql } from "./db";
 import {
   SUMMIT_COLLECTION_ID,
@@ -436,7 +443,7 @@ export async function ensureSummitCollection(): Promise<void> {
         item.image_url,
         null,
         JSON.stringify(["urban"]),
-        "Timothy King (Summit Inn / LTK GIS Consulting)",
+        "Stephen Ronquillo-Fiddler",
         null,
         SUMMIT_COLLECTION_NAME,
         "approved",
@@ -535,4 +542,217 @@ export async function seedIfEmpty(): Promise<void> {
       ],
     );
   }
+}
+
+export async function ensureAgathlaPin(): Promise<void> {
+  const collectionId = "timothy-king-photographs";
+  const collectionName = "Timothy King photographs";
+  await sql(
+    `insert into collections (id, name, description)
+     values ($1, $2, $3)
+     on conflict (id) do update set name = excluded.name, description = excluded.description`,
+    [
+      collectionId,
+      collectionName,
+      "Personal photographs by Timothy King added to the public archive.",
+    ],
+  );
+
+  await sql(
+    `insert into media_items (
+      id, collection_id, title, media_type, capture_date, capture_date_end, date_precision, capture_year,
+      lat, lon, spatial_accuracy_m, camera_heading_deg, original_format, alteration_flag, verification_status,
+      license, rights_attestation, provenance, source_url, image_url, embed_url, subject_tags,
+      contributor_name, contributor_handle, collection_name, moderation_status,
+      category, evidence_notes, confidence, description, street_view_url, date_label, fov_deg
+    ) values (
+      $1,$2,$3,$4,$5,$6,$7,$8,
+      $9,$10,$11,$12,$13,$14,$15,
+      $16,$17,$18,$19,$20,$21,$22::jsonb,
+      $23,$24,$25,$26,
+      $27,$28,$29,$30,$31,$32,$33
+    ) on conflict (id) do update set
+      collection_id = excluded.collection_id,
+      title = excluded.title,
+      media_type = excluded.media_type,
+      capture_date = excluded.capture_date,
+      date_precision = excluded.date_precision,
+      capture_year = excluded.capture_year,
+      lat = excluded.lat,
+      lon = excluded.lon,
+      spatial_accuracy_m = excluded.spatial_accuracy_m,
+      camera_heading_deg = excluded.camera_heading_deg,
+      original_format = excluded.original_format,
+      alteration_flag = excluded.alteration_flag,
+      verification_status = excluded.verification_status,
+      license = excluded.license,
+      provenance = excluded.provenance,
+      image_url = excluded.image_url,
+      subject_tags = excluded.subject_tags,
+      contributor_name = excluded.contributor_name,
+      collection_name = excluded.collection_name,
+      moderation_status = excluded.moderation_status,
+      category = excluded.category,
+      evidence_notes = excluded.evidence_notes,
+      confidence = excluded.confidence,
+      description = excluded.description,
+      street_view_url = excluded.street_view_url,
+      date_label = excluded.date_label,
+      fov_deg = excluded.fov_deg`,
+    [
+      AGATHLA_PIN_ID,
+      collectionId,
+      "Agathla Peak (El Capitan) from U.S. Route 163",
+      "photo",
+      "1996-09",
+      null,
+      "month",
+      1996,
+      36.82,
+      -110.206,
+      25,
+      295,
+      "35mm",
+      "unedited_scan",
+      "community_verified",
+      "cc_by_4_owner",
+      true,
+      "35mm film photograph by Timothy King, September 1996, along U.S. Route 163 on the east-southeast flank of Agathla Peak.",
+      null,
+      "/media/timothy-king/agathla-peak-1996-09.jpg",
+      null,
+      JSON.stringify(["geology", "monument"]),
+      "Timothy King",
+      null,
+      collectionName,
+      "approved",
+      "landmarks_roads",
+      `${AGATHLA_LOCATION}. Camera position 36.8200, -110.2060 looking west-northwest (bearing 295°) toward the summit at 36.82625, -110.22525.`,
+      0.9,
+      "35mm film photograph of Agathla Peak (Aghaałą́ / El Capitan), an eroded Oligocene volcanic plug rising 1,436 ft above the desert floor along U.S. Route 163 on the approach to Monument Valley.",
+      "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.8200,-110.2060&heading=295",
+      "September 1996",
+      55,
+    ],
+  );
+
+  await sql(
+    `insert into verifications (id, media_item_id, action, note)
+     values ($1, $2, $3, $4)
+     on conflict (id) do nothing`,
+    [
+      `seed-ver-${AGATHLA_PIN_ID}`,
+      AGATHLA_PIN_ID,
+      "confirm",
+      "Community-verified camera viewpoint for Timothy King's September 1996 photograph from U.S. Route 163.",
+    ],
+  );
+}
+
+export async function ensureYoungstownEaglePin(): Promise<void> {
+  const collectionId = "timothy-king-photographs";
+  const collectionName = "Timothy King photographs";
+  await sql(
+    `insert into collections (id, name, description)
+     values ($1, $2, $3)
+     on conflict (id) do update set name = excluded.name, description = excluded.description`,
+    [
+      collectionId,
+      collectionName,
+      "Personal photographs and videos by Timothy King added to the public archive.",
+    ],
+  );
+
+  await sql(
+    `insert into media_items (
+      id, collection_id, title, media_type, capture_date, capture_date_end, date_precision, capture_year,
+      lat, lon, spatial_accuracy_m, camera_heading_deg, original_format, alteration_flag, verification_status,
+      license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
+      contributor_name, contributor_handle, collection_name, moderation_status,
+      category, evidence_notes, confidence, description, street_view_url, date_label, fov_deg
+    ) values (
+      $1,$2,$3,$4,$5,$6,$7,$8,
+      $9,$10,$11,$12,$13,$14,$15,
+      $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
+      $25,$26,$27,$28,
+      $29,$30,$31,$32,$33,$34,$35
+    ) on conflict (id) do update set
+      collection_id = excluded.collection_id,
+      title = excluded.title,
+      media_type = excluded.media_type,
+      capture_date = excluded.capture_date,
+      date_precision = excluded.date_precision,
+      capture_year = excluded.capture_year,
+      lat = excluded.lat,
+      lon = excluded.lon,
+      spatial_accuracy_m = excluded.spatial_accuracy_m,
+      camera_heading_deg = excluded.camera_heading_deg,
+      original_format = excluded.original_format,
+      alteration_flag = excluded.alteration_flag,
+      verification_status = excluded.verification_status,
+      license = excluded.license,
+      provenance = excluded.provenance,
+      image_url = excluded.image_url,
+      video_url = excluded.video_url,
+      route_json = excluded.route_json,
+      subject_tags = excluded.subject_tags,
+      contributor_name = excluded.contributor_name,
+      collection_name = excluded.collection_name,
+      moderation_status = excluded.moderation_status,
+      category = excluded.category,
+      evidence_notes = excluded.evidence_notes,
+      confidence = excluded.confidence,
+      description = excluded.description,
+      street_view_url = excluded.street_view_url,
+      date_label = excluded.date_label`,
+    [
+      YOUNGSTOWN_EAGLE_PIN_ID,
+      collectionId,
+      "Bald Eagle Along Glenwood Ave at I-680",
+      "film_clip",
+      "2011-12-03",
+      null,
+      "day",
+      2011,
+      41.09986,
+      -80.67121,
+      20,
+      295,
+      "iPhone 4S",
+      "unedited_scan",
+      "community_verified",
+      "cc_by_4_owner",
+      true,
+      "Handheld iPhone 4S video by Timothy King, December 3, 2011, 10:01 AM EST, on Glenwood Avenue approaching the I-680 Exit 5 overpass in Youngstown, Ohio.",
+      null,
+      "/media/youngstown-glenwood-eagle-2011-12-03.jpg",
+      "/media/youngstown-glenwood-eagle-2011-12-03.mp4",
+      null,
+      JSON.stringify(YOUNGSTOWN_EAGLE_ROUTE),
+      JSON.stringify(["urban", "river"]),
+      "Timothy King",
+      null,
+      collectionName,
+      "approved",
+      "landmarks_roads",
+      `${YOUNGSTOWN_EAGLE_LOCATION}. Camera position 41.09986, -80.67121 looking west-northwest (bearing 295°) toward a bald eagle perched in winter trees on the west hillside before it takes flight at 0:31.`,
+      0.92,
+      "40-second handheld iPhone 4S clip of a bald eagle perched in winter trees above Glenwood Avenue near Mill Creek and I-680 in Youngstown, Ohio, taking flight at 0:31 before the vehicle rolls north toward the I-680 underpass.",
+      "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=41.09986,-80.67121&heading=295",
+      "December 3, 2011, 10:01 AM EST",
+      null,
+    ],
+  );
+
+  await sql(
+    `insert into verifications (id, media_item_id, action, note)
+     values ($1, $2, $3, $4)
+     on conflict (id) do nothing`,
+    [
+      `seed-ver-${YOUNGSTOWN_EAGLE_PIN_ID}`,
+      YOUNGSTOWN_EAGLE_PIN_ID,
+      "confirm",
+      "Community-verified camera viewpoint and northbound approach track for Timothy King's December 3, 2011 bald eagle video on Glenwood Avenue at I-680.",
+    ],
+  );
 }

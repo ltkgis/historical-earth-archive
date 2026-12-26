@@ -6,8 +6,12 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 
 - Interactive map, filters, time slider, then-versus-now drawer, click-to-enlarge photo lightbox, and a Filter by map view control whose pills turn green, yellow, or red from the in-view pin count
 - Full-bleed map canvas with semi-transparent frosted panels for the filter list, photo detail, toolbar, timeline, and map controls
+- Phone screens under 768px keep a compact header and a collapsed Filters & Timeline handle so most of the map stays visible; desktop panels can be collapsed out of the way
 - Free basemaps: US High-Res Aerial (USGS imagery over global satellite), USGS Imagery + Topo, USGS Topo, Global Satellite, and OpenStreetMap
-- Optional Annual NLCD land cover overlay for regional zooms, plus a scale bar, north arrow, and pin clustering
+- Optional Annual NLCD land cover overlay for regional zooms, with a year swipe and A/B toggle while zoomed to 13.5 or closer, plus a scale bar, north arrow, pin clustering, pin labels from zoom 8, and a cluster list
+- Film / Video pins play inline with an HTML5 player, and moving clips can carry a route track with a live marker synced to playback
+- Measure tool for geodesic distance and area, with imperial units shown first and metric units alongside
+- 3D Terrain relief from free AWS Terrarium / USGS 3DEP elevation tiles, with the compass following bearing and pitch
 - Contributor credit and honor roll
 - Digitize guide and batch GeoJSON contribution
 - `GET /api/items.geojson`, `/api/items.kml`, and `/api/items.csv` for QGIS, ArcGIS, Google Earth, and Python
@@ -36,4 +40,8 @@ The published app uses Postgres (`DATABASE_URL`) because local disk does not per
 
 The opening pins are verified public-domain photographs and one public-domain film from USGS, the Library of Congress, the National Archives, and related institutional holdings. Thumbnails are bundled under `public/seed/`.
 
-The Summit Inn / Cloudcroft Collection adds 11 owner-verified exterior photographs of Summit Inn / Keystone Cabins at 103 Chipmunk Ave, Cloudcroft, NM. Use the collection button to zoom to those camera viewpoints. Photos are bundled under `public/photos/summit-inn/`.
+The Summit Inn / Cloudcroft Collection adds 11 owner-verified exterior photographs of Summit Inn / Keystone Cabins at 103 Chipmunk Ave, Cloudcroft, NM. Those historical photos are credited to Stephen Ronquillo-Fiddler, who shared them with Timothy King / Summit Inn. Use the collection button to zoom to those camera viewpoints. Photos are bundled under `public/photos/summit-inn/`.
+
+Timothy King's September 1996 photograph of Agathla Peak from U.S. Route 163 is bundled at `public/media/timothy-king/agathla-peak-1996-09.jpg`. The approved pin is community verified, with a camera cone looking west-northwest toward the summit.
+
+Timothy King's December 3, 2011 bald eagle video from Glenwood Avenue at I-680 in Youngstown, Ohio is bundled at `public/media/youngstown-glenwood-eagle-2011-12-03.mp4`, with poster frame `public/media/youngstown-glenwood-eagle-2011-12-03.jpg`. The approved pin is community verified, with a short northbound approach track along Glenwood Avenue.

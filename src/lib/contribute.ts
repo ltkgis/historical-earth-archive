@@ -12,6 +12,7 @@ import {
   yearFromDate,
   enums,
 } from "./validate";
+import { parseRouteCoords } from "./route";
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 
@@ -32,7 +33,10 @@ export type ContributeInput = {
   provenance?: unknown;
   source_url?: unknown;
   image_url?: unknown;
+  video_url?: unknown;
   embed_url?: unknown;
+  route_coords?: unknown;
+  route_json?: unknown;
   subject_tags?: unknown;
   contributor_name: unknown;
   contributor_handle?: unknown;
@@ -88,7 +92,12 @@ export async function insertPendingItem(
   const precision = oneOf(input.date_precision, enums.DATE_PRECISIONS, "year");
   const sourceUrl = cleanText(input.source_url, 500);
   const remoteImage = cleanText(input.image_url, 500);
+  const remoteVideo = cleanText(input.video_url, 500);
   const embedRaw = cleanText(input.embed_url, 500);
+  const routeCoords = parseRouteCoords(input.route_coords ?? input.route_json);
+  if ((input.route_coords || input.route_json) && !routeCoords) {
+    throw new Error("Route coordinates must be a JSON array of [longitude, latitude] pairs.");
+  }
   const handle = cleanText(input.contributor_handle, 200);
   const collection = cleanText(input.collection_name, 160);
   const provenance = cleanText(input.provenance, 1200);
@@ -105,6 +114,9 @@ export async function insertPendingItem(
   }
   if (remoteImage && !isAllowedPublicUrl(remoteImage) && !remoteImage.startsWith("/api/uploads/")) {
     throw new Error("Image links must be https URLs from a public archive or Wikimedia.");
+  }
+  if (remoteVideo && !isAllowedPublicUrl(remoteVideo)) {
+    throw new Error("Video links must be https URLs from a public archive, Wikimedia, YouTube, or a U.S. government site.");
   }
   const embed = embedRaw ? toEmbedUrl(embedRaw) : null;
   if (embedRaw && !embed) {
@@ -127,8 +139,8 @@ export async function insertPendingItem(
   }
 
   const finalImage = imageUrl || remoteImage || null;
-  if (!finalImage && !embed) {
-    throw new Error("Upload a still image or provide a public Internet Archive, Wikimedia, or YouTube link.");
+  if (!finalImage && !embed && !remoteVideo) {
+    throw new Error("Upload a still image or provide a public Internet Archive, Wikimedia, YouTube, or video link.");
   }
 
   const id = randomUUID();
@@ -146,15 +158,15 @@ export async function insertPendingItem(
     `insert into media_items (
       id, collection_id, title, media_type, capture_date, capture_date_end, date_precision, capture_year,
       lat, lon, spatial_accuracy_m, camera_heading_deg, original_format, alteration_flag, verification_status,
-      license, rights_attestation, provenance, source_url, image_url, embed_url, subject_tags,
+      license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
       contributor_name, contributor_handle, collection_name, moderation_status,
       category, elevation_m, fov_deg, confidence, evidence_notes
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,
-      $16,$17,$18,$19,$20,$21,$22::jsonb,
-      $23,$24,$25,'pending',
-      $26,$27,$28,$29,$30
+      $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
+      $25,$26,$27,'pending',
+      $28,$29,$30,$31,$32
     )`,
     [
       id,
@@ -177,7 +189,9 @@ export async function insertPendingItem(
       provenance || null,
       sourceUrl || null,
       finalImage,
+      remoteVideo || null,
       embed,
+      routeCoords ? JSON.stringify(routeCoords) : null,
       JSON.stringify(parseTags(input.subject_tags)),
       contributor,
       handle || null,

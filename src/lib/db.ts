@@ -55,10 +55,12 @@ async function startLocal(): Promise<PGlite> {
 export async function ensureDb(): Promise<void> {
   cache.dbReady ??= (async () => {
     await sql("select 1");
-    const { seedIfEmpty, backfillCategories, ensureSummitCollection } = await import("./seed");
+    const { seedIfEmpty, backfillCategories, ensureSummitCollection, ensureAgathlaPin, ensureYoungstownEaglePin } = await import("./seed");
     await seedIfEmpty();
     await backfillCategories();
     await ensureSummitCollection();
+    await ensureAgathlaPin();
+    await ensureYoungstownEaglePin();
   })().catch((error: unknown) => {
     cache.dbReady = undefined;
     throw error;

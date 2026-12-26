@@ -69,7 +69,9 @@ export type MediaItem = {
   provenance: string | null;
   source_url: string | null;
   image_url: string | null;
+  video_url: string | null;
   embed_url: string | null;
+  route_coords: [number, number][] | null;
   subject_tags: string[];
   category: string | null;
   elevation_m: number | null;
