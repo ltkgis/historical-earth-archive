@@ -9,6 +9,11 @@ import { bearingAlongRoute, interpolateAlongRoute, type RouteCoord } from "@/lib
 import type { RelatedPlace } from "@/lib/types";
 import { type SkySurvey, type WorldId } from "@/lib/worlds";
 import { WORLD_ATTRIBUTION, loadWorldTile, parseWorldTileUrl, worldMosaicUrl } from "@/lib/world-tiles";
+import { htmcTileUrl, lidarTileUrl, OHM_STYLE, type LidarFunction } from "@/lib/historic-maps";
+import { supplyArcs } from "@/lib/supply";
+import type { SupplyChain } from "@/lib/types";
+import { filterByDate } from "@openhistoricalmap/maplibre-gl-dates";
+import { WarpedMapLayer } from "@allmaps/maplibre";
 
 let worldProtocolReady = false;
 
@@ -379,6 +384,19 @@ export function MapView({
   world,
   skySurvey,
   chromeHidden = false,
+  htmcOn = false,
+  htmcYear = 1960,
+  htmcOpacity = 0.72,
+  ohmOn = false,
+  ohmYear = 1935,
+  iiifUrl = "",
+  iiifOpacity = 0.7,
+  lidarOn = false,
+  lidarFunction = "Hillshade Multidirectional",
+  lidarOpacity = 0.78,
+  lidarSwipe = false,
+  supplyChain = null,
+  storyStops = [],
   initialCenter,
   initialZoom,
   relatedPlaces,
@@ -417,6 +435,19 @@ export function MapView({
   world: WorldId;
   skySurvey: SkySurvey;
   chromeHidden?: boolean;
+  htmcOn?: boolean;
+  htmcYear?: number;
+  htmcOpacity?: number;
+  ohmOn?: boolean;
+  ohmYear?: number;
+  iiifUrl?: string;
+  iiifOpacity?: number;
+  lidarOn?: boolean;
+  lidarFunction?: LidarFunction;
+  lidarOpacity?: number;
+  lidarSwipe?: boolean;
+  supplyChain?: SupplyChain | null;
+  storyStops?: RelatedPlace[];
   initialCenter?: [number, number];
   initialZoom?: number;
   relatedPlaces: RelatedPlace[];
@@ -476,6 +507,14 @@ export function MapView({
   const skySurveyRef = useRef(skySurvey);
   const mapStyleKey = useRef("");
   const relatedPlacesRef = useRef(relatedPlaces);
+  const storyStopsRef = useRef(storyStops);
+  const supplyRef = useRef(supplyChain);
+  const historicRef = useRef({ htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe });
+  const lidarCompareRef = useRef<Map | null>(null);
+  const lidarHostRef = useRef<HTMLDivElement | null>(null);
+  const lidarCompareTileRef = useRef("");
+  const [lidarSwipeRatio, setLidarSwipeRatio] = useState(0.5);
+  const warpedRef = useRef<WarpedMapLayer | null>(null);
   const focusRef = useRef(focus);
   const compareMapRef = useRef<Map | null>(null);
   const compareHostRef = useRef<HTMLDivElement | null>(null);
@@ -498,6 +537,9 @@ export function MapView({
   skySurveyRef.current = skySurvey;
   focusRef.current = focus;
   relatedPlacesRef.current = relatedPlaces;
+  storyStopsRef.current = storyStops;
+  supplyRef.current = supplyChain;
+  historicRef.current = { htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe };
   onSelectRef.current = onSelect;
   onPlaceRef.current = onPlace;
   onZoomRef.current = onZoom;
@@ -1063,9 +1105,111 @@ export function MapView({
       syncRoutes(map);
       syncBuildings(map);
       syncPlaces(map);
+      syncStoryStops(map);
+      syncSupply(map);
+      syncHistoric(map);
+      syncLidar(map);
       syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
+    }
+  };
+
+  const syncStoryStops = (map: Map) => {
+    const data = {
+      type: "FeatureCollection" as const,
+      features: storyStopsRef.current.map((place, index) => ({
+        type: "Feature" as const,
+        properties: {
+          name: place.name,
+          index,
+          confidence: place.confidence ?? "medium",
+        },
+        geometry: { type: "Point" as const, coordinates: [place.lng, place.lat] },
+      })),
+    };
+    const source = map.getSource("story-stops") as GeoJSONSource | undefined;
+    if (source) source.setData(data);
+    else {
+      map.addSource("story-stops", { type: "geojson", data });
+      map.addLayer({
+        id: "story-stops",
+        type: "circle",
+        source: "story-stops",
+        paint: {
+          "circle-radius": 6,
+          "circle-color": ["match", ["get", "confidence"], "needs-check", "#b7791f", "high", "#0f7a4d", "#1d5f9a"],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#f6f0e4",
+        },
+      });
+      map.on("click", "story-stops", (event) => {
+        const feature = event.features?.[0];
+        const index = Number(feature?.properties?.index);
+        const place = storyStopsRef.current[index];
+        if (place) onPlaceSelectRef.current?.(place);
+      });
+    }
+  };
+
+  const syncSupply = (map: Map) => {
+    const data = supplyArcs(supplyRef.current);
+    const source = map.getSource("supply-arcs") as GeoJSONSource | undefined;
+    if (source) source.setData(data);
+    else {
+      map.addSource("supply-arcs", { type: "geojson", data });
+      map.addLayer({
+        id: "supply-arcs",
+        type: "line",
+        source: "supply-arcs",
+        paint: {
+          "line-color": "#f6f0e4",
+          "line-width": 2.2,
+          "line-opacity": 0.9,
+          "line-dasharray": [1.2, 1.4],
+        },
+      });
+    }
+    map.setLayoutProperty("supply-arcs", "visibility", supplyRef.current ? "visible" : "none");
+  };
+
+  const syncHistoric = (map: Map) => {
+    const historic = historicRef.current;
+    const tile = htmcTileUrl(historic.htmcYear);
+    const existing = map.getSource("htmc") as maplibregl.RasterTileSource | undefined;
+    if (!existing) {
+      map.addSource("htmc", { type: "raster", tiles: [tile], tileSize: 256, maxzoom: 16, attribution: "USGS Historical Topographic Map Collection" });
+      map.addLayer({ id: "htmc", type: "raster", source: "htmc", paint: { "raster-opacity": historic.htmcOpacity } });
+    } else if (existing.tiles?.[0] !== tile) {
+      existing.setTiles([tile]);
+    }
+    if (map.getLayer("htmc")) {
+      map.setLayoutProperty("htmc", "visibility", historic.htmcOn ? "visible" : "none");
+      map.setPaintProperty("htmc", "raster-opacity", historic.htmcOpacity);
+    }
+  };
+
+  const syncLidar = (map: Map) => {
+    const historic = historicRef.current;
+    const tile = lidarTileUrl(historic.lidarFunction);
+    const existing = map.getSource("lidar-3dep") as maplibregl.RasterTileSource | undefined;
+    if (!existing) {
+      map.addSource("lidar-3dep", {
+        type: "raster",
+        tiles: [tile],
+        tileSize: 256,
+        maxzoom: 16,
+        attribution: "USGS National Map 3DEP Bare-Earth LiDAR",
+      });
+      map.addLayer({ id: "lidar-3dep", type: "raster", source: "lidar-3dep", paint: { "raster-opacity": historic.lidarOpacity } });
+    } else if (existing.tiles?.[0] !== tile) {
+      existing.setTiles([tile]);
+    }
+    if (map.getLayer("lidar-3dep")) {
+      // Keep the source in use during swipe so MapLibre still attributes USGS 3DEP.
+      // Opacity 0 hides the base overlay; the clipped compare map draws LiDAR on the right.
+      map.setLayoutProperty("lidar-3dep", "visibility", historic.lidarOn ? "visible" : "none");
+      map.setPaintProperty("lidar-3dep", "raster-opacity", historic.lidarOn && !historic.lidarSwipe ? historic.lidarOpacity : 0);
     }
   };
 
@@ -1079,6 +1223,7 @@ export function MapView({
       zoom: initialZoom ?? 1.6,
       maxZoom: 20,
       attributionControl: { compact: true },
+      canvasContextAttributes: { preserveDrawingBuffer: true },
     });
     mapStyleKey.current = `${world}|${skySurvey}|${basemap}|${ortho}`;
     const keepProjection = () => {
@@ -1241,8 +1386,10 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const nextStyle = world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey);
-    const styleKey = `${world}|${skySurvey}|${basemap}|${ortho}`;
+    const nextStyle = ohmOn && world === "earth"
+      ? OHM_STYLE
+      : world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey);
+    const styleKey = `${world}|${skySurvey}|${basemap}|${ortho}|${ohmOn ? "ohm" : "base"}`;
     if (mapStyleKey.current !== styleKey) {
       map.setStyle(nextStyle);
       mapStyleKey.current = styleKey;
@@ -1265,10 +1412,13 @@ export function MapView({
         });
       }
       applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
+      if (historicRef.current.ohmOn && worldRef.current === "earth") {
+        try { filterByDate(map, String(historicRef.current.ohmYear)); } catch { /* style may still be settling */ }
+      }
     };
     whenMapReady(map, restore);
     map.once("idle", restore);
-  }, [basemap, ortho, world, skySurvey]);
+  }, [basemap, ortho, world, skySurvey, ohmOn]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1324,7 +1474,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, relatedPlaces, ortho]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1393,11 +1543,13 @@ export function MapView({
         attributionControl: false,
       });
       compareMapRef.current = compare;
-      compare.on("load", () => {
+      const fit = () => {
         compare.resize();
         syncCompare();
         syncCones(compare);
-      });
+      };
+      compare.on("load", fit);
+      requestAnimationFrame(fit);
     } else {
       const compare = compareMapRef.current;
       const source = compare.getSource("nlcd-left") as { setTiles?: (tiles: string[]) => void } | undefined;
@@ -1471,7 +1623,148 @@ export function MapView({
     whenMapReady(map, fly);
   }, [focus]);
 
+  useEffect(() => {
+    if (!supplyChain) return;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      const map = mapRef.current;
+      if (!map?.getLayer("supply-arcs")) return;
+      step = (step + 1) % 8;
+      map.setPaintProperty("supply-arcs", "line-dasharray", [1.2, 1.4, step * 0.15]);
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [supplyChain]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ohmOn) return;
+    const apply = () => {
+      try { filterByDate(map, String(ohmYear)); } catch { /* wait for style */ }
+    };
+    apply();
+    map.once("idle", apply);
+  }, [ohmOn, ohmYear]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    let cancelled = false;
+    const apply = async () => {
+      if (warpedRef.current && map.getLayer(warpedRef.current.id)) {
+        map.removeLayer(warpedRef.current.id);
+        warpedRef.current = null;
+      }
+      if (!iiifUrl) return;
+      const layer = new WarpedMapLayer();
+      warpedRef.current = layer;
+      map.addLayer(layer as unknown as maplibregl.CustomLayerInterface);
+      try {
+        await layer.addGeoreferenceAnnotationByUrl(iiifUrl, { opacity: iiifOpacity });
+      } catch {
+        if (map.getLayer(layer.id)) map.removeLayer(layer.id);
+        warpedRef.current = null;
+      }
+    };
+    const start = () => { void apply(); };
+    if (map.isStyleLoaded()) start();
+    else map.once("idle", start);
+    return () => { cancelled = true; };
+  }, [iiifUrl, iiifOpacity, basemap, ohmOn, world]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const host = root.current;
+    if (!map || !host) return;
+    const active = lidarOn && lidarSwipe && world === "earth" && !chromeHidden;
+    const remove = () => {
+      lidarCompareRef.current?.remove();
+      lidarCompareRef.current = null;
+      lidarHostRef.current?.remove();
+      lidarHostRef.current = null;
+      lidarCompareTileRef.current = "";
+    };
+    if (!active) {
+      remove();
+      return;
+    }
+    if (!lidarHostRef.current) {
+      const node = document.createElement("div");
+      node.className = "nlcd-compare-map lidar-compare-map";
+      host.appendChild(node);
+      lidarHostRef.current = node;
+    }
+    lidarHostRef.current.style.clipPath = `inset(0 0 0 ${lidarSwipeRatio * 100}%)`;
+    const tile = lidarTileUrl(lidarFunction);
+    const sync = () => {
+      const compare = lidarCompareRef.current;
+      if (!compare) return;
+      compare.jumpTo({
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      });
+    };
+    if (!lidarCompareRef.current) {
+      const compare = new maplibregl.Map({
+        container: lidarHostRef.current,
+        style: {
+          version: 8,
+          sources: { lidar: { type: "raster", tiles: [tile], tileSize: 256, maxzoom: 16, attribution: "USGS National Map 3DEP Bare-Earth LiDAR" } },
+          layers: [
+            { id: "lidar-bg", type: "background", paint: { "background-color": "#000000", "background-opacity": 0 } },
+            { id: "lidar", type: "raster", source: "lidar", paint: { "raster-opacity": lidarOpacity } },
+          ],
+        },
+        canvasContextAttributes: { alpha: true },
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        interactive: false,
+        attributionControl: false,
+      });
+      lidarCompareRef.current = compare;
+      lidarCompareTileRef.current = tile;
+      const fit = () => {
+        compare.resize();
+        sync();
+      };
+      compare.on("load", fit);
+      requestAnimationFrame(fit);
+    } else {
+      const compare = lidarCompareRef.current;
+      const source = compare.getSource("lidar") as { setTiles?: (tiles: string[]) => void } | undefined;
+      if (lidarCompareTileRef.current !== tile) {
+        source?.setTiles?.([tile]);
+        lidarCompareTileRef.current = tile;
+      }
+      if (compare.getLayer("lidar")) compare.setPaintProperty("lidar", "raster-opacity", lidarOpacity);
+      compare.resize();
+      sync();
+    }
+    const onResize = () => lidarCompareRef.current?.resize();
+    map.on("move", sync);
+    window.addEventListener("resize", onResize);
+    return () => {
+      map.off("move", sync);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [lidarOn, lidarSwipe, lidarFunction, lidarOpacity, world, chromeHidden, basemap]);
+
+  useEffect(() => {
+    if (lidarHostRef.current) {
+      lidarHostRef.current.style.clipPath = `inset(0 0 0 ${lidarSwipeRatio * 100}%)`;
+    }
+  }, [lidarSwipeRatio, lidarOn, lidarSwipe]);
+
+  useEffect(() => () => {
+    lidarCompareRef.current?.remove();
+    lidarCompareRef.current = null;
+  }, []);
+
   const swipeVisible = nlcdSwipe && nlcdEnabled && mapZoom <= NLCD_MAX_ZOOM;
+  const lidarSwipeVisible = lidarOn && lidarSwipe && world === "earth" && !chromeHidden;
 
   const moveSwipe = (clientX: number) => {
     const box = root.current?.getBoundingClientRect();
@@ -1485,6 +1778,29 @@ export function MapView({
     <>
       <div ref={root} className="map-root" />
       {world === "saturn" && <div className="saturn-rings" aria-hidden="true" />}
+      {lidarSwipeVisible && (
+        <div
+          className="nlcd-swipe lidar-swipe"
+          style={{ left: `${lidarSwipeRatio * 100}%` }}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            const box = root.current?.getBoundingClientRect();
+            if (!box || box.width <= 0) return;
+            setLidarSwipeRatio(Math.min(0.96, Math.max(0.04, (event.clientX - box.left) / box.width)));
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const box = root.current?.getBoundingClientRect();
+            if (!box || box.width <= 0) return;
+            setLidarSwipeRatio(Math.min(0.96, Math.max(0.04, (event.clientX - box.left) / box.width)));
+          }}
+        >
+          <span className="nlcd-swipe-year nlcd-swipe-left">Aerial</span>
+          <span className="nlcd-swipe-handle" aria-hidden="true" />
+          <span className="nlcd-swipe-year nlcd-swipe-right">LiDAR</span>
+        </div>
+      )}
       {swipeVisible && (
         <div
           className="nlcd-swipe"

@@ -58,5 +58,9 @@ export function mediaTypeLabel(mediaType: string): string {
   if (mediaType === "film_clip") return "Film / Video";
   if (mediaType === "film_still") return "Film still";
   if (mediaType === "story") return "Story / Article";
+  if (mediaType === "song") return "Song";
+  if (mediaType === "screen") return "TV / Film / Cartoon";
+  if (mediaType === "novel") return "Classic novel";
+  if (mediaType === "supply") return "Where Things Are Made";
   return "Photo";
 }

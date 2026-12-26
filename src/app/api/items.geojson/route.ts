@@ -1,5 +1,5 @@
 import { ensureDb } from "@/lib/db";
-import { requestOrigin, toGisFeature } from "@/lib/export";
+import { filterExportItems, requestOrigin, toGisFeature } from "@/lib/export";
 import { listApprovedItems } from "@/lib/items";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   await ensureDb();
   const origin = requestOrigin(request);
-  const items = await listApprovedItems();
+  const items = filterExportItems(await listApprovedItems(), new URL(request.url).searchParams);
   const body = {
     type: "FeatureCollection",
     schema_version: "1.0",

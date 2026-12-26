@@ -9,7 +9,9 @@ export const SUBJECT_TAGS = [
   "agriculture",
 ] as const;
 
-export const MEDIA_TYPES = ["photo", "film_clip", "film_still", "story"] as const;
+export const MEDIA_TYPES = ["photo", "film_clip", "film_still", "story", "song", "screen", "novel", "supply"] as const;
+export const CULTURE_KINDS = ["story", "song", "screen", "novel", "supply"] as const;
+export const PLACE_CONFIDENCE = ["high", "medium", "needs-check"] as const;
 export const ALTERATION_FLAGS = ["unedited_scan", "restored", "ai_upscaled"] as const;
 export const VERIFICATION_STATUSES = [
   "exact_georeferenced",
@@ -39,6 +41,8 @@ export const CATEGORY_IDS = CATEGORIES.map((item) => item.id);
 
 export type SubjectTag = (typeof SUBJECT_TAGS)[number];
 export type MediaType = (typeof MEDIA_TYPES)[number];
+export type CultureKind = (typeof CULTURE_KINDS)[number];
+export type PlaceConfidence = (typeof PLACE_CONFIDENCE)[number];
 export type AlterationFlag = (typeof ALTERATION_FLAGS)[number];
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 export type OriginalFormat = (typeof ORIGINAL_FORMATS)[number];
@@ -50,6 +54,29 @@ export type RelatedPlace = {
   lat: number;
   lng: number;
   snippet: string;
+  confidence?: PlaceConfidence;
+  note?: string;
+};
+
+export type PlaceCue = {
+  at: number;
+  label: string;
+  lat: number;
+  lng: number;
+};
+
+export type SupplyNode = {
+  name: string;
+  role: string;
+  lat: number;
+  lng: number;
+  illustrative: boolean;
+};
+
+export type SupplyChain = {
+  assembly: SupplyNode[];
+  parts: SupplyNode[];
+  note: string;
 };
 
 export type MediaItem = {
@@ -94,6 +121,17 @@ export type MediaItem = {
   created_at: string;
   world: string;
   portal_world: string | null;
+  culture_kind: string | null;
+  youtube_id: string | null;
+  youtube_start: number | null;
+  spotify_url: string | null;
+  gutenberg_url: string | null;
+  place_cues: PlaceCue[];
+  supply: SupplyChain | null;
+  then_image_url: string | null;
+  now_image_url: string | null;
+  then_label: string | null;
+  now_label: string | null;
 };
 
 export type Verification = {

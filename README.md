@@ -1,4 +1,6 @@
-# Primary-Source Visual History of Earth, 1826–Present
+# Historical Earth Archive
+
+From Street Corners to Deep Sky.
 
 A public GIS archive for georeferenced historical photographs and films. Visitors can explore pins on a MapLibre map or 3D globe, compare a historic view with modern Street View / satellite / Earth, and contribute new material under a mandatory rights attestation.
 
@@ -15,6 +17,8 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 - World Switcher for Earth, Moon, Mars, Sky, and more worlds, using free NASA Trek, USGS Astrogeology, and CDS HiPS imagery on the same frosted map UI
 - Sunspot Scenic Byway scale-model solar system pins on Earth, with Launch buttons that open the matching planet globe
 - Clean Map hides the chrome so the map or globe fills the screen, with a small strip to bring tools back
+- Struthers and LTKAK story pins, Where Things Are Made supply-chain arcs, Culture & Media, USGS historical topos, OpenHistoricalMap, Allmaps overlays, USGS 3DEP bare-earth LiDAR with an aerial swipe, Then & Now, 3D tours, cartographic PDF, exact-angle share links, and GPX export
+- Black-and-white LTK GIS Consulting attribution. The archive stays free.
 - Contributor credit and honor roll
 - Digitize guide and batch GeoJSON contribution
 - `GET /api/items.geojson`, `/api/items.kml`, and `/api/items.csv` for QGIS, ArcGIS, Google Earth, and Python

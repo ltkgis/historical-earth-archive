@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { parseRelatedPlaces } from "./places";
 import { parseRouteCoords } from "./route";
-import type { MediaItem, Verification } from "./types";
+import type { MediaItem, PlaceCue, SupplyChain, Verification } from "./types";
 
 function asTags(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String);
@@ -65,6 +65,65 @@ export function mapItem(row: Record<string, unknown>): MediaItem {
     created_at: String(row.created_at),
     world: row.world ? String(row.world) : "earth",
     portal_world: row.portal_world ? String(row.portal_world) : null,
+    culture_kind: row.culture_kind ? String(row.culture_kind) : null,
+    youtube_id: row.youtube_id ? String(row.youtube_id) : null,
+    youtube_start: row.youtube_start === null || row.youtube_start === undefined ? null : Number(row.youtube_start),
+    spotify_url: row.spotify_url ? String(row.spotify_url) : null,
+    gutenberg_url: row.gutenberg_url ? String(row.gutenberg_url) : null,
+    place_cues: parsePlaceCues(row.place_cues_json),
+    supply: parseSupply(row.supply_json),
+    then_image_url: row.then_image_url ? String(row.then_image_url) : null,
+    now_image_url: row.now_image_url ? String(row.now_image_url) : null,
+    then_label: row.then_label ? String(row.then_label) : null,
+    now_label: row.now_label ? String(row.now_label) : null,
+  };
+}
+
+function parseJson(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+export function parsePlaceCues(value: unknown): PlaceCue[] {
+  const raw = parseJson(value);
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const row = entry as Record<string, unknown>;
+    const at = Number(row.at);
+    const lat = Number(row.lat);
+    const lng = Number(row.lng ?? row.lon);
+    const label = typeof row.label === "string" ? row.label.trim() : "";
+    if (!label || !Number.isFinite(at) || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    return [{ at, label, lat, lng }];
+  });
+}
+
+export function parseSupply(value: unknown): SupplyChain | null {
+  const raw = parseJson(value);
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const nodes = (list: unknown) => Array.isArray(list) ? list.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const node = entry as Record<string, unknown>;
+    const name = typeof node.name === "string" ? node.name.trim() : "";
+    const role = typeof node.role === "string" ? node.role.trim() : "";
+    const lat = Number(node.lat);
+    const lng = Number(node.lng ?? node.lon);
+    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    return [{ name, role, lat, lng, illustrative: node.illustrative !== false }];
+  }) : [];
+  const assembly = nodes(row.assembly);
+  const parts = nodes(row.parts);
+  if (!assembly.length && !parts.length) return null;
+  return {
+    assembly,
+    parts,
+    note: typeof row.note === "string" ? row.note : "Illustrative supplier nodes. Exact factory contracts are generalized.",
   };
 }
 

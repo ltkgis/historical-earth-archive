@@ -51,6 +51,9 @@ export function flatProperties(item: MediaItem, origin: string) {
     collection_name: item.collection_name,
     world: item.world || "earth",
     portal_world: item.portal_world,
+    culture_kind: item.culture_kind,
+    gutenberg_url: item.gutenberg_url,
+    youtube_id: item.youtube_id,
   };
 }
 
@@ -156,6 +159,51 @@ export function toCsv(items: MediaItem[], origin: string): string {
       return headers.map((key) => csvCell(props[key as keyof typeof props])).join(",");
     });
   return `\uFEFF${headers.join(",")}\n${rows.join("\n")}\n`;
+}
+
+export function toGpx(items: MediaItem[]): string {
+  const placed = items.filter((item) => item.lat !== null && item.lon !== null);
+  const waypoints = placed.map((item) => {
+    const year = item.capture_year === null ? "" : `<time>${item.capture_year}</time>`;
+    return `  <wpt lat="${item.lat}" lon="${item.lon}"><name>${xmlEscape(item.title)}</name>${year}<desc>${xmlEscape(item.excerpt || item.description || "")}</desc></wpt>`;
+  }).join("\n");
+  const tracks = items.flatMap((item) => {
+    const route = item.route_coords?.length
+      ? item.route_coords
+      : item.related_places.length > 1
+        ? item.related_places.map((place) => [place.lng, place.lat] as [number, number])
+        : null;
+    if (!route?.length) return [];
+    const points = route.map(([lon, lat]) => `      <trkpt lat="${lat}" lon="${lon}"></trkpt>`).join("\n");
+    return [`    <trk><name>${xmlEscape(item.title)}</name><trkseg>\n${points}\n    </trkseg></trk>`];
+  }).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Historical Earth Archive" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Historical Earth Archive</name></metadata>
+${waypoints}
+  <trk>
+    <name>Collection tracks</name>
+  </trk>
+${tracks}
+</gpx>
+`;
+}
+
+export function filterExportItems(
+  items: MediaItem[],
+  params: URLSearchParams,
+): MediaItem[] {
+  const collection = params.get("collection");
+  const ids = params.get("ids")?.split(",").map((id) => id.trim()).filter(Boolean) ?? [];
+  const yearStart = params.has("yearStart") ? Number(params.get("yearStart")) : null;
+  const yearEnd = params.has("yearEnd") ? Number(params.get("yearEnd")) : null;
+  return items.filter((item) => {
+    if (collection && item.collection_name !== collection) return false;
+    if (ids.length && !ids.includes(item.id)) return false;
+    if (yearStart !== null && Number.isFinite(yearStart) && item.capture_year !== null && item.capture_year < yearStart) return false;
+    if (yearEnd !== null && Number.isFinite(yearEnd) && item.capture_year !== null && item.capture_year > yearEnd) return false;
+    return true;
+  });
 }
 
 export function requestOrigin(request: Request): string {

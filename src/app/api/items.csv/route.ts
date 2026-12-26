@@ -1,12 +1,12 @@
 import { ensureDb } from "@/lib/db";
-import { requestOrigin, toCsv } from "@/lib/export";
+import { filterExportItems, requestOrigin, toCsv } from "@/lib/export";
 import { listApprovedItems } from "@/lib/items";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   await ensureDb();
-  const csv = toCsv(await listApprovedItems(), requestOrigin(request));
+  const csv = toCsv(filterExportItems(await listApprovedItems(), new URL(request.url).searchParams), requestOrigin(request));
   const download = new URL(request.url).searchParams.get("download") === "1";
   return new Response(csv, {
     headers: {

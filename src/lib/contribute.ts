@@ -17,6 +17,10 @@ import { parseRouteCoords } from "./route";
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 
+function youtubeIdSafe(value: unknown): boolean {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{6,20}$/.test(value.trim());
+}
+
 export type ContributeInput = {
   title: unknown;
   media_type: unknown;
@@ -52,6 +56,10 @@ export type ContributeInput = {
   fov_deg?: unknown;
   confidence?: unknown;
   evidence_notes?: unknown;
+  culture_kind?: unknown;
+  youtube_id?: unknown;
+  gutenberg_url?: unknown;
+  supply_json?: unknown;
 };
 
 export async function saveUpload(file: File): Promise<string> {
@@ -141,10 +149,11 @@ export async function insertPendingItem(
   const fov = optionalNumber(input.fov_deg, 1, 180);
   const confidence = optionalNumber(input.confidence, 0, 1);
 
-  if (sourceUrl && mediaType !== "story" && !isAllowedPublicUrl(sourceUrl)) {
+  const cultureSource = mediaType === "story" || mediaType === "song" || mediaType === "screen" || mediaType === "novel" || mediaType === "supply";
+  if (sourceUrl && !cultureSource && !isAllowedPublicUrl(sourceUrl)) {
     throw new Error("Source links must be https URLs from a public archive, Wikimedia, YouTube, or a U.S. government site.");
   }
-  if (sourceUrl && mediaType === "story") {
+  if (sourceUrl && cultureSource) {
     try {
       const parsed = new URL(sourceUrl);
       if (parsed.protocol !== "https:") throw new Error("bad");
@@ -179,8 +188,28 @@ export async function insertPendingItem(
   }
 
   const finalImage = imageUrl || remoteImage || null;
-  if (!finalImage && !embed && !remoteVideo && !(mediaType === "story" && (sourceUrl || excerpt))) {
+  const cultureMedia = mediaType === "story" || mediaType === "song" || mediaType === "screen" || mediaType === "novel" || mediaType === "supply";
+  if (!finalImage && !embed && !remoteVideo && !(cultureMedia && (sourceUrl || excerpt || youtubeIdSafe(input.youtube_id)))) {
     throw new Error("Upload a still image or provide a public Internet Archive, Wikimedia, YouTube, video link, or story text.");
+  }
+
+  const cultureKind = typeof input.culture_kind === "string" && ["story", "song", "screen", "novel", "supply"].includes(input.culture_kind)
+    ? input.culture_kind
+    : cultureMedia
+      ? mediaType
+      : null;
+  const youtubeRaw = cleanText(input.youtube_id, 20);
+  const youtubeId = youtubeRaw && /^[A-Za-z0-9_-]{6,20}$/.test(youtubeRaw) ? youtubeRaw : null;
+  const gutenbergRaw = cleanText(input.gutenberg_url, 300);
+  const gutenbergUrl = gutenbergRaw.startsWith("https://www.gutenberg.org/") ? gutenbergRaw : null;
+  let supplyJson: string | null = null;
+  if (typeof input.supply_json === "string" && input.supply_json.trim()) {
+    const parsed = JSON.parse(input.supply_json) as unknown;
+    if (!parsed || typeof parsed !== "object") throw new Error("Where Things Are Made needs a supply JSON object.");
+    supplyJson = JSON.stringify(parsed);
+  }
+  if (mediaType === "supply" && !supplyJson) {
+    throw new Error("Where Things Are Made items need supplier and assembly nodes.");
   }
 
   const id = randomUUID();
@@ -201,14 +230,14 @@ export async function insertPendingItem(
       license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
       contributor_name, contributor_handle, collection_name, moderation_status,
       category, elevation_m, fov_deg, confidence, evidence_notes, excerpt, related_places_json,
-      world, portal_world
+      world, portal_world, culture_kind, youtube_id, gutenberg_url, supply_json
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,
       $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
       $25,$26,$27,'pending',
       $28,$29,$30,$31,$32,$33,$34::jsonb,
-      $35,$36
+      $35,$36,$37,$38,$39,$40::jsonb
     )`,
     [
       id,
@@ -247,6 +276,10 @@ export async function insertPendingItem(
       relatedPlaces.length ? JSON.stringify(relatedPlaces) : null,
       world,
       typeof input.portal_world === "string" && allowedWorlds.includes(input.portal_world) ? input.portal_world : null,
+      cultureKind,
+      youtubeId,
+      gutenbergUrl,
+      supplyJson,
     ],
   );
   await sql(

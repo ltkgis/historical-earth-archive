@@ -55,6 +55,10 @@ export async function POST(request: Request) {
         evidence_notes: form.get("evidence_notes"),
         world: form.get("world"),
         portal_world: form.get("portal_world"),
+        culture_kind: form.get("culture_kind"),
+        youtube_id: form.get("youtube_id"),
+        gutenberg_url: form.get("gutenberg_url"),
+        supply_json: form.get("supply_json"),
       },
       imageUrl,
     );

@@ -124,20 +124,25 @@ a { color: var(--copper-dark); }
   border: 1px solid var(--line); background: white; color: var(--ink); padding: 6px 8px; border-radius: 4px;
 }
 .nlcd-compare-actions button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.nlcd-compare-map {
-  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+.nlcd-compare-map,
+.nlcd-compare-map.maplibregl-map {
+  position: absolute !important; inset: 0 !important; z-index: 1; pointer-events: none;
+  width: 100% !important; height: 100% !important;
   background: transparent;
 }
 .nlcd-compare-map .maplibregl-canvas,
 .nlcd-compare-map .maplibregl-canvas-container {
   outline: none;
   background: transparent;
+  width: 100% !important;
+  height: 100% !important;
 }
 .maplibregl-marker { z-index: 2; }
 .nlcd-swipe {
   position: absolute; top: 0; bottom: 0; z-index: 4; width: 44px; margin-left: -22px;
-  cursor: ew-resize; touch-action: none; pointer-events: auto;
+  cursor: ew-resize; touch-action: none; pointer-events: auto; user-select: none;
 }
+.lidar-swipe { z-index: 8; }
 .nlcd-swipe::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px;
   background: #f6f0e4; box-shadow: 0 0 0 1px rgba(27, 23, 18, 0.55);
@@ -298,7 +303,7 @@ a { color: var(--copper-dark); }
 .file-pick { display: block; }
 
 .drawer {
-  position: absolute; top: 168px; right: 14px; bottom: 188px; z-index: 6; width: min(420px, calc(100vw - 28px));
+  position: absolute; top: 258px; right: 14px; bottom: 188px; z-index: 6; width: min(420px, calc(100vw - 28px));
   max-height: none; overflow: auto; padding: 14px;
 }
 .drawer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -533,6 +538,36 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   display: none !important;
 }
 .app-shell.clean-map .saved-panel { top: 88px; }
+.app-shell.clean-map .pass4-panel,
+.app-shell.clean-map .ltk-footer,
+.app-shell.clean-map .tour-player,
+.app-shell.clean-map .lidar-swipe,
+.app-shell.clean-map .lidar-compare-map { display: none !important; }
+.pass4-panel {
+  position: absolute; top: 258px; left: auto; right: 14px; z-index: 7;
+  width: min(360px, calc(100vw - 28px)); max-height: calc(100vh - 360px); overflow: auto;
+  padding: 12px; background: rgba(246, 240, 228, 0.92);
+  border: 1px solid rgba(215, 204, 182, 0.92); box-shadow: var(--shadow);
+}
+.pass4-panel h2, .pass4-panel h3 { margin: 0 0 8px; font-family: var(--serif); }
+.pass4-panel h3 { margin-top: 12px; }
+.pass4-panel label { display: grid; gap: 4px; margin: 8px 0; font-size: 0.82rem; }
+.pass4-panel label.help {
+  display: flex; align-items: flex-start; gap: 8px;
+}
+.pass4-panel input, .pass4-panel select, .pass4-panel textarea { width: 100%; }
+.pass4-panel input[type="checkbox"] { width: auto; margin-top: 2px; flex: 0 0 auto; }
+.pass4-panel .panel-close { float: right; margin: 0 0 6px 8px; }
+.ltk-footer {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 5;
+  padding: 4px 10px; background: #111; color: #fff; font-size: 0.72rem; letter-spacing: 0.01em;
+  border: 1px solid #111; pointer-events: none; white-space: nowrap;
+}
+.then-now-stage { position: relative; width: min(100%, 720px); }
+.then-now-stage img { display: block; width: 100%; }
+.then-now-stage img + img { position: absolute; inset: 0; }
+.then-now-stage input { position: absolute; left: 8%; right: 8%; bottom: 10px; width: 84%; }
+.song-player iframe { width: 100%; height: 180px; min-height: 180px; border: 0; }
 .app-shell.is-planetary .nlcd-panel { display: none; }
 .app-shell.is-planetary,
 .app-shell.is-planetary .map-root,
@@ -551,6 +586,8 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   }
   .phone-sheet, .panel, .saved-panel { top: 96px; }
+  .pass4-panel { top: 96px; left: 8px; right: 8px; width: auto; max-height: min(62vh, 520px); }
+  .ltk-footer { bottom: 52px; max-width: calc(100vw - 16px); white-space: normal; text-align: center; }
   .more-worlds-sheet { top: 96px; }
   .clean-map-strip { top: 8px; left: 8px; right: auto; max-width: calc(100vw - 16px); border-radius: 14px; }
   .app-shell.clean-map .panel,
