@@ -384,6 +384,17 @@ function nlcdTileUrl(year: number): string {
   return `${NLCD_WMS}&time=${year}-01-01T00:00:00.000Z`;
 }
 
+function nearestArchivePin(map: Map, point: { x: number; y: number }, items: MediaItem[]) {
+  let best: { id: string; dist: number } | null = null;
+  for (const item of items) {
+    if (item.lat === null || item.lon === null) continue;
+    const projected = map.project([item.lon, item.lat]);
+    const dist = Math.hypot(projected.x - point.x, projected.y - point.y);
+    if (dist <= 18 && (!best || dist < best.dist)) best = { id: item.id, dist };
+  }
+  return best?.id ?? null;
+}
+
 export function MapView({
   items,
   localGeojson,
@@ -578,6 +589,7 @@ export function MapView({
   const lidarHostRef = useRef<HTMLDivElement | null>(null);
   const lidarCompareTileRef = useRef("");
   const [lidarSwipeRatio, setLidarSwipeRatio] = useState(0.5);
+  const [mapScale, setMapScale] = useState({ width: 96, start: "0", mid: "", end: "" });
   const warpedRef = useRef<WarpedMapLayer | null>(null);
   const focusRef = useRef(focus);
   const compareMapRef = useRef<Map | null>(null);
@@ -1571,7 +1583,7 @@ export function MapView({
       center: initialCenter ?? [10, 24],
       zoom: initialZoom ?? 1.6,
       maxZoom: 20,
-      attributionControl: { compact: true },
+      attributionControl: { compact: true, customAttribution: "LTK GIS Consulting" },
       canvasContextAttributes: { preserveDrawingBuffer: true },
     });
     mapStyleKey.current = `${world}|${skySurvey}|${marsShade ? "mola" : "color"}|${basemap}|${ortho}`;
@@ -1582,7 +1594,15 @@ export function MapView({
     map.on("load", keepProjection);
     map.on("idle", keepProjection);
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: false }), "bottom-right");
-    map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: "imperial" }), "bottom-right");
+    map.getContainer().querySelector(".maplibregl-ctrl-zoom-in")?.setAttribute("title", "Zoom in");
+    map.getContainer().querySelector(".maplibregl-ctrl-zoom-out")?.setAttribute("title", "Zoom out");
+    const attrib = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    attrib?.setAttribute("title", "Map data & tile credits — click to view");
+    attrib?.querySelector("summary")?.setAttribute("title", "Map data & tile credits — click to view");
+    attrib?.querySelector("summary")?.setAttribute("aria-label", "Map data & tile credits — click to view");
+    const collapseAttrib = () => attrib?.classList.remove("maplibregl-compact-show");
+    collapseAttrib();
+    map.once("idle", collapseAttrib);
     const buildingPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, className: "building-popup" });
     const buildingHtml = (props: Record<string, unknown>) => {
       const name = props.name ? String(props.name) : "Building";
@@ -1737,6 +1757,11 @@ export function MapView({
           return;
         }
       }
+      const nearest = nearestArchivePin(map, event.point, itemsRef.current);
+      if (nearest) {
+        onSelectRef.current(nearest);
+        return;
+      }
       showBuilding(event);
     });
     const reportView = () => {
@@ -1768,10 +1793,35 @@ export function MapView({
         // style reload can race the first zoom event
       }
     };
+    const updateScale = () => {
+      const y = map.getContainer().clientHeight / 2;
+      const meters = map.unproject([40, y]).distanceTo(map.unproject([160, y]));
+      const feet = meters * 3.28084;
+      const nice = (value: number) => {
+        const pow = 10 ** Math.floor(Math.log10(Math.max(value, 1)));
+        const n = value / pow;
+        const step = n >= 5 ? 5 : n >= 2 ? 2 : 1;
+        return step * pow;
+      };
+      if (feet >= 5280) {
+        const miles = feet / 5280;
+        const chosen = nice(miles);
+        const width = Math.max(48, Math.round((chosen / miles) * 120));
+        setMapScale({ width, start: "0", mid: `${chosen / 2} mi`, end: `${chosen} mi` });
+      } else {
+        const chosen = nice(feet);
+        const width = Math.max(48, Math.round((chosen / Math.max(feet, 1)) * 120));
+        setMapScale({ width, start: "0", mid: `${Math.round(chosen / 2)} ft`, end: `${Math.round(chosen)} ft` });
+      }
+    };
+    updateScale();
+    map.on("move", updateScale);
     map.on("zoom", reportView);
     map.on("moveend", reportView);
     map.on("zoomend", reportView);
     map.on("mousemove", (event) => {
+      const nearest = nearestArchivePin(map, event.point, itemsRef.current);
+      map.getCanvas().style.cursor = nearest ? "pointer" : "";
       if (!map.getLayer("archive-unclustered")) return;
       const hits = map.queryRenderedFeatures(event.point, { layers: ["archive-unclustered"] });
       const id = hits[0]?.properties?.id;
@@ -2221,6 +2271,18 @@ export function MapView({
   return (
     <>
       <div ref={root} className="map-root" />
+      {mapScale.end && !chromeHidden && (
+        <div className="carto-scale" title="Map scale" aria-label={`Map scale, ${mapScale.end}`}>
+          <div className="carto-scale-bar" style={{ width: mapScale.width }}>
+            <i /><i /><i /><i /><i />
+          </div>
+          <div className="carto-scale-labels" style={{ width: mapScale.width }}>
+            <span>{mapScale.start}</span>
+            <span>{mapScale.mid}</span>
+            <span>{mapScale.end}</span>
+          </div>
+        </div>
+      )}
       {world === "saturn" && <div className="saturn-rings" aria-hidden="true" />}
       {lidarSwipeVisible && (
         <div

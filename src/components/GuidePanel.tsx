@@ -38,16 +38,14 @@ export function GuidePanel({
 }) {
   return (
     <>
-      <button type="button" className={`guide-tab ${open ? "is-open" : ""}`} onClick={onToggle} aria-expanded={open}>
-        Guide
+      <button type="button" className={`guide-tab ${open ? "is-open" : ""}`} onClick={onToggle} aria-expanded={open} title="Fold menu" aria-label="Fold menu">
+        ▶
       </button>
       {open && (
         <aside className="guide-panel" aria-label="What do you want to do?">
           <div className="guide-head">
-            <div>
-              <h2>What do you want to do?</h2>
-            </div>
-            <button type="button" className="ghost" onClick={onToggle}>Fold</button>
+            <h2>What do you want to do?</h2>
+            <button type="button" className="guide-fold" onClick={onToggle} title="Fold menu" aria-label="Fold menu">◀</button>
           </div>
           {mode && mode !== "all" && (
             <button type="button" className="guide-all-modes" onClick={onAllModes}>

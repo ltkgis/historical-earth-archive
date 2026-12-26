@@ -33,7 +33,7 @@ const HIPS: Record<SkySurvey, string> = {
 export const WORLD_ATTRIBUTION: Record<WorldId, string> = {
   earth: "",
   moon: "NASA LRO WAC / NASA Trek, USGS LROC",
-  mars: "NASA MRO CTX / NASA Trek, USGS Viking MDIM",
+  mars: "NASA Viking MDIM 2.1 color mosaic / NASA Trek, USGS MDIM21_color",
   sky: "CDS HiPS: Mellinger optical, DSS2, 2MASS",
   mercury: "NASA MESSENGER / NASA Trek, USGS",
   venus: "NASA Magellan / USGS Astrogeology",
@@ -387,14 +387,17 @@ export async function loadWorldTile(
 ): Promise<ArrayBuffer> {
   if (world === "sky") return skyMercatorTile(survey, z, x, y);
   if (world === "mars") {
-    try {
-      return shade ? await marsMolaTile(z, x, y) : await marsCtxTile(z, x, y);
-    } catch {
+    if (shade) {
       try {
-        return await trekMercatorTile(world, z, x, y);
+        return await marsMolaTile(z, x, y);
       } catch {
         return usgsMercatorTile(world, z, x, y);
       }
+    }
+    try {
+      return await trekMercatorTile(world, z, x, y);
+    } catch {
+      return usgsMercatorTile(world, z, x, y);
     }
   }
   if (TREK[world]) {

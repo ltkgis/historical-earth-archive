@@ -24,6 +24,7 @@ export function ExplorePanel({
   onBack,
   moreFilters,
   onDroneFlights,
+  onFilters,
 }: {
   items: MediaItem[];
   category: string | null;
@@ -35,6 +36,7 @@ export function ExplorePanel({
   onBack: () => void;
   moreFilters: ReactNode;
   onDroneFlights: () => void;
+  onFilters: () => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const filtered = useMemo(() => {
@@ -52,6 +54,7 @@ export function ExplorePanel({
       <button type="button" className="ghost" onClick={onBack}>← All Modes</button>
       <h2>What categories of photos & videos do you want to see?</h2>
       <button type="button" className="drone-jump" onClick={onDroneFlights}>Drone Flights (2016–2021 · 587)</button>
+      <button type="button" className="ghost" onClick={onFilters}>Filters</button>
       <div className="explore-categories">
         <button type="button" className={!category ? "active" : ""} onClick={() => onCategory(null)}>
           <i style={{ background: "#D97706" }} />
