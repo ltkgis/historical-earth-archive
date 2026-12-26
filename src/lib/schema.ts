@@ -13,7 +13,7 @@ export const IMPORT_SCHEMA = {
   ],
   properties: {
     title: "string",
-    media_type: "photo | film_clip | film_still | story",
+    media_type: "photo | film_clip | film_still | story | song | screen | novel | supply",
     category:
       "forest_ecology | glaciers_snowpack | coastlines_hydrology | urban_architecture | home_movies_family | landmarks_roads | civic_property_land_use",
     capture_date: "YYYY or YYYY-MM or YYYY-MM-DD",

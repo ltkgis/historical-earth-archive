@@ -30,6 +30,20 @@ import {
   type Verification,
 } from "@/lib/types";
 import { parseRelatedPlaces } from "@/lib/places";
+import {
+  CultureDrawer,
+  HistoricPanel,
+  PrintModal,
+  ShareModal,
+  SongPlayer,
+  SupplyStepper,
+  ThenNowSlider,
+  TourPicker,
+  TourPlayer,
+  confidenceLabel,
+} from "./Pass4Chrome";
+import type { StoryTour } from "@/lib/tours";
+import type { SupplyChain } from "@/lib/types";
 import { IMPORT_SCHEMA } from "@/lib/schema";
 import {
   formatArea,
@@ -82,6 +96,9 @@ const emptyContribute = {
   route_coords: "",
   excerpt: "",
   related_places: "",
+  youtube_id: "",
+  gutenberg_url: "",
+  supply_json: "",
   contributor_name: "",
   contributor_handle: "",
   collection_name: "",
@@ -101,6 +118,26 @@ export function ArchiveApp() {
   const [skySurvey, setSkySurvey] = useState<SkySurvey>("mellinger");
   const [moreWorldsOpen, setMoreWorldsOpen] = useState(false);
   const [cleanMap, setCleanMap] = useState(false);
+  const [pass4Panel, setPass4Panel] = useState<"culture" | "supply" | "maps" | "tours" | null>(null);
+  const [supplyIndex, setSupplyIndex] = useState(0);
+  const [htmcOn, setHtmcOn] = useState(false);
+  const [htmcYear, setHtmcYear] = useState(1960);
+  const [htmcOpacity, setHtmcOpacity] = useState(0.72);
+  const [ohmOn, setOhmOn] = useState(false);
+  const [ohmYear, setOhmYear] = useState(1935);
+  const [iiifUrl, setIiifUrl] = useState("");
+  const [iiifOpacity, setIiifOpacity] = useState(0.7);
+  const [lidarOn, setLidarOn] = useState(false);
+  const [lidarFunction, setLidarFunction] = useState<"Hillshade Multidirectional" | "Hillshade Gray" | "Slope Map">("Hillshade Multidirectional");
+  const [lidarOpacity, setLidarOpacity] = useState(0.78);
+  const [lidarSwipe, setLidarSwipe] = useState(false);
+  const [tour, setTour] = useState<StoryTour | null>(null);
+  const [tourStop, setTourStop] = useState(0);
+  const [tourPlaying, setTourPlaying] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
+  const [songsMode, setSongsMode] = useState(false);
+  const urlReady = useRef(false);
   const cleanSnapshot = useRef<{
     toolbarCollapsed: boolean;
     filtersOpen: boolean;
@@ -112,6 +149,7 @@ export function ArchiveApp() {
     savedOpen: boolean;
     layersOpen: boolean;
     menuOpen: boolean;
+    pass4Panel: "culture" | "supply" | "maps" | "tours" | null;
   } | null>(null);
   const [terrain, setTerrain] = useState(false);
   const [measureOn, setMeasureOn] = useState(false);
@@ -258,10 +296,15 @@ export function ArchiveApp() {
       .then((res) => res.json())
       .then((data) => setViewer(data))
       .catch(() => setViewer({ signedIn: false }));
+  }, []);
+
+  useEffect(() => {
+    if (urlReady.current || !items.length) return;
+    urlReady.current = true;
     const params = new URLSearchParams(window.location.search);
     const lat = Number(params.get("lat"));
     const lng = Number(params.get("lng"));
-    const zoom = Number(params.get("zoom"));
+    const zoom = Number(params.get("z") || params.get("zoom"));
     if (Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(zoom)) {
       setFocus({
         center: [lng, lat],
@@ -270,22 +313,90 @@ export function ArchiveApp() {
         bearing: Number(params.get("bearing") || 0),
         nonce: Date.now(),
       });
-      const nextBasemap = params.get("basemap");
-      if (nextBasemap === "us-aerial" || nextBasemap === "usgs-imagery-topo" || nextBasemap === "usgs-topo" || nextBasemap === "satellite" || nextBasemap === "osm") {
-        setBasemap(nextBasemap);
-      }
     }
+    const year = params.get("year");
+    if (year?.includes("-")) {
+      const [start, end] = year.split("-").map(Number);
+      if (Number.isFinite(start) && Number.isFinite(end)) setFilters((prev) => ({ ...prev, yearStart: start, yearEnd: end }));
+    }
+    const item = params.get("item");
+    if (item) setSelectedId(item);
     const nextWorld = parseWorld(params.get("world"), "earth");
-    if (nextWorld !== "earth") {
-      setWorld(nextWorld);
-      setGlobe(true);
-      setFocus({
-        center: WORLD_CAMERAS[nextWorld].center,
-        zoom: WORLD_CAMERAS[nextWorld].zoom,
-        nonce: Date.now(),
-      });
+    if (nextWorld !== "earth") switchWorld(nextWorld);
+    const layers = params.get("layers") || "";
+    if (layers.includes("globe")) setGlobe(true);
+    const htmc = layers.split(",").find((part) => part.startsWith("htmc:"));
+    if (htmc) {
+      setHtmcOn(true);
+      setHtmcYear(Number(htmc.slice(5)) || 1960);
     }
-  }, []);
+    const ohm = layers.split(",").find((part) => part.startsWith("ohm:"));
+    if (ohm) {
+      setOhmOn(true);
+      setOhmYear(Number(ohm.slice(4)) || 1935);
+    }
+    const lidar = layers.split(",").find((part) => part.startsWith("lidar:"));
+    if (lidar) {
+      const fn = lidar.slice(6);
+      setLidarOn(true);
+      if (fn === "Hillshade Gray" || fn === "Slope Map" || fn === "Hillshade Multidirectional") setLidarFunction(fn);
+    }
+    if (layers.includes("lidar-swipe")) setLidarSwipe(true);
+  }, [items.length]);
+
+  useEffect(() => {
+    if (!urlReady.current || !mapView) return;
+    const next = exactAngleLink();
+    const current = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+    if (next !== current) window.history.replaceState(null, "", next);
+  }, [mapView, filters.yearStart, filters.yearEnd, world, selectedId, htmcOn, htmcYear, ohmOn, ohmYear, iiifUrl, globe, terrain, lidarOn, lidarFunction, lidarSwipe]);
+
+  useEffect(() => {
+    if (!tour || !tourPlaying) return;
+    const stop = tour.stops[tourStop];
+    if (!stop) return;
+    if (stop.world && stop.world !== "earth") switchWorld(stop.world, { center: stop.center, zoom: stop.zoom });
+    else {
+      if (world !== "earth") switchWorld("earth");
+      setGlobe(true);
+      setFocus({ center: stop.center, zoom: stop.zoom, pitch: stop.pitch, bearing: stop.bearing, nonce: Date.now() });
+    }
+    if (tour.id === "auto-supply") {
+      setPass4Panel("supply");
+      setSupplyIndex(Math.min(tourStop, 2));
+    }
+    const timer = window.setTimeout(() => {
+      setTourStop((index) => {
+        if (index >= tour.stops.length - 1) {
+          setTourPlaying(false);
+          return index;
+        }
+        return index + 1;
+      });
+    }, 4200);
+    return () => window.clearTimeout(timer);
+  }, [tour, tourStop, tourPlaying]);
+
+  useEffect(() => {
+    if (!songsMode) return;
+    const songs = items.filter((item) => item.culture_kind === "song").sort((a, b) => (a.capture_year ?? 0) - (b.capture_year ?? 0));
+    if (!songs.length) return;
+    let index = 0;
+    const play = () => {
+      const song = songs[index];
+      if (!song) {
+        setSongsMode(false);
+        return;
+      }
+      if (song.capture_year) setFilters((prev) => ({ ...prev, yearStart: 1826, yearEnd: Math.max(prev.yearEnd, song.capture_year ?? prev.yearEnd) }));
+      setSelectedId(song.id);
+      if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 5.5, pitch: 30, nonce: Date.now() });
+      index += 1;
+    };
+    play();
+    const timer = window.setInterval(play, 8000);
+    return () => window.clearInterval(timer);
+  }, [songsMode, items]);
 
   useEffect(() => {
     void loadSaved();
@@ -496,6 +607,7 @@ export function ArchiveApp() {
       savedOpen,
       layersOpen,
       menuOpen,
+      pass4Panel,
     };
     setCleanMap(true);
     setToolbarCollapsed(true);
@@ -512,6 +624,11 @@ export function ArchiveApp() {
     setLinkedPlace(null);
     setMeasureOn(false);
     setModal(null);
+    setPass4Panel(null);
+    setTour(null);
+    setTourPlaying(false);
+    setShareOpen(false);
+    setPrintOpen(false);
   }
 
   function exitCleanMap() {
@@ -528,6 +645,7 @@ export function ArchiveApp() {
     setSavedOpen(snap.savedOpen);
     setLayersOpen(snap.layersOpen);
     setMenuOpen(snap.menuOpen);
+    setPass4Panel(snap.pass4Panel);
   }
 
   function jumpToSummitCollection() {
@@ -611,6 +729,35 @@ export function ArchiveApp() {
   const relatedPlaces = selected?.related_places?.length
     ? selected.related_places
     : scanPlaces.filter((place) => place.keep);
+  const storyStops = useMemo(() => {
+    const seen = new Set<string>();
+    const stops: RelatedPlace[] = [];
+    for (const item of items) {
+      if ((item.world || "earth") !== world) continue;
+      if (item.capture_year !== null && (item.capture_year < filters.yearStart || item.capture_year > filters.yearEnd)) continue;
+      for (const place of item.related_places) {
+        const key = `${place.name}|${place.lat}|${place.lng}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        stops.push(place);
+      }
+    }
+    return stops;
+  }, [items, world, filters.yearStart, filters.yearEnd]);
+  const supplyItems = useMemo(
+    () => items.filter((item) => item.culture_kind === "supply").sort((a, b) => (a.capture_year ?? 0) - (b.capture_year ?? 0)),
+    [items],
+  );
+  function openSupplyChain() {
+    setPass4Panel("supply");
+    setGlobe(true);
+    setSupplyIndex(0);
+    const item = supplyItems[0];
+    if (item?.lat != null && item.lon != null) {
+      setFocus({ center: [item.lon, item.lat], zoom: 4.2, pitch: 30, nonce: Date.now() });
+    }
+  }
+  const activeSupply: SupplyChain | null = pass4Panel === "supply" ? supplyItems[supplyIndex]?.supply ?? null : null;
   const linkedStories = linkedPlace
     ? items.filter((item) => item.related_places.some((place) => place.name === linkedPlace.name && Math.abs(place.lat - linkedPlace.lat) < 0.02 && Math.abs(place.lng - linkedPlace.lng) < 0.02))
     : [];
@@ -642,6 +789,31 @@ export function ArchiveApp() {
     const next = existing ? savedItems.filter((row) => row.id !== existing.id) : [...savedItems, { id: `local-${item.id}`, item_id: item.id, label: item.title }];
     localStorage.setItem("hea-bookmarks-items", JSON.stringify(next));
     setSavedItems(next);
+  }
+
+  function exactAngleLink() {
+    const params = new URLSearchParams();
+    if (mapView) {
+      params.set("lat", mapView.lat.toFixed(5));
+      params.set("lng", mapView.lng.toFixed(5));
+      params.set("z", mapView.zoom.toFixed(2));
+      params.set("pitch", mapView.pitch.toFixed(1));
+      params.set("bearing", mapView.bearing.toFixed(1));
+    }
+    params.set("year", `${filters.yearStart}-${filters.yearEnd}`);
+    if (world !== "earth") params.set("world", world);
+    if (selectedId) params.set("item", selectedId);
+    const layers = [
+      htmcOn ? `htmc:${htmcYear}` : "",
+      ohmOn ? `ohm:${ohmYear}` : "",
+      iiifUrl ? "iiif" : "",
+      globe ? "globe" : "",
+      terrain ? "terrain" : "",
+      lidarOn ? `lidar:${lidarFunction}` : "",
+      lidarSwipe ? "lidar-swipe" : "",
+    ].filter(Boolean);
+    if (layers.length) params.set("layers", layers.join(","));
+    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
   }
 
   function currentShareView() {
@@ -760,6 +932,19 @@ export function ArchiveApp() {
         skySurvey={skySurvey}
         chromeHidden={cleanMap}
         relatedPlaces={relatedPlaces}
+        storyStops={storyStops}
+        htmcOn={htmcOn && world === "earth"}
+        htmcYear={htmcYear}
+        htmcOpacity={htmcOpacity}
+        ohmOn={ohmOn && world === "earth"}
+        ohmYear={ohmYear}
+        iiifUrl={world === "earth" ? iiifUrl : ""}
+        iiifOpacity={iiifOpacity}
+        lidarOn={lidarOn && world === "earth"}
+        lidarFunction={lidarFunction}
+        lidarOpacity={lidarOpacity}
+        lidarSwipe={lidarSwipe && !cleanMap}
+        supplyChain={activeSupply}
         placing={placing}
         measuring={measureOn}
         selectedId={selectedId}
@@ -788,7 +973,12 @@ export function ArchiveApp() {
         onBounds={setMapBounds}
         onView={setMapView}
         onSelect={(id) => { setLinkedPlace(null); setSelectedId(id); }}
-        onPlaceSelect={(place) => setLinkedPlace(place)}
+        onPlaceSelect={(place) => {
+          setLinkedPlace(place);
+          const owner = items.find((item) => item.related_places.some((entry) => entry.name === place.name && Math.abs(entry.lat - place.lat) < 0.0002 && Math.abs(entry.lng - place.lng) < 0.0002));
+          if (owner) setSelectedId(owner.id);
+          setFocus({ center: [place.lng, place.lat], zoom: place.confidence === "needs-check" ? 15 : 12, nonce: Date.now() });
+        }}
         onMeasure={(lat, lon) => setMeasurePoints((points) => [...points, { lat, lon }])}
         onPlace={(lat, lon) => {
           setForm((prev) => ({ ...prev, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
@@ -804,8 +994,8 @@ export function ArchiveApp() {
 
       <div className={`toolbar ${toolbarCollapsed ? "is-collapsed" : ""}`}>
         <div className="brand">
-          <h1>{world === "earth" ? "Primary-Source Visual History of Earth" : `Primary-Source Visual History of ${worldLabel(world)}`}</h1>
-          <p>{world === "earth" ? "Worldwide historical photo and film GIS archive, 1826–present" : world === "sky" ? "Night-sky primary sources in RA and Dec" : `${worldLabel(world)} globe · free NASA / USGS imagery`}</p>
+          <h1>{world === "earth" ? "Historical Earth Archive" : `Historical Earth Archive · ${worldLabel(world)}`}</h1>
+          <p>{world === "earth" ? "From Street Corners to Deep Sky" : world === "sky" ? "From Street Corners to Deep Sky · night sky" : `${worldLabel(world)} globe · free NASA / USGS imagery`}</p>
           <div className="world-switcher" role="group" aria-label="World switcher">
             {PRIMARY_WORLDS.map((option) => (
               <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
@@ -852,6 +1042,12 @@ export function ArchiveApp() {
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
             <button type="button" onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); }}>Sunspot Scale-Model Solar System</button>
             <button type="button" onClick={enterCleanMap}>Clean Map</button>
+            <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture & Media</button>
+            <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Where Things Are Made</button>
+            <button type="button" className={pass4Panel === "maps" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "maps" ? null : "maps")}>Historic Maps</button>
+            <button type="button" className={pass4Panel === "tours" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "tours" ? null : "tours")}>3D Tours</button>
+            <button type="button" onClick={() => setPrintOpen(true)}>Print PDF</button>
+            <button type="button" onClick={() => setShareOpen(true)}>Share</button>
             <button onClick={() => {
               if (!filtersOpen || filtersCollapsed) {
                 setFiltersOpen(true);
@@ -886,7 +1082,7 @@ export function ArchiveApp() {
       </div>
 
       <div className="phone-bar">
-        <strong>{world === "earth" ? "Earth Archive" : worldLabel(world)}</strong>
+        <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
@@ -978,6 +1174,12 @@ export function ArchiveApp() {
             <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setMenuOpen(false); }}>Sunspot Scale-Model Solar System</button>
             <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); setMenuOpen(false); }}>Contribute</button>
             <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
+            <button onClick={() => { setPass4Panel("culture"); setMenuOpen(false); }}>Culture & Media</button>
+            <button onClick={() => { openSupplyChain(); setMenuOpen(false); }}>Where Things Are Made</button>
+            <button onClick={() => { setPass4Panel("maps"); setMenuOpen(false); }}>Historic Maps</button>
+            <button onClick={() => { setPass4Panel("tours"); setMenuOpen(false); }}>3D Tours</button>
+            <button onClick={() => { setPrintOpen(true); setMenuOpen(false); }}>Print PDF</button>
+            <button onClick={() => { setShareOpen(true); setMenuOpen(false); }}>Share</button>
             <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>
             <button onClick={() => { openContributors(); setMenuOpen(false); }}>Contributors</button>
             <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
@@ -1167,6 +1369,13 @@ export function ArchiveApp() {
             )}
           </div>
           <h2>{selected.title}</h2>
+          {selected.gutenberg_url && <p><a href={selected.gutenberg_url} target="_blank" rel="noreferrer">Read on Project Gutenberg</a></p>}
+          {(selected.culture_kind === "song" || selected.youtube_id) && (
+            <SongPlayer item={selected} onCue={(cue) => setFocus({ center: [cue.lng, cue.lat], zoom: 8, pitch: 35, bearing: 12, nonce: Date.now() })} />
+          )}
+          {selected.then_image_url && selected.now_image_url && (
+            <button type="button" className="primary" onClick={() => setLightboxOpen(true)}>Then & Now</button>
+          )}
           {selected.portal_world && selected.portal_world !== selected.world && selected.portal_world !== "earth" && (
             <button
               type="button"
@@ -1188,9 +1397,10 @@ export function ArchiveApp() {
               {selected.related_places.map((place) => (
                 <li key={`${place.name}-${place.lat}-${place.lng}`}>
                   <button type="button" className="ghost" onClick={() => { setLinkedPlace(place); setFocus({ center: [place.lng, place.lat], zoom: 10, nonce: Date.now() }); }}>
-                    {place.name}
+                    {place.name}{confidenceLabel(place) ? ` · ${confidenceLabel(place)}` : ""}
                   </button>
-                  {place.snippet && <p className="help">{place.snippet}</p>}
+                  {place.note && <p className="help">{place.note}</p>}
+                  {place.snippet && place.snippet !== place.note && <p className="help">{place.snippet}</p>}
                 </li>
               ))}
             </ul>
@@ -1267,7 +1477,7 @@ export function ArchiveApp() {
         </aside>
       )}
 
-      {lightboxOpen && (selected?.image_url || selected?.video_url) && (
+      {lightboxOpen && (selected?.image_url || selected?.video_url || (selected?.then_image_url && selected?.now_image_url)) && (
         <div
           className="lightbox"
           role="dialog"
@@ -1301,6 +1511,8 @@ export function ArchiveApp() {
                     setRoutePlayback(progress === null ? null : { id: selected.id, progress });
                   }}
                 />
+              ) : selected.then_image_url && selected.now_image_url ? (
+                <ThenNowSlider thenSrc={selected.then_image_url} nowSrc={selected.now_image_url} thenLabel={selected.then_label || "Then"} nowLabel={selected.now_label || "Now"} />
               ) : selected.image_url ? (
                 <img
                   src={selected.image_url}
@@ -1325,6 +1537,78 @@ export function ArchiveApp() {
             </figcaption>
           </figure>
         </div>
+      )}
+
+      {!cleanMap && pass4Panel === "culture" && (
+        <CultureDrawer
+          items={items}
+          onOpen={(item) => {
+            setSelectedId(item.id);
+            setPass4Panel(null);
+            setDrawerCollapsed(false);
+            if (item.lat !== null && item.lon !== null) setFocus({ center: [item.lon, item.lat], zoom: 6, nonce: Date.now() });
+          }}
+          onSongsMode={() => setSongsMode(true)}
+        />
+      )}
+      {!cleanMap && pass4Panel === "supply" && (
+        <SupplyStepper items={supplyItems} index={supplyIndex} onIndex={(index) => {
+          setSupplyIndex(index);
+          const item = supplyItems[index];
+          if (item?.lat !== null && item?.lon !== null && item) setFocus({ center: [item.lon, item.lat], zoom: index === 1 ? 2.1 : 4.2, pitch: 30, nonce: Date.now() });
+        }} />
+      )}
+      {!cleanMap && pass4Panel === "maps" && (
+        <HistoricPanel
+          htmcOn={htmcOn}
+          htmcYear={htmcYear}
+          htmcOpacity={htmcOpacity}
+          ohmOn={ohmOn}
+          ohmYear={ohmYear}
+          iiifUrl={iiifUrl}
+          iiifOpacity={iiifOpacity}
+          onHtmcOn={(value) => { setHtmcOn(value); if (value) setFocus({ center: [-80.58828, 41.05592], zoom: 12.2, nonce: Date.now() }); }}
+          onHtmcYear={setHtmcYear}
+          onHtmcOpacity={setHtmcOpacity}
+          onOhmOn={setOhmOn}
+          onOhmYear={setOhmYear}
+          onIiifUrl={(value) => { setIiifUrl(value); if (value) setFocus({ center: [-73.98, 40.75], zoom: 13, pitch: 0, nonce: Date.now() }); }}
+          onIiifOpacity={setIiifOpacity}
+          lidarOn={lidarOn}
+          lidarFunction={lidarFunction}
+          lidarOpacity={lidarOpacity}
+          lidarSwipe={lidarSwipe}
+          onLidarOn={(value) => {
+            setLidarOn(value);
+            if (value) setFocus({ center: [-105.7427, 32.95766], zoom: 14.2, nonce: Date.now() });
+          }}
+          onLidarFunction={setLidarFunction}
+          onLidarOpacity={setLidarOpacity}
+          onLidarSwipe={setLidarSwipe}
+          onClose={() => setPass4Panel(null)}
+        />
+      )}
+      {!cleanMap && pass4Panel === "tours" && !tour && <TourPicker onPick={(next) => { setTour(next); setTourStop(0); setTourPlaying(true); }} />}
+      {!cleanMap && tour && (
+        <TourPlayer tour={tour} stopIndex={tourStop} playing={tourPlaying} onStop={setTourStop} onPlaying={setTourPlaying} onClose={() => { setTour(null); setTourPlaying(false); }} />
+      )}
+      {!cleanMap && <footer className="ltk-footer">Historical Earth Archive · From Street Corners to Deep Sky · LTK GIS Consulting</footer>}
+
+      {shareOpen && (
+        <ShareModal
+          link={exactAngleLink()}
+          embed={`<iframe src="${exactAngleLink()}" title="Historical Earth Archive" width="800" height="600" loading="lazy"></iframe>`}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
+      {printOpen && (
+        <PrintModal
+          title="Historical Earth Archive"
+          subtitle="From Street Corners to Deep Sky"
+          legend={["Exact", "Community", "Candidate", "Unplaced / local", htmcOn ? `USGS HTMC as of ${htmcYear}` : "Basemap", ohmOn ? `OpenHistoricalMap ${ohmYear}` : ""].filter(Boolean)}
+          meta={`${mapView ? `${mapView.lat.toFixed(4)}, ${mapView.lng.toFixed(4)} · z${mapView.zoom.toFixed(1)} · pitch ${mapView.pitch.toFixed(0)} · bearing ${mapView.bearing.toFixed(0)}` : ""} · ${filters.yearStart}–${filters.yearEnd}`}
+          onClose={() => setPrintOpen(false)}
+        />
       )}
 
       {cleanMap && (
@@ -1432,7 +1716,7 @@ export function ArchiveApp() {
                       </div>
                       <div className="field"><label>Media type</label>
                         <select value={form.media_type} onChange={(e) => setForm({ ...form, media_type: e.target.value })}>
-                          {["photo", "film_clip", "film_still", "story"].map((v) => <option key={v} value={v}>{v === "story" ? "Story / Article" : v}</option>)}
+                          {["photo", "film_clip", "film_still", "story", "song", "screen", "novel", "supply"].map((v) => <option key={v} value={v}>{v === "story" ? "Story / Article" : v === "supply" ? "Where Things Are Made" : v}</option>)}
                         </select>
                       </div>
                     </div>
@@ -1457,6 +1741,15 @@ export function ArchiveApp() {
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
                     <div className="field"><label>Or public image URL</label><input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></div>
                     <div className="field"><label>Internet Archive or YouTube URL</label><input value={form.embed_url} onChange={(e) => setForm({ ...form, embed_url: e.target.value })} /></div>
+                    {(form.media_type === "song" || form.media_type === "screen") && (
+                      <div className="field"><label>Official YouTube video ID</label><input value={form.youtube_id} onChange={(e) => setForm({ ...form, youtube_id: e.target.value })} placeholder="w038TQyWRN8" /></div>
+                    )}
+                    {form.media_type === "novel" && (
+                      <div className="field"><label>Project Gutenberg URL</label><input value={form.gutenberg_url} onChange={(e) => setForm({ ...form, gutenberg_url: e.target.value })} placeholder="https://www.gutenberg.org/ebooks/76" /></div>
+                    )}
+                    {form.media_type === "supply" && (
+                      <div className="field"><label>Supply chain JSON</label><textarea value={form.supply_json} onChange={(e) => setForm({ ...form, supply_json: e.target.value })} rows={5} placeholder='{"assembly":[{"name":"Plant","role":"Final assembly","lat":41.1,"lng":-80.6,"illustrative":true}],"parts":[{"name":"Steel","role":"Steel","lat":41.5,"lng":-81.7,"illustrative":true}],"note":"Illustrative supplier nodes."}' /></div>
+                    )}
                     {form.media_type === "story" && (
                       <>
                         <div className="field"><label>Excerpt / article text</label><textarea value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} rows={4} /></div>
@@ -1572,7 +1865,14 @@ export function ArchiveApp() {
             )}
 
             {modal === "gis" && (
-              <GisPanel copied={copiedGis} onCopied={setCopiedGis} />
+              <GisPanel
+                copied={copiedGis}
+                onCopied={setCopiedGis}
+                visibleIds={visible.map((item) => item.id)}
+                collections={[...new Set(items.map((item) => item.collection_name).filter((name): name is string => Boolean(name)))]}
+                yearStart={filters.yearStart}
+                yearEnd={filters.yearEnd}
+              />
             )}
 
             {modal === "contributors" && (
@@ -1708,11 +2008,13 @@ export function ArchiveApp() {
   );
 }
 
-function GisPanel({ copied, onCopied }: { copied: string; onCopied: (value: string) => void }) {
+function GisPanel({ copied, onCopied, visibleIds, collections, yearStart, yearEnd }: { copied: string; onCopied: (value: string) => void; visibleIds: string[]; collections: string[]; yearStart: number; yearEnd: number }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const viewQuery = `ids=${encodeURIComponent(visibleIds.join(","))}&yearStart=${yearStart}&yearEnd=${yearEnd}`;
   const geojson = `${origin}/api/items.geojson`;
   const kml = `${origin}/api/items.kml`;
   const csv = `${origin}/api/items.csv`;
+  const gpx = `${origin}/api/items.gpx`;
   const snippets = {
     "QGIS": `Layer → Add Layer → Add Vector Layer → Source type: Protocol: HTTP(S) → Protocol: HTTP(S) → URI: ${geojson}\nOr download GeoJSON / CSV from the buttons above and open the file in QGIS.`,
     "ArcGIS Pro / ArcGIS Online": `ArcGIS Pro: Map → Add Data → Data From Path → ${geojson}\nAlso: Add Data → GeoJSON, or add the CSV and set latitude / longitude fields.\nArcGIS Online Map Viewer and 3D Scene Viewer: Add → Add layer from URL → GeoJSON ${geojson} or CSV ${csv}.`,
@@ -1731,8 +2033,26 @@ function GisPanel({ copied, onCopied }: { copied: string; onCopied: (value: stri
         <a className="primary" href="/api/items.geojson?download=1">Download GeoJSON</a>
         <a className="ghost" href="/api/items.kml?download=1">Download KML</a>
         <a className="ghost" href="/api/items.csv?download=1">Download CSV</a>
+        <a className="ghost" href="/api/items.gpx?download=1">Download GPX</a>
       </div>
-      <p className="help">Live URLs: <a href={geojson}>{geojson}</a> · <a href={kml}>{kml}</a> · <a href={csv}>{csv}</a></p>
+      <p className="help">Current filtered view</p>
+      <div className="row">
+        <a className="primary" href={`/api/items.geojson?download=1&${viewQuery}`}>View GeoJSON</a>
+        <a className="ghost" href={`/api/items.kml?download=1&${viewQuery}`}>View KML</a>
+        <a className="ghost" href={`/api/items.gpx?download=1&${viewQuery}`}>View GPX</a>
+        <a className="ghost" href={`/api/items.csv?download=1&${viewQuery}`}>View CSV</a>
+      </div>
+      <label>Saved collection
+        <select defaultValue="" onChange={(event) => {
+          const collection = event.target.value;
+          if (!collection) return;
+          window.location.href = `/api/items.geojson?download=1&collection=${encodeURIComponent(collection)}`;
+        }}>
+          <option value="">Export a collection as GeoJSON</option>
+          {collections.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>
+      <p className="help">Live URLs: <a href={geojson}>{geojson}</a> · <a href={kml}>{kml}</a> · <a href={csv}>{csv}</a> · <a href={gpx}>{gpx}</a></p>
       {Object.entries(snippets).map(([key, text]) => (
         <div key={key} className="field">
           <label>{key}</label>

@@ -9,7 +9,9 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@allmaps/maplibre": "^1.0.0-beta.44",
     "@electric-sql/pglite": "^0.6.4",
+    "@openhistoricalmap/maplibre-gl-dates": "^2.0.0",
     "maplibre-gl": "^5.24.2",
     "next": "^15.5.31",
     "pg": "^8.23.1",
