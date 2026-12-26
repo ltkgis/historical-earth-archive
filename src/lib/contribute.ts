@@ -13,7 +13,9 @@ import {
   enums,
 } from "./validate";
 import { parseRelatedPlaces } from "./places";
+import { parseMatterport } from "./matterport";
 import { parseRouteCoords } from "./route";
+import { WORLDS } from "./worlds";
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 
@@ -60,6 +62,7 @@ export type ContributeInput = {
   youtube_id?: unknown;
   gutenberg_url?: unknown;
   supply_json?: unknown;
+  matterport_url?: unknown;
 };
 
 export async function saveUpload(file: File): Promise<string> {
@@ -113,7 +116,7 @@ export async function insertPendingItem(
   const relatedPlaces = parseRelatedPlaces(input.related_places ?? input.related_places_json);
   const excerpt = cleanText(input.excerpt, 1200);
   const world = typeof input.world === "string" && input.world.trim() ? input.world.trim() : "earth";
-  const allowedWorlds = ["earth", "moon", "mars", "sky", "mercury", "venus", "jupiter", "saturn", "uranus", "neptune", "pluto", "ceres"];
+  const allowedWorlds = WORLDS as readonly string[];
   if (!allowedWorlds.includes(world)) throw new Error("Choose a valid world.");
   let lat = optionalNumber(input.lat, -90, 90);
   let lon = optionalNumber(input.lon, world === "sky" ? -180 : -180, world === "sky" ? 360 : 180);
@@ -211,6 +214,11 @@ export async function insertPendingItem(
   if (mediaType === "supply" && !supplyJson) {
     throw new Error("Where Things Are Made items need supplier and assembly nodes.");
   }
+  const matterportRaw = cleanText(input.matterport_url, 300);
+  const matterportUrl = matterportRaw ? parseMatterport(matterportRaw) : null;
+  if (matterportRaw && !matterportUrl) {
+    throw new Error("Matterport tours must be a my.matterport.com show link or a bare space id.");
+  }
 
   const id = randomUUID();
   const verification = lat === null || lon === null ? "unplaced" : "candidate";
@@ -230,14 +238,14 @@ export async function insertPendingItem(
       license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
       contributor_name, contributor_handle, collection_name, moderation_status,
       category, elevation_m, fov_deg, confidence, evidence_notes, excerpt, related_places_json,
-      world, portal_world, culture_kind, youtube_id, gutenberg_url, supply_json
+      world, portal_world, culture_kind, youtube_id, gutenberg_url, supply_json, matterport_url
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,
       $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
       $25,$26,$27,'pending',
       $28,$29,$30,$31,$32,$33,$34::jsonb,
-      $35,$36,$37,$38,$39,$40::jsonb
+      $35,$36,$37,$38,$39,$40::jsonb,$41
     )`,
     [
       id,
@@ -280,6 +288,7 @@ export async function insertPendingItem(
       youtubeId,
       gutenbergUrl,
       supplyJson,
+      matterportUrl,
     ],
   );
   await sql(

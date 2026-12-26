@@ -8,7 +8,7 @@ import type { MeasurePoint } from "@/lib/measure";
 import { bearingAlongRoute, interpolateAlongRoute, type RouteCoord } from "@/lib/route";
 import type { RelatedPlace } from "@/lib/types";
 import { type SkySurvey, type WorldId } from "@/lib/worlds";
-import { WORLD_ATTRIBUTION, loadWorldTile, parseWorldTileUrl, worldMosaicUrl } from "@/lib/world-tiles";
+import { WORLD_ATTRIBUTION, WORLD_MAXZOOM, loadWorldTile, parseWorldTileUrl, worldMosaicUrl } from "@/lib/world-tiles";
 import { htmcTileUrl, lidarTileUrl, OHM_STYLE, type LidarFunction } from "@/lib/historic-maps";
 import { supplyArcs } from "@/lib/supply";
 import type { SupplyChain } from "@/lib/types";
@@ -22,7 +22,7 @@ function ensureWorldProtocol() {
   maplibregl.addProtocol("worldtile", async (params) => {
     const parsed = parseWorldTileUrl(params.url);
     if (!parsed) throw new Error("Unknown world tile");
-    const data = await loadWorldTile(parsed.world, parsed.survey, parsed.z, parsed.x, parsed.y);
+    const data = await loadWorldTile(parsed.world, parsed.survey, parsed.z, parsed.x, parsed.y, parsed.shade);
     return { data };
   });
   worldProtocolReady = true;
@@ -35,11 +35,12 @@ const COLORS: Record<string, string> = {
   unplaced: "#6d4aa8",
 };
 
-export type Basemap = "us-aerial" | "usgs-imagery-topo" | "usgs-topo" | "satellite" | "osm";
+export type Basemap = "esri-imagery" | "us-aerial" | "usgs-imagery-topo" | "usgs-topo" | "satellite" | "osm";
 export type OrthoLayer = "none" | "swiss" | "france" | "netherlands" | "spain" | "japan" | "gibs";
 
 export const BASEMAPS: { id: Basemap; label: string }[] = [
-  { id: "us-aerial", label: "US High-Res Aerial" },
+  { id: "esri-imagery", label: "High-Res Aerial (Esri z19)" },
+  { id: "us-aerial", label: "USGS Imagery Only (z16)" },
   { id: "usgs-imagery-topo", label: "USGS Imagery + Topo" },
   { id: "usgs-topo", label: "USGS Topo" },
   { id: "satellite", label: "Global Satellite" },
@@ -61,6 +62,7 @@ export const USGS_NATIVE_MAX_ZOOM = 16;
 export const NLCD_MAX_ZOOM = 13.5;
 export const CLUSTER_MAX_ZOOM = 13;
 
+const ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const USGS_IMAGERY = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
 const USGS_TOPO = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
 const EOX_SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg";
@@ -132,6 +134,14 @@ function styleFor(basemap: Basemap, ortho: OrthoLayer = "none"): maplibregl.Styl
     );
     layers.push({ id: "eox", type: "raster", source: "eox" });
   }
+  if (basemap === "esri-imagery") {
+    sources.esriImagery = rasterSource(
+      [ESRI_IMAGERY],
+      "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+      19,
+    );
+    layers.push({ id: "esri-imagery", type: "raster", source: "esriImagery" });
+  }
   if (basemap === "us-aerial" || basemap === "usgs-imagery-topo") {
     sources.usgsImagery = rasterSource(
       [USGS_IMAGERY],
@@ -200,7 +210,7 @@ function styleFor(basemap: Basemap, ortho: OrthoLayer = "none"): maplibregl.Styl
   };
 }
 
-function styleForWorld(world: WorldId, survey: SkySurvey): maplibregl.StyleSpecification {
+function styleForWorld(world: WorldId, survey: SkySurvey, marsShade = false): maplibregl.StyleSpecification {
   const mosaic = worldMosaicUrl(world, survey);
   return {
     version: 8,
@@ -223,10 +233,10 @@ function styleForWorld(world: WorldId, survey: SkySurvey): maplibregl.StyleSpeci
         : {}),
       world: {
         type: "raster",
-        tiles: [`worldtile://${world}/${survey}/{z}/{x}/{y}`],
+        tiles: [`worldtile://${world}/${survey}/${world === "mars" && marsShade ? "mola" : "color"}/{z}/{x}/{y}`],
         tileSize: 256,
-        maxzoom: 8,
-        attribution: WORLD_ATTRIBUTION[world],
+        maxzoom: WORLD_MAXZOOM[world] ?? 8,
+        attribution: world === "mars" && marsShade ? "NASA MOLA shaded relief / NASA Trek" : WORLD_ATTRIBUTION[world],
       },
     },
     layers: [
@@ -383,6 +393,8 @@ export function MapView({
   buildings,
   world,
   skySurvey,
+  marsShade = false,
+  landmarkLabels = true,
   chromeHidden = false,
   htmcOn = false,
   htmcYear = 1960,
@@ -434,6 +446,8 @@ export function MapView({
   buildings: boolean;
   world: WorldId;
   skySurvey: SkySurvey;
+  marsShade?: boolean;
+  landmarkLabels?: boolean;
   chromeHidden?: boolean;
   htmcOn?: boolean;
   htmcYear?: number;
@@ -505,6 +519,7 @@ export function MapView({
   const buildingsRef = useRef(buildings);
   const worldRef = useRef(world);
   const skySurveyRef = useRef(skySurvey);
+  const landmarkLabelsRef = useRef(landmarkLabels);
   const mapStyleKey = useRef("");
   const relatedPlacesRef = useRef(relatedPlaces);
   const storyStopsRef = useRef(storyStops);
@@ -535,6 +550,7 @@ export function MapView({
   buildingsRef.current = buildings;
   worldRef.current = world;
   skySurveyRef.current = skySurvey;
+  landmarkLabelsRef.current = landmarkLabels;
   focusRef.current = focus;
   relatedPlacesRef.current = relatedPlaces;
   storyStopsRef.current = storyStops;
@@ -683,6 +699,27 @@ export function MapView({
       });
     }
     map.setLayoutProperty("buildings-3d", "visibility", buildingsRef.current ? "visible" : "none");
+    if (!map.getLayer("building-labels")) {
+      map.addLayer({
+        id: "building-labels",
+        type: "symbol",
+        source: "openfreemap",
+        "source-layer": "building",
+        minzoom: 15,
+        layout: {
+          "text-field": ["coalesce", ["get", "name"], ""],
+          "text-font": ["Open Sans Regular"],
+          "text-size": 11,
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": "#1b1712",
+          "text-halo-color": "#f6f0e4",
+          "text-halo-width": 1.4,
+        },
+      });
+    }
+    map.setLayoutProperty("building-labels", "visibility", buildingsRef.current && landmarkLabelsRef.current ? "visible" : "none");
   };
 
   const syncPlaces = (map: Map) => {
@@ -847,6 +884,9 @@ export function MapView({
           "text-halo-blur": 0.2,
         },
       });
+    }
+    if (map.getLayer("archive-pin-labels")) {
+      map.setLayoutProperty("archive-pin-labels", "visibility", landmarkLabelsRef.current ? "visible" : "none");
     }
     const showDots = clustered && map.getZoom() <= CLUSTER_MAX_ZOOM;
     if (map.getLayer("archive-unclustered")) {
@@ -1218,14 +1258,14 @@ export function MapView({
     ensureWorldProtocol();
     const map = new maplibregl.Map({
       container: root.current,
-      style: world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey),
+      style: world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey, marsShade),
       center: initialCenter ?? [10, 24],
       zoom: initialZoom ?? 1.6,
       maxZoom: 20,
       attributionControl: { compact: true },
       canvasContextAttributes: { preserveDrawingBuffer: true },
     });
-    mapStyleKey.current = `${world}|${skySurvey}|${basemap}|${ortho}`;
+    mapStyleKey.current = `${world}|${skySurvey}|${marsShade ? "mola" : "color"}|${basemap}|${ortho}`;
     const keepProjection = () => {
       applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
     };
@@ -1234,6 +1274,35 @@ export function MapView({
     map.on("idle", keepProjection);
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: "imperial" }), "bottom-right");
+    const buildingPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, className: "building-popup" });
+    const buildingHtml = (props: Record<string, unknown>) => {
+      const name = props.name ? String(props.name) : "Building";
+      const height = props.render_height ?? props.height;
+      const type = props.type ?? props.class ?? props.building;
+      const rows = [
+        ["Name", name],
+        ["Height", height !== undefined && height !== null ? `${height} m` : ""],
+        ["Type", type ? String(type) : ""],
+        ["Levels", props.render_levels ?? props.levels ? String(props.render_levels ?? props.levels) : ""],
+      ].filter((row) => row[1]);
+      const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] ?? char));
+      return `<strong>${escape(name)}</strong>${rows.map((row) => `<div>${escape(row[0])}: ${escape(String(row[1]))}</div>`).join("")}`;
+    };
+    const showBuilding = (event: maplibregl.MapMouseEvent) => {
+      if (!buildingsRef.current || !map.getLayer("buildings-3d")) return false;
+      const hits = map.queryRenderedFeatures(event.point, { layers: ["buildings-3d"] });
+      const hit = hits[0];
+      if (!hit) {
+        buildingPopup.remove();
+        return false;
+      }
+      buildingPopup.setLngLat(event.lngLat).setHTML(buildingHtml((hit.properties ?? {}) as Record<string, unknown>)).addTo(map);
+      return true;
+    };
+    map.on("mousemove", (event) => {
+      if (measuringRef.current || placingRef.current || drawingRouteRef.current) return;
+      showBuilding(event);
+    });
     map.on("click", (event) => {
       if (measuringRef.current) {
         onMeasureRef.current(event.lngLat.lat, event.lngLat.lng);
@@ -1302,8 +1371,12 @@ export function MapView({
       if (map.getZoom() <= CLUSTER_MAX_ZOOM && clusterRef.current && map.getLayer("archive-unclustered")) {
         const pinHits = map.queryRenderedFeatures(event.point, { layers: ["archive-unclustered"] });
         const id = pinHits[0]?.properties?.id;
-        if (typeof id === "string") onSelectRef.current(id);
+        if (typeof id === "string") {
+          onSelectRef.current(id);
+          return;
+        }
       }
+      showBuilding(event);
     });
     const reportView = () => {
       setBearing(map.getBearing());
@@ -1388,8 +1461,8 @@ export function MapView({
     if (!map) return;
     const nextStyle = ohmOn && world === "earth"
       ? OHM_STYLE
-      : world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey);
-    const styleKey = `${world}|${skySurvey}|${basemap}|${ortho}|${ohmOn ? "ohm" : "base"}`;
+      : world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey, marsShade);
+    const styleKey = `${world}|${skySurvey}|${marsShade ? "mola" : "color"}|${basemap}|${ortho}|${ohmOn ? "ohm" : "base"}`;
     if (mapStyleKey.current !== styleKey) {
       map.setStyle(nextStyle);
       mapStyleKey.current = styleKey;
@@ -1418,7 +1491,7 @@ export function MapView({
     };
     whenMapReady(map, restore);
     map.once("idle", restore);
-  }, [basemap, ortho, world, skySurvey, ohmOn]);
+  }, [basemap, ortho, world, skySurvey, ohmOn, marsShade]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1474,7 +1547,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1615,7 +1688,7 @@ export function MapView({
       if (!focus.bounds) return;
       map.fitBounds(focus.bounds, {
         padding: { top: 170, bottom: 190, left: 48, right: 48 },
-        maxZoom: USGS_NATIVE_MAX_ZOOM,
+        maxZoom: 18,
         duration: 1400,
       });
     };

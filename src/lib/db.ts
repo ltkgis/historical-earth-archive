@@ -58,6 +58,7 @@ export async function ensureDb(): Promise<void> {
     const { seedIfEmpty, backfillCategories, ensureSummitCollection, ensureAgathlaPin, ensureYoungstownEaglePin } = await import("./seed");
     const { ensureWorldPins } = await import("./world-seed");
     const { ensurePass4Seed } = await import("./pass4-seed");
+    const { ensurePass5Seed } = await import("./pass5-seed");
     await seedIfEmpty();
     await backfillCategories();
     await ensureSummitCollection();
@@ -65,6 +66,7 @@ export async function ensureDb(): Promise<void> {
     await ensureYoungstownEaglePin();
     await ensureWorldPins();
     await ensurePass4Seed();
+    await ensurePass5Seed();
   })().catch((error: unknown) => {
     cache.dbReady = undefined;
     throw error;

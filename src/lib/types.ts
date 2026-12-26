@@ -60,6 +60,7 @@ export type RelatedPlace = {
 
 export type PlaceCue = {
   at: number;
+  end?: number;
   label: string;
   lat: number;
   lng: number;
@@ -132,6 +133,9 @@ export type MediaItem = {
   now_image_url: string | null;
   then_label: string | null;
   now_label: string | null;
+  matterport_url: string | null;
+  portal_lat: number | null;
+  portal_lon: number | null;
 };
 
 export type Verification = {
