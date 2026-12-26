@@ -53,6 +53,7 @@ import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, 
 import { ListeningRoom } from "./ListeningRoom";
 import { ExplorePanel } from "./ExplorePanel";
 import { DroneFlightCard } from "./DroneFlightCard";
+import { GrokMark, MatterportMark } from "./BrandPills";
 import { flightFromProps, flightMatches, uniqueSorted, type DroneFilters } from "@/lib/airdata";
 import type { SongContext } from "@/lib/song-context";
 import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
@@ -2173,6 +2174,23 @@ export function ArchiveApp() {
             )}
           </div>
           <h2>{selected.title}</h2>
+          <div className="pin-pills">
+            {selected.matterport_url && (
+              <a className="matterport-pill" href={selected.matterport_url} target="_blank" rel="noopener noreferrer" title="Open 3D walkthrough in Matterport">
+                <MatterportMark />
+                Open in Matterport ↗
+              </a>
+            )}
+            <button
+              type="button"
+              className="ask-grok-pill ask-grok-inline"
+              title="Ask Grok about this pin"
+              onClick={() => window.open(`https://grok.com/?q=${encodeURIComponent(`Tell me about ${selected.title}`)}`, "_blank", "noopener,noreferrer")}
+            >
+              <GrokMark />
+              Ask Grok
+            </button>
+          </div>
           {isSubstackStory(selected) && <SourceBadge kind="substack" />}
           {isArticleStory(selected) && <SourceBadge kind="x" />}
           {selected.culture_kind === "song" && <SourceBadge kind="youtube" />}
@@ -2241,7 +2259,10 @@ export function ArchiveApp() {
               />
               <div className="drawer-actions">
                 <button type="button" className="primary" onClick={() => setMatterportFull(true)}>Fullscreen</button>
-                <a className="ghost" href={selected.matterport_url} target="_blank" rel="noreferrer">Open in new tab</a>
+                <a className="matterport-pill" href={selected.matterport_url} target="_blank" rel="noopener noreferrer" title="Open 3D walkthrough in Matterport">
+                  <MatterportMark />
+                  Open in Matterport ↗
+                </a>
               </div>
             </div>
           )}
@@ -2671,7 +2692,7 @@ export function ArchiveApp() {
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
                     <div className="field"><label>Or public image URL</label><input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></div>
                     <div className="field"><label>Internet Archive or YouTube URL</label><input value={form.embed_url} onChange={(e) => setForm({ ...form, embed_url: e.target.value })} /></div>
-                    <div className="field"><label>Matterport 3D walkthrough</label><input value={form.matterport_url} onChange={(e) => setForm({ ...form, matterport_url: e.target.value })} placeholder="https://my.matterport.com/show/?m=… or space id" /></div>
+                    <div className="field"><label>Matterport 3D link (optional)</label><input value={form.matterport_url} onChange={(e) => setForm({ ...form, matterport_url: e.target.value })} placeholder="https://my.matterport.com/show/?m=… or space id" /></div>
                     {(form.media_type === "song" || form.media_type === "screen") && (
                       <div className="field"><label>Official YouTube video ID</label><input value={form.youtube_id} onChange={(e) => setForm({ ...form, youtube_id: e.target.value })} placeholder="w038TQyWRN8" /></div>
                     )}

@@ -83,6 +83,7 @@ export function ExplorePanel({
               {item.image_url ? <img src={item.image_url} alt="" /> : <span className="explore-thumb" />}
               <strong>{item.title}</strong>
               <span>{item.date_label || item.capture_year || "Date unknown"}</span>
+              {item.matterport_url && <em className="matterport-badge">Matterport 3D</em>}
             </button>
           </li>
         ))}

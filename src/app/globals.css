@@ -1057,11 +1057,15 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .grok-lookup input { width: 100%; margin-top: 4px; }
 .ask-grok-pill {
   position: fixed; z-index: 40; transform: translate(-50%, -100%);
-  border: 1px solid #1b1712; background: #1b1712; color: #f6f0e4;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid #0F1419; background: #0F1419; color: #fff;
   border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 0.82rem;
-  box-shadow: 0 8px 20px rgba(27, 23, 18, 0.28);
+  box-shadow: 0 8px 20px rgba(15, 20, 25, 0.28);
 }
-.storymap.substack-story .ask-grok-pill { background: #FF6719; border-color: #FF6719; color: white; }
+.ask-grok-pill:hover { background: #1c2430; border-color: #1c2430; }
+.ask-grok-inline { position: static; transform: none; }
+.pin-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 8px; }
+.pill-mark { width: 14px; height: 14px; flex: 0 0 auto; }
 .storymap.x-story .grok-lookup { background: #161b22; color: #fff; border-color: #fff; }
 .saved-map { min-height: 100vh; background: #f6f0e4; padding: 16px; }
 .saved-map-canvas { height: 70vh; margin-top: 12px; }
@@ -1121,6 +1125,16 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .explore-cards { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
 .explore-cards button { width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 8px; text-align: left; }
 .explore-cards img, .explore-thumb { width: 64px; height: 48px; object-fit: cover; background: #f3e0c4; border-radius: 6px; }
+.matterport-pill {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px;
+  background: #FF3158; color: #fff; font-weight: 700; text-decoration: none; border: 1px solid #FF3158;
+}
+.matterport-pill:hover { background: #E02449; border-color: #E02449; color: #fff; }
+.matterport-badge {
+  display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 999px;
+  background: #ece7dc; color: #1b1712; font-size: 0.68rem; font-style: normal; font-weight: 700;
+}
+.matterport-optional { display: grid; gap: 4px; margin-top: 8px; }
 .drone-jump { width: 100%; margin: 0 0 8px; border: 1.5px solid #2563EB; color: #1e3a8a; background: #eff6ff; }
 .drone-controls { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
 .drone-controls label { display: grid; gap: 4px; margin-top: 6px; }

@@ -924,7 +924,12 @@ export function UploadWizard({
             <label className="upload-drop">Drop or choose a file<input type="file" accept={kind === "video" ? "video/mp4" : "image/jpeg,image/png,image/webp"} onChange={(event) => void onFile(event.target.files?.[0] ?? null)} /></label>
           )}
           {kind === "story" && <textarea value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="Story text" />}
-          {kind === "matterport" && <input value={matterport} onChange={(event) => setMatterport(event.target.value)} placeholder="Matterport URL" />}
+          {(kind === "matterport" || kind === "photo") && (
+            <label className="matterport-optional">
+              {kind === "photo" ? "Matterport 3D link (optional)" : "Matterport URL"}
+              <input value={matterport} onChange={(event) => setMatterport(event.target.value)} placeholder="https://my.matterport.com/show/?m=… or space id" />
+            </label>
+          )}
           {kind !== "substack" && <button type="button" onClick={() => onPlacing(true)}>Click map to drop a pin</button>}
           <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : lat && lon ? `${lat}, ${lon}` : "No location yet"}</p>
           {note && <p className="help">{note}</p>}

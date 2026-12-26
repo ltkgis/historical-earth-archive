@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
+import { GrokMark } from "./BrandPills";
 import {
   isArticleStory,
   isSubstackStory,
@@ -588,6 +589,7 @@ export function StoryMapView({ slug }: { slug: string }) {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => askGrokAbout(askPill.text)}
         >
+          <GrokMark />
           Ask Grok
         </button>
       )}

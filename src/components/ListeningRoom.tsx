@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
 import type { MadeYouSong, MadeYouYear } from "@/lib/songs-that-made-you";
 import type { SongContext } from "@/lib/song-context";
+import { GrokMark } from "./BrandPills";
 
 const TABS = [
   { id: "silent", label: "Silent 1928–45", year: 1935 },
@@ -207,6 +208,7 @@ export function ListeningRoom({
             setAskPill(null);
           }}
         >
+          <GrokMark />
           Ask Grok
         </button>
       )}
