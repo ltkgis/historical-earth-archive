@@ -589,10 +589,12 @@ export function EventsCalendar({
       )}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
       {selectedDay && typeof document !== "undefined" && createPortal(
+        <>
+        <button type="button" className="event-day-backdrop" aria-label="Close event list" onClick={() => setSelectedDay(null)} />
         <div className="event-day-dialog" role="dialog" aria-modal="true" aria-label={`Events on ${formatAgendaDate(selectedDay)}`}>
           <header>
             <h3>{formatAgendaDate(selectedDay)}</h3>
-            <button type="button" className="ghost" aria-label="Close" onClick={() => setSelectedDay(null)}>×</button>
+            <button type="button" className="ghost event-day-close" aria-label="Close" onClick={() => setSelectedDay(null)}>× Close</button>
           </header>
           {events.filter((event) => eventCoversDay(event, selectedDay)).length === 0 && <p className="help">No events on this date.</p>}
           {events.filter((event) => eventCoversDay(event, selectedDay)).map((event) => {
@@ -607,7 +609,8 @@ export function EventsCalendar({
               </article>
             );
           })}
-        </div>,
+        </div>
+        </>,
         document.body,
       )}
     </section>

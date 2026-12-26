@@ -115,6 +115,10 @@ a { color: var(--copper-dark); }
   background: color-mix(in srgb, var(--mode-accent, #1b1712) 18%, white);
   color: var(--ink);
 }
+.event-day-backdrop {
+  position: fixed; inset: 0; z-index: 79; border: 0; padding: 0; margin: 0;
+  background: transparent; pointer-events: none;
+}
 .event-day-dialog {
   position: fixed; z-index: 80; left: 50%; top: 22%; transform: translateX(-50%);
   width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto;
@@ -1484,4 +1488,78 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .storymap-copy { padding-bottom: 72px; }
   .storymap-jumps { padding-bottom: 28px; }
   .story-stop:last-child { padding-bottom: 36px; scroll-margin-bottom: 48px; }
+}
+
+@media (max-width: 768px) {
+  .app-shell .explore-panel,
+  .app-shell.guide-open .explore-panel,
+  .app-shell.cascade-open.mode-explore .explore-panel,
+  .app-shell.cascade-open.mode-explore .panel.explore-panel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: calc(100vw - 16px);
+  }
+  .app-shell.drawer-open .explore-panel { display: none; }
+  .listening-room,
+  .listening-stage,
+  .listening-player-col,
+  .listening-player,
+  .listening-player .song-miniplayer,
+  .listening-player .song-player,
+  .listening-player .song-player > div,
+  .listening-player .song-player iframe {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .listening-room,
+  .listening-player-col,
+  .listening-player,
+  .listening-player .song-miniplayer,
+  .listening-player .song-player { overflow-x: hidden; }
+  .event-day-backdrop {
+    z-index: 90;
+    background: rgba(0, 0, 0, 0.55);
+    pointer-events: auto;
+  }
+  .event-day-dialog:not(.event-map-popup) {
+    left: 50%;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(440px, calc(100vw - 24px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    z-index: 91;
+  }
+  .event-day-close {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-weight: 700;
+  }
+  .guide-fold {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+  }
+  .maplibregl-map .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+    width: 36px;
+    height: 36px;
+  }
+  .ltk-map-badge { right: 48px; }
+  .storymap-back,
+  .storymap-copy > a[href="/"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+  }
 }
