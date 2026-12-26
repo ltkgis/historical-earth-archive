@@ -831,15 +831,15 @@ export function MapView({
             "circle-color": [
               "step",
               ["get", "point_count"],
-              "#1b1712",
+              "#f4efe4",
               8,
-              "#6d311c",
+              "#f3d7b0",
               16,
-              "#8d4328",
+              "#f0c27a",
             ],
             "circle-radius": ["step", ["get", "point_count"], 16, 8, 20, 16, 26],
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#f6f0e4",
+            "circle-stroke-width": 3,
+            "circle-stroke-color": "#1b1712",
           },
         });
         map.addLayer({
@@ -854,9 +854,9 @@ export function MapView({
             "text-allow-overlap": true,
           },
           paint: {
-            "text-color": "#f6f0e4",
-            "text-halo-color": "#1b1712",
-            "text-halo-width": 1,
+            "text-color": "#1b1712",
+            "text-halo-color": "#fffaf1",
+            "text-halo-width": 1.4,
           },
         });
       }
@@ -1461,6 +1461,10 @@ export function MapView({
       // Opacity 0 hides the base overlay; the clipped compare map draws LiDAR on the right.
       map.setLayoutProperty("lidar-3dep", "visibility", historic.lidarOn ? "visible" : "none");
       map.setPaintProperty("lidar-3dep", "raster-opacity", historic.lidarOn && !historic.lidarSwipe ? historic.lidarOpacity : 0);
+    }
+    const before = ["pass6-vector-fill", "pass6-vector-line", "archive-clusters", "archive-unclustered", "archive-pin-labels"].find((id) => map.getLayer(id));
+    for (const id of ["htmc", "lidar-3dep", "nlcd"]) {
+      if (before && map.getLayer(id)) map.moveLayer(id, before);
     }
   };
 

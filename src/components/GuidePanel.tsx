@@ -25,6 +25,7 @@ export function GuidePanel({
   onChoose,
   onHideOnStartup,
   onAllTools,
+  onAllModes,
 }: {
   open: boolean;
   mode: GuideMode | "all" | null;
@@ -33,6 +34,7 @@ export function GuidePanel({
   onChoose: (mode: GuideMode) => void;
   onHideOnStartup: (value: boolean) => void;
   onAllTools: () => void;
+  onAllModes: () => void;
 }) {
   return (
     <>
@@ -43,13 +45,17 @@ export function GuidePanel({
         <aside className="guide-panel" aria-label="What do you want to do?">
           <div className="guide-head">
             <div>
-              <p className="help">Historical Earth Archive</p>
               <h2>What do you want to do?</h2>
             </div>
             <button type="button" className="ghost" onClick={onToggle}>Fold</button>
           </div>
+          {mode && mode !== "all" && (
+            <button type="button" className="guide-all-modes" onClick={onAllModes}>
+              ← All Modes
+            </button>
+          )}
           <div className="guide-cards">
-            {GUIDE_CARDS.map((card) => (
+            {GUIDE_CARDS.filter((card) => !mode || mode === "all" || card.id === mode).map((card) => (
               <button
                 key={card.id}
                 type="button"

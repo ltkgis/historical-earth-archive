@@ -13,7 +13,8 @@ export type VectorLayerId =
   | "ohm-timeline"
   | "natural-earth"
   | "tectonic"
-  | "unesco";
+  | "unesco"
+  | "scale-roads";
 
 export type VectorLayerDef = {
   id: VectorLayerId;
@@ -38,6 +39,7 @@ export const VECTOR_LAYERS: VectorLayerDef[] = [
   { id: "natural-earth", label: "Natural Earth boundaries, rivers, places", kind: "vector", scope: "world", attribution: "Natural Earth" },
   { id: "tectonic", label: "Tectonic plates & active volcanoes", kind: "vector", scope: "world", attribution: "PB2002 plate boundaries; Smithsonian Global Volcanism Program" },
   { id: "unesco", label: "UNESCO World Heritage Sites", kind: "vector", scope: "world", attribution: "UNESCO World Heritage Centre" },
+  { id: "scale-roads", label: "Roads & Highways (Scale-Aware Vector)", kind: "vector", scope: "world", attribution: "U.S. Census TIGERweb, NMDOT, Ohio TIMS, OpenStreetMap" },
 ];
 
 export const RASTER_LAYER_LABELS = [
@@ -62,6 +64,7 @@ export const VECTOR_SWATCH: Record<VectorLayerId, string> = {
   "natural-earth": "polygon",
   tectonic: "line-plate",
   unesco: "point-unesco",
+  "scale-roads": "line",
 };
 
 export const VECTOR_LEGEND: Record<VectorLayerId, string> = {
@@ -77,6 +80,7 @@ export const VECTOR_LEGEND: Record<VectorLayerId, string> = {
   "natural-earth": "Country outlines, rivers, and places · Natural Earth",
   tectonic: "Dashed plate boundaries and volcano markers · PB2002 and Smithsonian GVP",
   unesco: "Blue heritage markers · UNESCO World Heritage Centre",
+  "scale-roads": "Scale-aware roads · Federal, then state, then county, without double-drawing",
 };
 
 export function isVectorLayerId(value: string): value is VectorLayerId {

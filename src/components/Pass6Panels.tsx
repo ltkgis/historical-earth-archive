@@ -203,6 +203,10 @@ export function LayerManager({
   phone,
   onBack,
   onShowOnMap,
+  lidarOn,
+  lidarOpacity,
+  onLidarOpacity,
+  roadsNote,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -216,10 +220,24 @@ export function LayerManager({
   phone?: boolean;
   onBack?: () => void;
   onShowOnMap: () => void;
+  lidarOn?: boolean;
+  lidarOpacity?: number;
+  onLidarOpacity?: (value: number) => void;
+  roadsNote?: string;
 }) {
   return (
     <section className="mode-panel cascade-col-2 panel-gis">
       <h2>Raster vs Vector</h2>
+      <details className="raster-analogy">
+        <summary>What’s Raster vs Vector? (The Italian Restaurant Analogy)</summary>
+        <p>Plates are Rasters (the continuous grid/surface underneath), and Pasta is Vector — a single piece of spaghetti can be a point (a cut dot/meatball), a line (a strand of spaghetti), or looped around to form a polygon!</p>
+      </details>
+      {roadsNote && <p className="help roads-view">{roadsNote}</p>}
+      {lidarOn && onLidarOpacity && (
+        <label className="help">LiDAR opacity
+          <input type="range" min={0.15} max={0.9} step={0.05} value={lidarOpacity ?? 0.5} onChange={(event) => onLidarOpacity(Number(event.target.value))} />
+        </label>
+      )}
       <div className="chip-row">
         {(["all", "raster", "vector"] as const).map((value) => (
           <button key={value} type="button" className={`chip ${filter === value ? "on" : ""}`} onClick={() => onFilter(value)}>{value === "all" ? "All" : value === "raster" ? "Raster" : "Vector"}</button>

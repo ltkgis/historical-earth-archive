@@ -49,7 +49,10 @@ import {
 import { GuidePanel, guideColor, type GuideMode } from "./GuidePanel";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
-import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, SongExplorer, SongPreview, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
+import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
+import { ListeningRoom } from "./ListeningRoom";
+import { ExplorePanel } from "./ExplorePanel";
+import type { SongContext } from "@/lib/song-context";
 import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import { EVENT_COLORS, type CommunityEvent } from "@/lib/events";
 import { VECTOR_LAYERS, type VectorLayerId } from "@/lib/vector-layers";
@@ -166,7 +169,7 @@ export function ArchiveApp() {
   const [iiifOpacity, setIiifOpacity] = useState(0.7);
   const [lidarOn, setLidarOn] = useState(false);
   const [lidarFunction, setLidarFunction] = useState<"Hillshade Multidirectional" | "Hillshade Gray" | "Slope Map">("Hillshade Multidirectional");
-  const [lidarOpacity, setLidarOpacity] = useState(0.78);
+  const [lidarOpacity, setLidarOpacity] = useState(0.5);
   const [lidarSwipe, setLidarSwipe] = useState(false);
   const [tour, setTour] = useState<StoryTour | null>(null);
   const [tourStop, setTourStop] = useState(0);
@@ -281,6 +284,11 @@ export function ArchiveApp() {
   const [hideGuide, setHideGuide] = useState(false);
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
   const [guideStepsOpen, setGuideStepsOpen] = useState(false);
+  const [birthYear, setBirthYear] = useState(1968);
+  const [roadsNote, setRoadsNote] = useState("");
+  const [exploreCategory, setExploreCategory] = useState<string | null>(null);
+  const [exploreMediaTab, setExploreMediaTab] = useState<"all" | "photo" | "film" | "scan">("all");
+  const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
   const [guidePreview, setGuidePreview] = useState<
     | { kind: "song"; id: string }
     | { kind: "story"; id: string }
@@ -399,9 +407,9 @@ export function ArchiveApp() {
 
   useEffect(() => {
     if (world !== "earth" || !mapBounds) return;
-    const ids = vectorOn.filter((id) => id !== "osm-overlays" && id !== "ohm-timeline");
+    const ids = vectorOn.filter((id) => id !== "osm-overlays" && id !== "ohm-timeline" && id !== "scale-roads");
     if (!ids.length) {
-      setVectorData(null);
+      if (!vectorOn.includes("scale-roads")) setVectorData(null);
       return;
     }
     const bbox = `${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}`;
@@ -421,12 +429,42 @@ export function ArchiveApp() {
         features.push(...row.features);
       }
       setVectorErrors(errors);
-      setVectorData({ type: "FeatureCollection", features });
+      setVectorData((current) => ({
+        type: "FeatureCollection",
+        features: [...features, ...(current?.features ?? []).filter((feature) => feature.properties?._layer === "scale-roads")],
+      }));
     }).catch(() => {
       if (!cancelled) setVectorErrors({ all: "Vector layers unavailable" });
     });
     return () => { cancelled = true; };
   }, [vectorOn, mapBounds, mapZoom, world]);
+
+  useEffect(() => {
+    if (world !== "earth" || !mapBounds || !vectorOn.includes("scale-roads")) {
+      setRoadsNote("");
+      return;
+    }
+    const bbox = `${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}`;
+    let cancelled = false;
+    fetch(`/api/roads?bbox=${encodeURIComponent(bbox)}&zoom=${mapZoom.toFixed(2)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        setRoadsNote(`Available in Current View: ${(data.covering ?? []).join(" · ") || "none"} · Active: ${(data.active ?? []).join(" · ") || "none"}`);
+        setVectorData((current) => ({
+          type: "FeatureCollection",
+          features: [...(current?.features ?? []).filter((feature) => feature.properties?._layer !== "scale-roads"), ...(data.features ?? [])],
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) setRoadsNote("Roads layer unavailable in this view.");
+      });
+    return () => { cancelled = true; };
+  }, [vectorOn, mapBounds, mapZoom, world]);
+
+  useEffect(() => {
+    window.dispatchEvent(new Event("resize"));
+  }, [guideMode, guideStepsOpen]);
 
   useEffect(() => {
     if (guideMode !== "studio") return;
@@ -588,7 +626,15 @@ export function ArchiveApp() {
       if ((item.world || "earth") !== world) return false;
       if (guideMode === "songs" && item.culture_kind !== "song") return false;
       if (guideMode === "stories" && !(item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel")) return false;
-      if (guideMode === "explore" && !["photo", "film_clip", "film_still"].includes(item.media_type)) return false;
+      if (guideMode === "explore") {
+        const scan = Boolean(item.matterport_url);
+        if (!["photo", "film_clip", "film_still"].includes(item.media_type) && !scan) return false;
+        if (item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel") return false;
+        if (exploreCategory && item.category !== exploreCategory) return false;
+        if (exploreMediaTab === "photo" && item.media_type !== "photo") return false;
+        if (exploreMediaTab === "film" && item.media_type !== "film_clip" && item.media_type !== "film_still") return false;
+        if (exploreMediaTab === "scan" && !scan) return false;
+      }
       if (filters.sources.length) return sourceEnabled(item, filters.sources);
       if (
         item.capture_year !== null &&
@@ -606,7 +652,7 @@ export function ArchiveApp() {
       if (filterByView && mapBounds && !pinInBounds(item, mapBounds) && !storyInBounds(item, mapBounds)) return false;
       return true;
     });
-  }, [items, filters, filterByView, mapBounds, world, guideMode]);
+  }, [items, filters, filterByView, mapBounds, world, guideMode, exploreCategory, exploreMediaTab]);
 
   const inViewItems = useMemo(
     () => items.filter((item) => (item.world || "earth") === world && (!mapBounds || pinInBounds(item, mapBounds))),
@@ -913,9 +959,11 @@ export function ArchiveApp() {
 
   const selected = detail?.item;
   const links = selected ? compareLinks(selected) : null;
-  const relatedPlaces = selected?.related_places?.length
-    ? selected.related_places
-    : scanPlaces.filter((place) => place.keep);
+  const relatedPlaces = songPins.length
+    ? songPins
+    : selected?.related_places?.length
+      ? selected.related_places
+      : scanPlaces.filter((place) => place.keep);
   const storyStops = useMemo(() => {
     if (!showRouteLines && !(selected?.related_places.length)) return [];
     const seen = new Set<string>();
@@ -1115,7 +1163,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1282,6 +1330,7 @@ export function ArchiveApp() {
               return next;
             });
           }}
+          onAllModes={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); }}
           onAllTools={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onHideOnStartup={(value) => {
             setHideGuide(value);
@@ -1295,10 +1344,10 @@ export function ArchiveApp() {
             setGuidePreview(null);
             setUploadStep(1);
             if (mode === "explore") {
-              setFiltersOpen(true);
-              setFiltersCollapsed(false);
+              setFiltersOpen(false);
               setTimelineOpen(true);
             }
+            if (mode === "songs") setGuideOpen(false);
             if (mode === "upload") setPlacing(false);
             if (mode === "songs") setShowRouteLines(false);
             if (mode === "gis") setPass4Panel("maps");
@@ -1317,46 +1366,39 @@ export function ArchiveApp() {
           }}
         />
       )}
-      {guideStepsOpen && guideMode === "songs" && (
-        <SongExplorer
-          songs={items.filter((item) => item.culture_kind === "song")}
-          selectedId={guidePreview?.kind === "song" ? guidePreview.id : selectedId}
-          phone={phone}
-          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
-          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
-          onSelect={(song) => {
+      {guideStepsOpen && guideMode === "songs" && !cleanMap && (
+        <ListeningRoom
+          birthYear={birthYear}
+          onBirthYear={setBirthYear}
+          placesSongs={items.filter((item) => item.culture_kind === "song")}
+          onHome={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setNowPlaying(null); setSelectedId(null); }}
+          player={nowPlaying ? (
+            <SongPlayer
+              ref={songPlayerRef}
+              docked
+              track={nowPlaying}
+              onCue={(cue) => setFocus({ center: [cue.lng, cue.lat], zoom: 8, pitch: 35, bearing: 12, nonce: Date.now() })}
+              onClose={() => setNowPlaying(null)}
+            />
+          ) : <p className="help">Pick a song to dock the player here.</p>}
+          onPickPlacesSong={(song) => {
             setSelectedId(song.id);
-            setGuidePreview({ kind: "song", id: song.id });
+            setSongPins(song.related_places);
+            if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 6, nonce: Date.now() });
+          }}
+          onContext={(context: SongContext | null, song) => {
+            const pins: RelatedPlace[] = [];
+            if (context?.hometown && context.hometownLat !== null && context.hometownLng !== null) {
+              pins.push({ name: context.hometown, lat: context.hometownLat, lng: context.hometownLng, snippet: "Artist hometown" });
+            }
+            for (const place of context?.places ?? []) pins.push({ name: place.name, lat: place.lat, lng: place.lng, snippet: "Place reference" });
+            setSongPins(pins);
+            if (song.videoId) setNowPlaying({ videoId: song.videoId, start: 0, title: `${song.title} — ${song.artist}`, spotifyUrl: null, cues: song.cues });
+            const focusPin = pins[0];
+            if (focusPin) setFocus({ center: [focusPin.lng, focusPin.lat], zoom: 5.5, nonce: Date.now() });
           }}
         />
       )}
-      {guidePreview?.kind === "song" && (() => {
-        const song = items.find((item) => item.id === guidePreview.id);
-        if (!song) return null;
-        return (
-          <SongPreview
-            song={song}
-            phone={phone}
-            onBack={() => setGuidePreview(null)}
-            onFullSong={() => songPlayerRef.current?.playFull()}
-            onCue={(item, cue) => {
-              setSelectedId(item.id);
-              setFocus({ center: [cue.lng, cue.lat], zoom: 16, nonce: Date.now() });
-              songPlayerRef.current?.playClip(cue);
-              setGuideOpen(false);
-              setGuideStepsOpen(false);
-              setGuidePreview(null);
-            }}
-            onShowOnMap={() => {
-              setSelectedId(song.id);
-              if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 12, nonce: Date.now() });
-              setGuideOpen(false);
-              setGuideStepsOpen(false);
-              setGuidePreview(null);
-            }}
-          />
-        );
-      })()}
       {guideStepsOpen && guideMode === "stories" && (
         <StoriesShelf
           items={items}
@@ -1396,6 +1438,10 @@ export function ArchiveApp() {
           phone={phone}
           onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+          lidarOn={lidarOn}
+          lidarOpacity={lidarOpacity}
+          onLidarOpacity={setLidarOpacity}
+          roadsNote={roadsNote}
           onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
           rasters={{
             ortho: ortho !== "none",
@@ -1858,19 +1904,26 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {filtersOpen && !filtersCollapsed && (
+      {guideStepsOpen && guideMode === "explore" && !cleanMap && (
+        <ExplorePanel
+          items={items.filter((item) => (item.world || "earth") === world && (["photo", "film_clip", "film_still"].includes(item.media_type) || Boolean(item.matterport_url)) && item.media_type !== "story")}
+          category={exploreCategory}
+          mediaTab={exploreMediaTab}
+          onCategory={setExploreCategory}
+          onMediaTab={setExploreMediaTab}
+          onOpen={(item) => setSelectedId(item.id)}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); }}
+          onBack={() => { setGuideMode(null); setGuideStepsOpen(false); setGuideOpen(true); }}
+          moreFilters={<p className="help">Subject tags and alteration filters stay available from the Filters button.</p>}
+        />
+      )}
+
+      {filtersOpen && !filtersCollapsed && guideMode !== "explore" && (
         <aside className="panel">
           <button type="button" className="panel-collapse" onClick={() => { if (phone) setFiltersOpen(false); else setFiltersCollapsed(true); }}>
             {phone ? "Close" : "Collapse"}
           </button>
           <h2>Filters</h2>
-          {guideStepsOpen && guideMode === "explore" && (
-            <CascadeActions
-              phone={phone}
-              onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setFiltersOpen(false); setGuideOpen(true); }}
-              onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setFiltersOpen(false); setFiltersCollapsed(true); }}
-            />
-          )}
           <label className="view-filter">
             <input type="checkbox" checked={filterByView} onChange={(event) => setFilterByView(event.target.checked)} />
             Filter by map view
@@ -1972,9 +2025,7 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {(guideMode === "gis" || guideMode === "all") && world === "earth" && nlcdAvailable && !phone && nlcdCollapsed && (
-        <button type="button" className="restore-chip restore-nlcd" onClick={() => setNlcdCollapsed(false)}>Land cover</button>
-      )}
+      {null}
 
       {!legendCollapsed && (
         <div className="legend">
@@ -1995,7 +2046,7 @@ export function ArchiveApp() {
           className="timeline-handle"
           onClick={() => setTimelineOpen((value) => !value)}
         >
-          Filters & Timeline {timelineOpen ? "▼" : "▲"} · {inViewItems.length} in view
+          {filters.yearStart} — {filters.yearEnd} · {inViewItems.length} pins
         </button>
         {timelineOpen && (
           <>
@@ -2003,13 +2054,7 @@ export function ArchiveApp() {
             <div>
               <input type="range" min={1826} max={NOW} value={filters.yearStart} onChange={(e) => setFilters((f) => ({ ...f, yearStart: Math.min(Number(e.target.value), f.yearEnd) }))} />
               <input type="range" min={1826} max={NOW} value={filters.yearEnd} onChange={(e) => setFilters((f) => ({ ...f, yearEnd: Math.max(Number(e.target.value), f.yearStart) }))} />
-              <div className="chip-row" style={{ marginTop: 6 }}>
-                {CATEGORIES.map((category) => (
-                  <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
-                ))}
-              </div>
             </div>
-            <div className="help">Time slider and category filter</div>
           </>
         )}
       </div>
@@ -2018,7 +2063,7 @@ export function ArchiveApp() {
         <button type="button" className="restore-chip restore-drawer" onClick={() => setDrawerCollapsed(false)}>Photo info</button>
       )}
 
-      {selected && !drawerCollapsed && (
+      {selected && !drawerCollapsed && guideMode !== "songs" && (
         <aside
           className="drawer"
           onTouchStart={(event) => { sheetDragY.current = event.touches[0]?.clientY ?? null; }}
@@ -2330,7 +2375,7 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {nowPlaying && (
+      {nowPlaying && guideMode !== "songs" && (
         <SongPlayer
           ref={songPlayerRef}
           track={nowPlaying}

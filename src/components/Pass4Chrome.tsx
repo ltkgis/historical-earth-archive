@@ -41,7 +41,8 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
   track: NowPlaying;
   onCue: (cue: { lat: number; lng: number; label: string }) => void;
   onClose: () => void;
-}>(function SongPlayer({ track, onCue, onClose }, ref) {
+  docked?: boolean;
+}>(function SongPlayer({ track, onCue, onClose, docked = false }, ref) {
   const host = useRef<HTMLDivElement | null>(null);
   const cueRef = useRef(onCue);
   const cuesRef = useRef(track.cues);
@@ -144,7 +145,7 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
   if (!mountKey) return null;
   return (
     <div
-      className={`song-miniplayer ${minimized ? "is-minimized" : ""}`}
+      className={`song-miniplayer ${minimized ? "is-minimized" : ""} ${docked ? "is-docked" : ""}`}
       role="region"
       aria-label="Song player"
       data-loop={loopClip ? "on" : "off"}
@@ -329,7 +330,7 @@ export function HistoricPanel({
   onClose: () => void;
 }) {
   return (
-    <div className="pass4-panel">
+    <div className="pass4-panel historic-maps-panel">
       <button type="button" className="ghost panel-close" onClick={onClose}>Close</button>
       <h2>Historic maps</h2>
       <h3>USGS 3DEP LiDAR</h3>
