@@ -30,6 +30,7 @@ export type NowPlaying = {
 
 export type SongPlayerHandle = {
   playClip: (cue: { at: number; end?: number; label: string; lat: number; lng: number }) => void;
+  playFull: () => void;
 };
 
 function clipEnd(cue: { at: number; end?: number }) {
@@ -70,7 +71,16 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
     cueRef.current(cue);
   };
 
-  useImperativeHandle(ref, () => ({ playClip: startClip }));
+  useImperativeHandle(ref, () => ({
+    playClip: startClip,
+    playFull: () => {
+      loopRef.current = false;
+      clipRef.current = null;
+      setLoopClip(false);
+      setClipLabel("");
+      playerRef.current?.playVideo?.();
+    },
+  }));
   useEffect(() => {
     if (!track.videoId || !host.current) return;
     const node = host.current;

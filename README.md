@@ -18,7 +18,9 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 - Timothy King's Mexican Canyon Trestle Milky Way photographs on Earth and in Sky, plus optional Matterport 3D walkthroughs on pins
 - Sunspot Scenic Byway scale-model solar system pins on Earth, with Launch buttons that open the matching planet globe
 - Clean Map hides the chrome so the map or globe fills the screen, with a small strip to bring tools back
-- Struthers and LTKAK story pins, with a Read Story button that opens a Scrollytelling StoryMap: the article on the left, a live 3D map on the right that flies from stop to stop as you scroll
+- A collapsible Guide panel asks “What do you want to do?” and opens color-coded mini-apps for photos, uploads, songs, stories, GIS analysis, worlds, Create My Map, and local events. Home Map returns to the clean globe in one click. Route lines and the filter pills stay off until you ask for them.
+- Struthers and LTKAK story pins open the Scrollytelling StoryMap directly: the article on the left, a live 3D map on the right that flies from stop to stop as you scroll. Substack stories use a Substack orange source badge; X Articles use the black-and-white X badge.
+- Free US and world vector layers sit beside raster imagery in the GIS Analysis mini-app, with a Raster / Vector filter. Create My Map can save a permalink, export a PNG, and open a Post to X intent. Community events appear on the map and in a pull-up calendar with .ics downloads.
 - Where Things Are Made supply-chain arcs, Culture & Media, USGS historical topos, OpenHistoricalMap, Allmaps overlays, USGS 3DEP bare-earth LiDAR with an aerial swipe, Then & Now, 3D tours, cartographic PDF, exact-angle share links, and GPX export
 - Black-and-white LTK GIS Consulting attribution. The archive stays free.
 - Contributor credit and honor roll

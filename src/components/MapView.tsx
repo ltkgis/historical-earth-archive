@@ -371,6 +371,7 @@ function pinsGeojson(items: MediaItem[]): GeoJSON.FeatureCollection {
           id: item.id,
           title: item.title,
           status: item.verification_status,
+          source: item.source_url?.includes("substack") ? "substack" : item.contributor_handle === "@LTKAK" || item.source_url?.includes("x.com/") ? "x" : item.culture_kind === "song" ? "song" : "archive",
           year: item.capture_year ?? item.date_label ?? "n.d.",
           label: `${item.title} (${item.capture_year ?? item.date_label ?? "n.d."})`,
         },
@@ -409,6 +410,18 @@ export function MapView({
   lidarSwipe = false,
   supplyChain = null,
   storyStops = [],
+  showRouteLines = false,
+  overlayData = null,
+  osmOverlay = false,
+  eventPins = [],
+  selectedEventId = null,
+  studioRegions = null,
+  studioPaint = {},
+  studioPins = [],
+  studioRoute = false,
+  onOverlayClick,
+  onEventSelect,
+  onStudioRegion,
   initialCenter,
   initialZoom,
   relatedPlaces,
@@ -462,6 +475,18 @@ export function MapView({
   lidarSwipe?: boolean;
   supplyChain?: SupplyChain | null;
   storyStops?: RelatedPlace[];
+  showRouteLines?: boolean;
+  overlayData?: GeoJSON.FeatureCollection | null;
+  osmOverlay?: boolean;
+  eventPins?: { id: string; title: string; lat: number; lon: number }[];
+  selectedEventId?: string | null;
+  studioRegions?: GeoJSON.FeatureCollection | null;
+  studioPaint?: Record<string, string>;
+  studioPins?: { id: string; title: string; lat: number; lng: number }[];
+  studioRoute?: boolean;
+  onOverlayClick?: (feature: { name: string; layer: string; lng: number; lat: number; props: Record<string, unknown> }) => void;
+  onEventSelect?: (id: string) => void;
+  onStudioRegion?: (id: string) => void;
   initialCenter?: [number, number];
   initialZoom?: number;
   relatedPlaces: RelatedPlace[];
@@ -524,6 +549,18 @@ export function MapView({
   const relatedPlacesRef = useRef(relatedPlaces);
   const storyStopsRef = useRef(storyStops);
   const supplyRef = useRef(supplyChain);
+  const showRouteLinesRef = useRef(showRouteLines);
+  const overlayRef = useRef(overlayData);
+  const osmOverlayRef = useRef(osmOverlay);
+  const eventPinsRef = useRef(eventPins);
+  const selectedEventRef = useRef(selectedEventId);
+  const studioRegionsRef = useRef(studioRegions);
+  const studioPaintRef = useRef(studioPaint);
+  const studioPinsRef = useRef(studioPins);
+  const studioRouteRef = useRef(studioRoute);
+  const onOverlayClickRef = useRef(onOverlayClick);
+  const onEventSelectRef = useRef(onEventSelect);
+  const onStudioRegionRef = useRef(onStudioRegion);
   const historicRef = useRef({ htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe });
   const lidarCompareRef = useRef<Map | null>(null);
   const lidarHostRef = useRef<HTMLDivElement | null>(null);
@@ -555,6 +592,18 @@ export function MapView({
   relatedPlacesRef.current = relatedPlaces;
   storyStopsRef.current = storyStops;
   supplyRef.current = supplyChain;
+  showRouteLinesRef.current = showRouteLines;
+  overlayRef.current = overlayData;
+  osmOverlayRef.current = osmOverlay;
+  eventPinsRef.current = eventPins;
+  selectedEventRef.current = selectedEventId;
+  studioRegionsRef.current = studioRegions;
+  studioPaintRef.current = studioPaint;
+  studioPinsRef.current = studioPins;
+  studioRouteRef.current = studioRoute;
+  onOverlayClickRef.current = onOverlayClick;
+  onEventSelectRef.current = onEventSelect;
+  onStudioRegionRef.current = onStudioRegion;
   historicRef.current = { htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe };
   onSelectRef.current = onSelect;
   onPlaceRef.current = onPlace;
@@ -585,7 +634,8 @@ export function MapView({
     for (const item of itemsRef.current) {
       if (item.lat === null || item.lon === null) continue;
       const el = document.createElement("button");
-      el.className = "pin";
+      const sourceKind = item.source_url?.includes("substack") ? "substack" : item.contributor_handle === "@LTKAK" || item.source_url?.includes("x.com/") ? "x" : item.culture_kind === "song" ? "song" : "";
+      el.className = sourceKind ? `pin pin-${sourceKind}` : "pin";
       el.type = "button";
       el.title = item.title;
       el.setAttribute("aria-label", item.title);
@@ -819,14 +869,23 @@ export function MapView({
           "circle-radius": 6,
           "circle-color": [
             "match",
-            ["get", "status"],
-            "exact_georeferenced",
-            COLORS.exact_georeferenced,
-            "community_verified",
-            COLORS.community_verified,
-            "unplaced",
-            COLORS.unplaced,
-            COLORS.candidate,
+            ["get", "source"],
+            "substack",
+            "#FF6719",
+            "x",
+            "#0F1419",
+            "song",
+            "#7C3AED",
+            ["match",
+              ["get", "status"],
+              "exact_georeferenced",
+              COLORS.exact_georeferenced,
+              "community_verified",
+              COLORS.community_verified,
+              "unplaced",
+              COLORS.unplaced,
+              COLORS.candidate,
+            ],
           ],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
@@ -1017,6 +1076,7 @@ export function MapView({
       const coords = item.route_coords;
       if (!coords || coords.length < 2) continue;
       const active = item.id === selected || item.id === hover || item.id === playback?.id;
+      if (!showRouteLinesRef.current && !active) continue;
       features.push({
         type: "Feature",
         properties: { id: item.id, kind: "track", active: active ? 1 : 0 },
@@ -1135,6 +1195,156 @@ export function MapView({
     }
   };
 
+  const syncPass6 = (map: Map) => {
+    const vectors = overlayRef.current ?? { type: "FeatureCollection" as const, features: [] };
+    const vectorSource = map.getSource("pass6-vectors") as GeoJSONSource | undefined;
+    if (vectorSource) vectorSource.setData(vectors);
+    else {
+      map.addSource("pass6-vectors", { type: "geojson", data: vectors });
+      map.addLayer({
+        id: "pass6-vector-fill",
+        type: "fill",
+        source: "pass6-vectors",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#f6f0e4", "fill-opacity": 0.18, "fill-outline-color": "#1b1712" },
+      });
+      map.addLayer({
+        id: "pass6-vector-line",
+        type: "line",
+        source: "pass6-vectors",
+        filter: ["any", ["==", ["geometry-type"], "LineString"], ["==", ["geometry-type"], "Polygon"]],
+        paint: { "line-color": "#f6f0e4", "line-width": 1.4, "line-opacity": 0.9 },
+      });
+      map.addLayer({
+        id: "pass6-vector-point",
+        type: "circle",
+        source: "pass6-vectors",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-radius": 5, "circle-color": "#f0b429", "circle-stroke-width": 1.5, "circle-stroke-color": "#1b1712" },
+      });
+    }
+
+    if (osmOverlayRef.current) {
+      if (!map.getSource("openfreemap")) {
+        map.addSource("openfreemap", { type: "vector", url: "https://tiles.openfreemap.org/planet" });
+      }
+      if (!map.getLayer("pass6-osm-water")) {
+        map.addLayer({
+          id: "pass6-osm-water",
+          type: "fill",
+          source: "openfreemap",
+          "source-layer": "water",
+          paint: { "fill-color": "#3d7ea6", "fill-opacity": 0.35 },
+        });
+      }
+      if (!map.getLayer("pass6-osm-boundary")) {
+        map.addLayer({
+          id: "pass6-osm-boundary",
+          type: "line",
+          source: "openfreemap",
+          "source-layer": "boundary",
+          paint: { "line-color": "#f6f0e4", "line-width": 1.2 },
+        });
+      }
+    } else {
+      if (map.getLayer("pass6-osm-water")) map.setLayoutProperty("pass6-osm-water", "visibility", "none");
+      if (map.getLayer("pass6-osm-boundary")) map.setLayoutProperty("pass6-osm-boundary", "visibility", "none");
+    }
+    if (osmOverlayRef.current) {
+      if (map.getLayer("pass6-osm-water")) map.setLayoutProperty("pass6-osm-water", "visibility", "visible");
+      if (map.getLayer("pass6-osm-boundary")) map.setLayoutProperty("pass6-osm-boundary", "visibility", "visible");
+    }
+
+    const regions = studioRegionsRef.current ?? { type: "FeatureCollection" as const, features: [] };
+    const paint = studioPaintRef.current;
+    const painted = {
+      type: "FeatureCollection" as const,
+      features: regions.features.map((feature) => {
+        const props = (feature.properties ?? {}) as Record<string, unknown>;
+        const id = String(props.STUSAB ?? props.GEOID ?? props.ISO_A3 ?? props.ADM0_A3 ?? props._fid ?? "");
+        return { ...feature, properties: { ...props, _paint: paint[id] ?? "" } };
+      }),
+    };
+    const regionSource = map.getSource("pass6-studio") as GeoJSONSource | undefined;
+    if (regionSource) regionSource.setData(painted);
+    else {
+      map.addSource("pass6-studio", { type: "geojson", data: painted });
+      map.addLayer({
+        id: "pass6-studio-fill",
+        type: "fill",
+        source: "pass6-studio",
+        paint: {
+          "fill-color": ["case", ["==", ["get", "_paint"], ""], "#ffffff", ["get", "_paint"]],
+          "fill-opacity": ["case", ["==", ["get", "_paint"], ""], 0.04, 0.55],
+        },
+      });
+    }
+
+    const pins = studioPinsRef.current;
+    const pinData = {
+      type: "FeatureCollection" as const,
+      features: pins.map((pin) => ({
+        type: "Feature" as const,
+        properties: { id: pin.id, title: pin.title },
+        geometry: { type: "Point" as const, coordinates: [pin.lng, pin.lat] },
+      })),
+    };
+    const pinSource = map.getSource("pass6-life") as GeoJSONSource | undefined;
+    if (pinSource) pinSource.setData(pinData);
+    else {
+      map.addSource("pass6-life", { type: "geojson", data: pinData });
+      map.addLayer({
+        id: "pass6-life",
+        type: "circle",
+        source: "pass6-life",
+        paint: { "circle-radius": 6, "circle-color": "#8d4328", "circle-stroke-width": 2, "circle-stroke-color": "#f6f0e4" },
+      });
+    }
+    const routeData = {
+      type: "FeatureCollection" as const,
+      features: studioRouteRef.current && pins.length >= 2
+        ? [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: pins.map((pin) => [pin.lng, pin.lat]) } }]
+        : [],
+    };
+    const routeSource = map.getSource("pass6-life-route") as GeoJSONSource | undefined;
+    if (routeSource) routeSource.setData(routeData);
+    else {
+      map.addSource("pass6-life-route", { type: "geojson", data: routeData });
+      map.addLayer({
+        id: "pass6-life-route",
+        type: "line",
+        source: "pass6-life-route",
+        paint: { "line-color": "#f0b429", "line-width": 3 },
+      });
+    }
+
+    const events = eventPinsRef.current;
+    const eventData = {
+      type: "FeatureCollection" as const,
+      features: events.map((event) => ({
+        type: "Feature" as const,
+        properties: { id: event.id, title: event.title, active: event.id === selectedEventRef.current ? 1 : 0 },
+        geometry: { type: "Point" as const, coordinates: [event.lon, event.lat] },
+      })),
+    };
+    const eventSource = map.getSource("pass6-events") as GeoJSONSource | undefined;
+    if (eventSource) eventSource.setData(eventData);
+    else {
+      map.addSource("pass6-events", { type: "geojson", data: eventData });
+      map.addLayer({
+        id: "pass6-events",
+        type: "circle",
+        source: "pass6-events",
+        paint: {
+          "circle-radius": ["case", ["==", ["get", "active"], 1], 9, 6],
+          "circle-color": "#6d4aa8",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#f6f0e4",
+        },
+      });
+    }
+  };
+
   const syncAll = (map: Map) => {
     try {
       syncNlcd(map);
@@ -1149,6 +1359,7 @@ export function MapView({
       syncSupply(map);
       syncHistoric(map);
       syncLidar(map);
+      syncPass6(map);
       syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
@@ -1315,6 +1526,39 @@ export function MapView({
       if (drawingRouteRef.current) {
         onRoutePointRef.current(event.lngLat.lng, event.lngLat.lat);
         return;
+      }
+      if (map.getLayer("pass6-events")) {
+        const eventHits = map.queryRenderedFeatures(event.point, { layers: ["pass6-events"] });
+        const eventId = eventHits[0]?.properties?.id;
+        if (typeof eventId === "string") {
+          onEventSelectRef.current?.(eventId);
+          return;
+        }
+      }
+      if (map.getLayer("pass6-studio-fill") && onStudioRegionRef.current) {
+        const regionHits = map.queryRenderedFeatures(event.point, { layers: ["pass6-studio-fill"] });
+        const props = (regionHits[0]?.properties ?? {}) as Record<string, unknown>;
+        const regionId = String(props.STUSAB ?? props.GEOID ?? props.ISO_A3 ?? props.ADM0_A3 ?? props._fid ?? "");
+        if (regionId) {
+          onStudioRegionRef.current(regionId);
+          return;
+        }
+      }
+      const vectorLayers = ["pass6-vector-fill", "pass6-vector-line", "pass6-vector-point"].filter((id) => map.getLayer(id));
+      if (vectorLayers.length) {
+        const vectorHits = map.queryRenderedFeatures(event.point, { layers: vectorLayers });
+        const hit = vectorHits[0];
+        if (hit) {
+          const props = (hit.properties ?? {}) as Record<string, unknown>;
+          onOverlayClickRef.current?.({
+            name: String(props._name ?? props.NAME ?? props.name ?? "Feature"),
+            layer: String(props._layer ?? "vector"),
+            lng: event.lngLat.lng,
+            lat: event.lngLat.lat,
+            props,
+          });
+          return;
+        }
       }
       if (map.getLayer("story-places")) {
         const placeHits = map.queryRenderedFeatures(event.point, { layers: ["story-places"] });
@@ -1648,6 +1892,16 @@ export function MapView({
       compareMapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      try { syncPass6(map); } catch { map.once("idle", () => syncPass6(map)); }
+      try { syncRoutes(map); } catch { map.once("idle", () => syncRoutes(map)); }
+    };
+    whenMapReady(map, apply);
+  }, [overlayData, osmOverlay, eventPins, selectedEventId, studioRegions, studioPaint, studioPins, studioRoute, showRouteLines, basemap, ohmOn]);
 
   useEffect(() => {
     const map = mapRef.current;

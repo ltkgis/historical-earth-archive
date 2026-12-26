@@ -45,6 +45,15 @@ import {
   TourPlayer,
   confidenceLabel,
 } from "./Pass4Chrome";
+import { GuidePanel, guideColor, type GuideMode } from "./GuidePanel";
+import { SourceBadge } from "./SourceBadge";
+import { GrokLookup } from "./GrokLookup";
+import { EventsCalendar, LayerManager, MapStudio, SongExplorer, StoriesShelf, UploadWizard, WorldsExplorer } from "./Pass6Panels";
+import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
+import type { CommunityEvent } from "@/lib/events";
+import { VECTOR_LAYERS, type VectorLayerId } from "@/lib/vector-layers";
+import { exportMapPng } from "@/lib/map-png";
+import stateStats from "@/lib/state-stats.json";
 import type { StoryTour } from "@/lib/tours";
 import type { SupplyChain } from "@/lib/types";
 import { IMPORT_SCHEMA } from "@/lib/schema";
@@ -188,7 +197,7 @@ export function ArchiveApp() {
   const [landmarkLabels, setLandmarkLabels] = useState(true);
   const [marsShade, setMarsShade] = useState(false);
   const [toolbarMenu, setToolbarMenu] = useState<"basemaps" | "orthos" | "collections" | "tools" | null>(null);
-  const [detailTab, setDetailTab] = useState<"info" | "walkthrough">("info");
+  const [detailTab, setDetailTab] = useState<"info" | "walkthrough" | "grok">("info");
   const [matterportFull, setMatterportFull] = useState(false);
   const [ortho, setOrtho] = useState<OrthoLayer>("none");
   const [buildings, setBuildings] = useState(false);
@@ -219,7 +228,7 @@ export function ArchiveApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
-  const [nlcdCollapsed, setNlcdCollapsed] = useState(false);
+  const [nlcdCollapsed, setNlcdCollapsed] = useState(true);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
@@ -264,6 +273,35 @@ export function ArchiveApp() {
   const pinchStart = useRef<{ distance: number; zoom: number } | null>(null);
   const [drawingRoute, setDrawingRoute] = useState(false);
   const [routePlayback, setRoutePlayback] = useState<{ id: string; progress: number } | null>(null);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [hideGuide, setHideGuide] = useState(false);
+  const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
+  const modeAccent = guideColor(guideMode);
+  const [showRouteLines, setShowRouteLines] = useState(false);
+  const [layerFilter, setLayerFilter] = useState<"all" | "raster" | "vector">("all");
+  const [vectorOn, setVectorOn] = useState<VectorLayerId[]>([]);
+  const [vectorData, setVectorData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [vectorErrors, setVectorErrors] = useState<Record<string, string>>({});
+  const [vectorPopup, setVectorPopup] = useState<{ name: string; layer: string; lat: number; lng: number; props: Record<string, unknown> } | null>(null);
+  const [eventsOn, setEventsOn] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [events, setEvents] = useState<CommunityEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [eventView, setEventView] = useState<"month" | "list">("list");
+  const [eventPlacing, setEventPlacing] = useState(false);
+  const [eventDraft, setEventDraft] = useState({ title: "", starts_at: "", category: "community", description: "", url: "", venue: "", lat: "", lon: "" });
+  const [eventMessage, setEventMessage] = useState("");
+  const [studioMode, setStudioMode] = useState<MapMode>("regions");
+  const [studioPayload, setStudioPayload] = useState<CustomMapPayload>(emptyPayload);
+  const [studioTitle, setStudioTitle] = useState("Where I've Lived");
+  const [studioSubtitle, setStudioSubtitle] = useState("");
+  const [studioCredit, setStudioCredit] = useState("");
+  const [studioCategory, setStudioCategory] = useState("lived");
+  const [studioRegions, setStudioRegions] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [studioSavedId, setStudioSavedId] = useState<string | null>(null);
+  const [studioMessage, setStudioMessage] = useState("");
+  const [uploadPlaced, setUploadPlaced] = useState<{ lat: string; lon: string } | null>(null);
+  const [contributorMaps, setContributorMaps] = useState<{ id: string; title: string; contributor_name: string }[]>([]);
 
   function closeModal() {
     setModal(null);
@@ -321,18 +359,70 @@ export function ArchiveApp() {
       setMenuOpen(false);
       setFiltersCollapsed(false);
       setDrawerCollapsed(false);
-      if (nextPhone) {
-        setFiltersOpen(false);
-        setTimelineOpen(false);
-      } else {
-        setFiltersOpen(true);
-        setTimelineOpen(true);
-      }
+      setFiltersOpen(false);
+      setTimelineOpen(false);
+      setFiltersCollapsed(true);
     };
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, []);
+
+  useEffect(() => {
+    const hide = window.localStorage.getItem("hea-guide-hide") === "1";
+    setHideGuide(hide);
+    setGuideOpen(!hide);
+  }, []);
+
+  useEffect(() => {
+    if (!eventsOn && !eventsOpen) return;
+    fetch("/api/events")
+      .then((res) => res.json())
+      .then((data) => setEvents(data.events ?? []))
+      .catch(() => setEventMessage("Could not load events."));
+  }, [eventsOn, eventsOpen]);
+
+  useEffect(() => {
+    if (world !== "earth" || !mapBounds) return;
+    const ids = vectorOn.filter((id) => id !== "osm-overlays" && id !== "ohm-timeline");
+    if (!ids.length) {
+      setVectorData(null);
+      return;
+    }
+    const bbox = `${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}`;
+    let cancelled = false;
+    Promise.all(ids.map(async (id) => {
+      const def = VECTOR_LAYERS.find((layer) => layer.id === id);
+      if (def?.minZoom && mapZoom < def.minZoom) return { id, error: "Zoom in to load this layer", features: [] as GeoJSON.Feature[] };
+      const res = await fetch(`/api/vectors/${id}?bbox=${encodeURIComponent(bbox)}`);
+      const data = await res.json() as { features?: GeoJSON.Feature[]; error?: string };
+      return { id, error: data.error ?? (res.ok ? "" : "Layer unavailable"), features: data.features ?? [] };
+    })).then((rows) => {
+      if (cancelled) return;
+      const errors: Record<string, string> = {};
+      const features: GeoJSON.Feature[] = [];
+      for (const row of rows) {
+        if (row.error) errors[row.id] = row.error;
+        features.push(...row.features);
+      }
+      setVectorErrors(errors);
+      setVectorData({ type: "FeatureCollection", features });
+    }).catch(() => {
+      if (!cancelled) setVectorErrors({ all: "Vector layers unavailable" });
+    });
+    return () => { cancelled = true; };
+  }, [vectorOn, mapBounds, mapZoom, world]);
+
+  useEffect(() => {
+    if (guideMode !== "studio") return;
+    const geo = studioMode === "choropleth" ? "states" : studioPayload.geography;
+    const layer = geo === "countries" ? "natural-earth" : geo === "counties" ? "us-counties" : "us-states";
+    const bbox = layer === "us-counties" && mapBounds ? `?bbox=${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}` : "";
+    fetch(`/api/vectors/${layer}${bbox}`)
+      .then((res) => res.json())
+      .then((data) => setStudioRegions({ type: "FeatureCollection", features: data.features ?? [] }))
+      .catch(() => setStudioMessage("Could not load regions."));
+  }, [guideMode, studioMode, studioPayload.geography, mapBounds]);
 
   useEffect(() => {
     refresh().catch(() => setError("Could not load archive pins."));
@@ -481,6 +571,9 @@ export function ArchiveApp() {
   const visible = useMemo(() => {
     return items.filter((item) => {
       if ((item.world || "earth") !== world) return false;
+      if (guideMode === "songs" && item.culture_kind !== "song") return false;
+      if (guideMode === "stories" && !(item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel")) return false;
+      if (guideMode === "explore" && !["photo", "film_clip", "film_still"].includes(item.media_type)) return false;
       if (filters.sources.length) return sourceEnabled(item, filters.sources);
       if (
         item.capture_year !== null &&
@@ -498,7 +591,7 @@ export function ArchiveApp() {
       if (filterByView && mapBounds && !pinInBounds(item, mapBounds) && !storyInBounds(item, mapBounds)) return false;
       return true;
     });
-  }, [items, filters, filterByView, mapBounds, world]);
+  }, [items, filters, filterByView, mapBounds, world, guideMode]);
 
   const inViewItems = useMemo(
     () => items.filter((item) => (item.world || "earth") === world && (!mapBounds || pinInBounds(item, mapBounds))),
@@ -532,6 +625,8 @@ export function ArchiveApp() {
     const res = await fetch("/api/contributors");
     const data = (await res.json()) as { contributors: ContributorRoll[] };
     setContributors(data.contributors ?? []);
+    const maps = await fetch("/api/maps").then((r) => r.json()).catch(() => ({ maps: [] }));
+    setContributorMaps(maps.maps ?? []);
     setModal("contributors");
   }
 
@@ -807,9 +902,11 @@ export function ArchiveApp() {
     ? selected.related_places
     : scanPlaces.filter((place) => place.keep);
   const storyStops = useMemo(() => {
+    if (!showRouteLines && !(selected?.related_places.length)) return [];
     const seen = new Set<string>();
     const stops: RelatedPlace[] = [];
-    for (const item of items) {
+    const source = showRouteLines ? items : selected ? [selected] : [];
+    for (const item of source) {
       if ((item.world || "earth") !== world) continue;
       if (item.capture_year !== null && (item.capture_year < filters.yearStart || item.capture_year > filters.yearEnd)) continue;
       for (const place of item.related_places) {
@@ -820,7 +917,24 @@ export function ArchiveApp() {
       }
     }
     return stops;
-  }, [items, world, filters.yearStart, filters.yearEnd]);
+  }, [items, world, filters.yearStart, filters.yearEnd, showRouteLines, selected]);
+  const studioPaint = useMemo(() => {
+    if (guideMode !== "studio") return {};
+    if (studioMode === "regions") return studioPayload.painted;
+    if (studioMode !== "choropleth") return {};
+    const rows = stateStats as { usps: string; population: number; density: number; medianAge: number; nationalParks: number }[];
+    const valueOf = (row: (typeof rows)[number]) => studioPayload.preset === "density" ? row.density : studioPayload.preset === "medianAge" ? row.medianAge : studioPayload.preset === "parks" ? row.nationalParks : row.population;
+    const values = rows.map(valueOf);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const paint: Record<string, string> = {};
+    for (const row of rows) {
+      const t = (valueOf(row) - min) / (max - min || 1);
+      const channel = Math.round(246 - t * 140);
+      paint[row.usps] = `rgb(${141 + Math.round(t * 40)}, ${channel}, ${40 + Math.round((1 - t) * 80)})`;
+    }
+    return paint;
+  }, [guideMode, studioMode, studioPayload.painted, studioPayload.preset]);
   const supplyItems = useMemo(
     () => items.filter((item) => item.culture_kind === "supply").sort((a, b) => (a.capture_year ?? 0) - (b.capture_year ?? 0)),
     [items],
@@ -986,7 +1100,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""}`}>
+    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1047,19 +1161,76 @@ export function ArchiveApp() {
         nlcdOpacity={nlcdOpacity}
         nlcdSwipe={nlcdCompare && nlcdSwipeOn && nlcdEnabled && nlcdAvailable && (phone ? layersOpen : !nlcdCollapsed)}
         nlcdYearLeft={nlcdYearLeft}
+        showRouteLines={showRouteLines}
+        overlayData={vectorData}
+        osmOverlay={vectorOn.includes("osm-overlays")}
+        eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon })) : []}
+        selectedEventId={selectedEventId}
+        studioRegions={guideMode === "studio" ? studioRegions : null}
+        studioPaint={studioPaint}
+        studioPins={guideMode === "studio" ? studioPayload.pins : []}
+        studioRoute={guideMode === "studio" && studioMode === "pins" && studioPayload.route}
+        onOverlayClick={(feature) => setVectorPopup(feature)}
+        onEventSelect={(id) => {
+          setSelectedEventId(id);
+          setEventsOpen(true);
+          const event = events.find((row) => row.id === id);
+          if (event) setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
+        }}
+        onStudioRegion={(id) => {
+          if (studioMode !== "regions") return;
+          const color = studioPayload.categories.find((category) => category.id === studioCategory)?.color ?? "#8d4328";
+          setStudioPayload((payload) => {
+            const painted = { ...payload.painted };
+            if (painted[id]) delete painted[id];
+            else painted[id] = color;
+            return { ...payload, painted };
+          });
+        }}
         onNlcdSwipe={() => undefined}
         onZoom={setMapZoom}
         onBounds={setMapBounds}
         onView={setMapView}
-        onSelect={(id) => { setLinkedPlace(null); setSelectedId(id); }}
+        onSelect={(id) => {
+          const item = items.find((row) => row.id === id);
+          if (item && isStoryMapItem(item)) {
+            window.location.href = `/stories/${encodeURIComponent(item.id)}`;
+            return;
+          }
+          setLinkedPlace(null);
+          setSelectedId(id);
+        }}
         onPlaceSelect={(place) => {
           setLinkedPlace(place);
           const owner = items.find((item) => item.related_places.some((entry) => entry.name === place.name && Math.abs(entry.lat - place.lat) < 0.0002 && Math.abs(entry.lng - place.lng) < 0.0002));
+          if (owner && isStoryMapItem(owner)) {
+            window.location.href = `/stories/${encodeURIComponent(owner.id)}`;
+            return;
+          }
           if (owner) setSelectedId(owner.id);
           setFocus({ center: [place.lng, place.lat], zoom: place.confidence === "needs-check" ? 15 : 12, nonce: Date.now() });
         }}
         onMeasure={(lat, lon) => setMeasurePoints((points) => [...points, { lat, lon }])}
         onPlace={(lat, lon) => {
+          if (eventPlacing) {
+            setEventDraft((draft) => ({ ...draft, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
+            setEventPlacing(false);
+            return;
+          }
+          if (guideMode === "upload") {
+            setUploadPlaced({ lat: lat.toFixed(6), lon: lon.toFixed(6) });
+            setPlacing(false);
+            return;
+          }
+          if (guideMode === "studio" && studioMode === "pins") {
+            const title = window.prompt("Pin title") || "Life pin";
+            setStudioPayload((payload) => ({
+              ...payload,
+              pins: [...payload.pins, { id: `${Date.now()}`, title, date: new Date().toISOString().slice(0, 10), note: "", photo: "", lat, lng: lon }],
+            }));
+            setPlacing(false);
+            return;
+          }
           setForm((prev) => ({ ...prev, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
           setPlacing(false);
         }}
@@ -1070,6 +1241,168 @@ export function ArchiveApp() {
           });
         }}
       />
+
+      {!cleanMap && (
+        <GuidePanel
+          open={guideOpen}
+          mode={guideMode}
+          hideOnStartup={hideGuide}
+          onToggle={() => setGuideOpen((value) => !value)}
+          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); }}
+          onHideOnStartup={(value) => {
+            setHideGuide(value);
+            window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
+            if (value) setGuideOpen(false);
+          }}
+          onChoose={(mode) => {
+            setGuideMode(mode);
+            setGuideOpen(false);
+            if (mode === "explore") {
+              setFiltersOpen(true);
+              setFiltersCollapsed(false);
+              setTimelineOpen(true);
+            }
+            if (mode === "upload") setPlacing(false);
+            if (mode === "songs") setShowRouteLines(false);
+            if (mode === "gis") setPass4Panel("maps");
+            if (mode === "worlds") setMoreWorldsOpen(true);
+            if (mode === "studio") {
+              setPlacing(true);
+              switchWorld("earth");
+            }
+            if (mode === "events") {
+              setEventsOn(true);
+              setEventsOpen(true);
+              switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 });
+            }
+            if (mode !== "gis") setPass4Panel(null);
+          }}
+        />
+      )}
+      {guideMode === "songs" && (
+        <SongExplorer
+          songs={items.filter((item) => item.culture_kind === "song")}
+          selectedId={selectedId}
+          onSelect={(song) => {
+            setSelectedId(song.id);
+            if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 5.5, nonce: Date.now() });
+          }}
+          onCue={(song, cue) => {
+            setSelectedId(song.id);
+            setFocus({ center: [cue.lng, cue.lat], zoom: 11, nonce: Date.now() });
+            songPlayerRef.current?.playClip(cue);
+          }}
+          onFullSong={() => songPlayerRef.current?.playFull()}
+        />
+      )}
+      {guideMode === "stories" && <StoriesShelf items={items} />}
+      {guideMode === "gis" && (
+        <LayerManager
+          filter={layerFilter}
+          onFilter={setLayerFilter}
+          vectors={vectorOn}
+          errors={vectorErrors}
+          ohmOn={ohmOn}
+          onOhm={setOhmOn}
+          onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
+        />
+      )}
+      {guideMode === "worlds" && <WorldsExplorer world={world} onWorld={(next) => switchWorld(next)} />}
+      {guideMode === "upload" && (
+        <UploadWizard
+          placed={uploadPlaced}
+          onPlacing={(value) => setPlacing(value)}
+          onClose={() => setGuideMode(null)}
+          onSaved={(text) => setMessage(text)}
+        />
+      )}
+      {guideMode === "studio" && (
+        <MapStudio
+          payload={studioPayload}
+          onPayload={setStudioPayload}
+          mode={studioMode}
+          onMode={(mode) => { setStudioMode(mode); setPlacing(mode === "pins"); }}
+          title={studioTitle}
+          subtitle={studioSubtitle}
+          credit={studioCredit}
+          onTitle={setStudioTitle}
+          onSubtitle={setStudioSubtitle}
+          onCredit={setStudioCredit}
+          activeCategory={studioCategory}
+          onCategory={setStudioCategory}
+          savedId={studioSavedId}
+          message={studioMessage}
+          onExport={() => void exportMapPng({
+            title: studioTitle,
+            subtitle: studioSubtitle,
+            legend: studioMode === "regions" ? studioPayload.categories : [{ label: studioPayload.preset, color: "#8d4328" }],
+            citation: studioPayload.citation,
+          })}
+          onSave={() => {
+            void fetch("/api/maps", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title: studioTitle, subtitle: studioSubtitle, mode: studioMode, contributor_name: studioCredit, payload: studioPayload }),
+            }).then(async (res) => {
+              const data = await res.json();
+              if (!res.ok) setStudioMessage(data.error || "Could not save");
+              else {
+                setStudioSavedId(data.id);
+                setStudioMessage("Map saved.");
+              }
+            });
+          }}
+        />
+      )}
+      {eventsOpen && (
+        <EventsCalendar
+          events={events}
+          selectedId={selectedEventId}
+          view={eventView}
+          onView={setEventView}
+          placing={eventPlacing}
+          draft={eventDraft}
+          message={eventMessage}
+          onDraft={setEventDraft}
+          onPlace={() => { setEventPlacing(true); setPlacing(true); }}
+          onSelect={(event) => {
+            setSelectedEventId(event.id);
+            setEventsOn(true);
+            setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
+          }}
+          onSave={() => {
+            void fetch("/api/events", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(eventDraft),
+            }).then(async (res) => {
+              const data = await res.json();
+              if (!res.ok) setEventMessage(data.error || "Could not save event");
+              else {
+                setEventMessage("Event saved.");
+                setEventsOn(true);
+                const refreshed = await fetch("/api/events").then((r) => r.json());
+                setEvents(refreshed.events ?? []);
+              }
+            });
+          }}
+        />
+      )}
+      {vectorPopup && (
+        <div className="vector-popup">
+          <button type="button" className="panel-collapse" onClick={() => setVectorPopup(null)}>Close</button>
+          <h2>{vectorPopup.name}</h2>
+          <p className="help">{vectorPopup.layer}</p>
+          {Object.entries(vectorPopup.props).filter(([key]) => !key.startsWith("_")).slice(0, 6).map(([key, value]) => (
+            <p key={key} className="help">{key}: {String(value)}</p>
+          ))}
+          <button type="button" className="primary" onClick={() => {
+            setFocus({ center: [vectorPopup.lng, vectorPopup.lat], zoom: 11, nonce: Date.now() });
+            setFilterByView(true);
+            setVectorPopup(null);
+          }}>View Archive Pins Nearby</button>
+        </div>
+      )}
 
       <div className={`toolbar ${toolbarCollapsed ? "is-collapsed" : ""}`}>
         <div className="brand">
@@ -1144,7 +1477,7 @@ export function ArchiveApp() {
                 </div>
               )}
             </div>
-            <div className="toolbar-menu">
+            {(guideMode === "gis" || guideMode === "all") && <div className="toolbar-menu">
               <button type="button" className={toolbarMenu === "tools" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "tools" ? null : "tools")}>GIS Tools ▾</button>
               {toolbarMenu === "tools" && (
                 <div className="toolbar-menu-panel">
@@ -1170,12 +1503,39 @@ export function ArchiveApp() {
                   </label>
                 </div>
               )}
-            </div>
+            </div>}
+            {guideMode && guideMode !== "all" && (
+              <button type="button" className="home-map" onClick={() => {
+                setGuideMode(null);
+                setGuideOpen(!hideGuide);
+                setFiltersOpen(false);
+                setFiltersCollapsed(true);
+                setTimelineOpen(false);
+                setPass4Panel(null);
+                setEventsOpen(false);
+                setEventsOn(false);
+                setShowRouteLines(false);
+                setSelectedId(null);
+                setVectorPopup(null);
+                setPlacing(false);
+                setMeasureOn(false);
+                setLidarOn(false);
+                setHtmcOn(false);
+                setOhmOn(false);
+                setNlcdEnabled(false);
+              }}>← Home Map</button>
+            )}
+            {guideMode && guideMode !== "all" && <span className="mode-badge" style={{ background: modeAccent }}>{guideMode}</span>}
+            <button type="button" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen(true); setGuideMode(null); }}>Switch Mode</button>
+            <button type="button" onClick={() => { setGuideMode("gis"); setGuideOpen(false); setPass4Panel("maps"); }}>GIS Analysis</button>
+            <button type="button" className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>{showRouteLines ? "Route lines on" : "Show Route Lines / Arcs"}</button>
+            <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn((value) => !value); setEventsOpen(true); }}>Events</button>
+            <button type="button" className={guideMode === "all" ? "active" : ""} onClick={() => { setGuideMode("all"); setGuideOpen(false); }}>All Tools</button>
             <button type="button" onClick={enterCleanMap}>Clean Map</button>
-            <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture</button>
-            <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Made</button>
-            {world === "earth" && <button type="button" className={pass4Panel === "maps" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "maps" ? null : "maps")}>Historic Maps</button>}
-            <button type="button" className={pass4Panel === "tours" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "tours" ? null : "tours")}>3D Tours</button>
+            {guideMode === "all" && <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture</button>}
+            {guideMode === "all" && <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Made</button>}
+            {world === "earth" && (guideMode === "gis" || guideMode === "all") && <button type="button" className={pass4Panel === "maps" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "maps" ? null : "maps")}>Historic Maps</button>}
+            {guideMode === "all" && <button type="button" className={pass4Panel === "tours" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "tours" ? null : "tours")}>3D Tours</button>}
             <button onClick={() => {
               if (!filtersOpen || filtersCollapsed) {
                 setFiltersOpen(true);
@@ -1194,6 +1554,7 @@ export function ArchiveApp() {
 
       <div className="phone-bar">
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
+        <button type="button" onClick={() => setGuideOpen((value) => !value)}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
@@ -1286,20 +1647,20 @@ export function ArchiveApp() {
           <h2>Menu</h2>
           <div className="menu-list">
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "primary" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
-            <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>
+            {(guideMode === "gis" || guideMode === "all") && <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>}
             <button onClick={() => { setSavedOpen(true); setMenuOpen(false); }}>Saved</button>
             <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setMenuOpen(false); }}>Sunspot Scale-Model Solar System</button>
             <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); setMenuOpen(false); }}>Contribute</button>
             <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
             <button onClick={() => { setPass4Panel("culture"); setMenuOpen(false); }}>Culture & Media</button>
             <button onClick={() => { openSupplyChain(); setMenuOpen(false); }}>Where Things Are Made</button>
-            {world === "earth" && <button onClick={() => { setPass4Panel("maps"); setMenuOpen(false); }}>Historic Maps</button>}
+            {world === "earth" && (guideMode === "gis" || guideMode === "all") && <button onClick={() => { setPass4Panel("maps"); setMenuOpen(false); }}>Historic Maps</button>}
             <button onClick={() => { setPass4Panel("tours"); setMenuOpen(false); }}>3D Tours</button>
             <button onClick={() => { setPrintOpen(true); setMenuOpen(false); }}>Print PDF</button>
             <button onClick={() => { setShareOpen(true); setMenuOpen(false); }}>Share</button>
-            <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>
+            {(guideMode === "gis" || guideMode === "all") && <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>}
             <button onClick={() => { openContributors(); setMenuOpen(false); }}>Contributors</button>
-            <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
+            {(guideMode === "gis" || guideMode === "all") && <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>}
             <label className="ghost file-pick">
               Overlay Local GeoJSON (Private)
               <input
@@ -1358,11 +1719,11 @@ export function ArchiveApp() {
           </div>
           <label>Stories</label>
           <div className="chip-row">
-            <button type="button" className={`chip ${filters.sources.includes("substack") ? "on" : ""}`} onClick={() => toggleStorySource("substack")}>
+            <button type="button" className={`chip substack-chip ${filters.sources.includes("substack") ? "on" : ""}`} onClick={() => toggleStorySource("substack")}>
               Substack ({items.filter(isSubstackStory).length})
             </button>
-            <button type="button" className={`chip ${filters.sources.includes("articles") ? "on" : ""}`} onClick={() => toggleStorySource("articles")}>
-              Articles ({items.filter(isArticleStory).length})
+            <button type="button" className={`chip x-chip ${filters.sources.includes("articles") ? "on" : ""}`} onClick={() => toggleStorySource("articles")}>
+              X Articles ({items.filter(isArticleStory).length})
             </button>
           </div>
           <label>Media type</label>
@@ -1387,8 +1748,11 @@ export function ArchiveApp() {
           <ul className="pin-list">
             {visible.map((item) => (
               <li key={item.id}>
-                <button type="button" onClick={() => setSelectedId(item.id)}>{item.title}</button>
-                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Story</a>}
+                <button type="button" onClick={() => {
+                  if (isStoryMapItem(item)) window.location.href = `/stories/${encodeURIComponent(item.id)}`;
+                  else setSelectedId(item.id);
+                }}>{item.title}</button>
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a>}
               </li>
             ))}
           </ul>
@@ -1399,7 +1763,7 @@ export function ArchiveApp() {
         <button type="button" className="restore-chip restore-filters" onClick={() => setFiltersCollapsed(false)}>Filters</button>
       )}
 
-      {world === "earth" && nlcdAvailable && !phone && !nlcdCollapsed && (
+      {(guideMode === "gis" || guideMode === "all") && world === "earth" && nlcdAvailable && !phone && !nlcdCollapsed && (
         <div className="nlcd-panel">
           <button type="button" className="panel-collapse" onClick={() => setNlcdCollapsed(true)}>Collapse</button>
           <NlcdControls
@@ -1429,7 +1793,7 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {world === "earth" && nlcdAvailable && !phone && nlcdCollapsed && (
+      {(guideMode === "gis" || guideMode === "all") && world === "earth" && nlcdAvailable && !phone && nlcdCollapsed && (
         <button type="button" className="restore-chip restore-nlcd" onClick={() => setNlcdCollapsed(false)}>Land cover</button>
       )}
 
@@ -1487,20 +1851,26 @@ export function ArchiveApp() {
           }}
         >
           <div className="sheet-handle" aria-hidden="true" />
+          {isStoryMapItem(selected) && (
+            <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a></p>
+          )}
           <div className="drawer-actions">
             <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
             {!phone && <button className="ghost" onClick={() => setDrawerCollapsed(true)}>Collapse</button>}
             <button className="ghost" onClick={() => toggleItemBookmark(selected)}>{savedItems.some((row) => row.item_id === selected.id) ? "Saved" : "Bookmark"}</button>
-            {isStoryMapItem(selected) && <a className="primary" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Story</a>}
+            {isStoryMapItem(selected) && <a className="primary" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a>}
             {selected.lat !== null && selected.lon !== null && (
               <button className={isStoryMapItem(selected) ? "ghost" : "primary"} onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
             )}
           </div>
           <h2>{selected.title}</h2>
+          {isSubstackStory(selected) && <SourceBadge kind="substack" />}
+          {isArticleStory(selected) && <SourceBadge kind="x" />}
+          {selected.culture_kind === "song" && <SourceBadge kind="youtube" />}
           {(selected.media_type === "story" || selected.culture_kind === "story") && (
             <article className="story-reader">
               <p className="help">Story Reader</p>
-              {isStoryMapItem(selected) && <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Story</a></p>}
+              {isStoryMapItem(selected) && <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a></p>}
               {selected.source_url && <p><a href={selected.source_url} target="_blank" rel="noreferrer">{storySourceLabel(selected)}</a></p>}
               <p><strong>{selected.contributor_name}</strong>{selected.contributor_handle ? ` · ${selected.contributor_handle}` : ""}</p>
               <p className="help">{selected.date_label || selected.capture_date || "Date unknown"}</p>
@@ -1543,7 +1913,15 @@ export function ArchiveApp() {
             {selected.matterport_url && (
               <button type="button" className={detailTab === "walkthrough" ? "primary" : "ghost"} onClick={() => setDetailTab("walkthrough")}>3D Walkthrough</button>
             )}
+            <button type="button" className={detailTab === "grok" ? "primary" : "ghost"} onClick={() => setDetailTab("grok")}>Grok</button>
           </div>
+          {detailTab === "grok" && (
+            <GrokLookup
+              title={selected.title}
+              era={selected.date_label || selected.capture_date || ""}
+              place={selected.related_places[0]?.name || selected.title}
+            />
+          )}
           {detailTab === "walkthrough" && selected.matterport_url && (
             <div className="matterport-panel">
               <iframe
@@ -1801,7 +2179,7 @@ export function ArchiveApp() {
           if (item?.lat !== null && item?.lon !== null && item) setFocus({ center: [item.lon, item.lat], zoom: index === 1 ? 2.1 : 4.2, pitch: 30, nonce: Date.now() });
         }} />
       )}
-      {!cleanMap && pass4Panel === "maps" && (
+      {!cleanMap && pass4Panel === "maps" && (guideMode === "gis" || guideMode === "all") && (
         <HistoricPanel
           htmcOn={htmcOn}
           htmcYear={htmcYear}
@@ -2137,6 +2515,16 @@ export function ArchiveApp() {
                     ))}
                   </tbody>
                 </table>
+                {contributorMaps.length > 0 && (
+                  <>
+                    <h2>Saved maps</h2>
+                    <ul className="mode-list">
+                      {contributorMaps.map((row) => (
+                        <li key={row.id}><a href={`/maps/${row.id}`}>{row.title}</a> · {row.contributor_name}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -2179,28 +2567,31 @@ export function ArchiveApp() {
       )}
 
       {linkedPlace && (
-        <div className="saved-panel" style={{ top: savedOpen ? 520 : 168 }}>
+        <div className="saved-panel linked-place-card" style={{ top: savedOpen ? 520 : 168, left: filtersOpen && !filtersCollapsed && !phone ? 310 : 14 }}>
           <button type="button" className="panel-collapse" onClick={() => setLinkedPlace(null)}>Close</button>
           <h2>{linkedPlace.name}</h2>
           {linkedPlace.snippet && <p className="help">{linkedPlace.snippet}</p>}
           <ul className="place-list">
             {linkedStories.map((item) => (
               <li key={item.id}>
-                <button type="button" className="ghost" onClick={() => { setSelectedId(item.id); setLinkedPlace(null); }}>{item.title}</button>
-                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Story</a>}
+                <button type="button" className="ghost" onClick={() => {
+                  if (isStoryMapItem(item)) window.location.href = `/stories/${encodeURIComponent(item.id)}`;
+                  else { setSelectedId(item.id); setLinkedPlace(null); }
+                }}>{item.title}</button>
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a>}
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <button
+      {(guideMode === "gis" || guideMode === "all") && <button
         type="button"
         className={`measure-toggle ${measureOn ? "active" : ""}`}
         onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}
       >
         Measure
-      </button>
+      </button>}
 
       {measureOn && (() => {
         const total = pathLengthMeters(measurePoints, measureMode === "area");

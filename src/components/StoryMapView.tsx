@@ -4,13 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
-import { spreadStoryStops, storyIntro, storyRoute, storySourceLabel, storyStopZoom, storyStops } from "@/lib/stories";
+import { isArticleStory, isSubstackStory, spreadStoryStops, storyIntro, storyRoute, storySourceLabel, storyStopZoom, storyStops } from "@/lib/stories";
+import { SourceBadge } from "./SourceBadge";
+import { GrokLookup } from "./GrokLookup";
 
 export function StoryMapView({ slug }: { slug: string }) {
   const [item, setItem] = useState<MediaItem | null>(null);
   const [error, setError] = useState("");
   const [active, setActive] = useState(0);
   const [mapReady, setMapReady] = useState(false);
+  const [readerTab, setReaderTab] = useState<"story" | "grok">("story");
   const mapNode = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Map | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -147,17 +150,26 @@ export function StoryMapView({ slug }: { slug: string }) {
     return (
       <main className="storymap storymap-status">
         <p>{error}</p>
-        <a href="/">← Back to Archive</a>
+        <a href="/">← Back to Map</a>
       </main>
     );
   }
   if (!item) return <main className="storymap storymap-status"><p>Loading story…</p></main>;
 
   return (
-    <main className="storymap">
+    <main className={`storymap ${isSubstackStory(item) ? "substack-story" : isArticleStory(item) ? "x-story" : ""}`}>
       <div className="storymap-copy" ref={scrollRef}>
-        <a className="storymap-back" href="/">← Back to Archive</a>
+        <a className="storymap-back" href="/">← Back to Map</a>
         <p className="help">Scrollytelling StoryMap</p>
+        {isSubstackStory(item) && <SourceBadge kind="substack" />}
+        {isArticleStory(item) && <SourceBadge kind="x" />}
+        <div className="chip-row">
+          <button type="button" className={`chip ${readerTab === "story" ? "on" : ""}`} onClick={() => setReaderTab("story")}>Story</button>
+          <button type="button" className={`chip ${readerTab === "grok" ? "on" : ""}`} onClick={() => setReaderTab("grok")}>Grok</button>
+        </div>
+        {readerTab === "grok" && (
+          <GrokLookup title={item.title} era={item.date_label || item.capture_date || ""} place={stops[active]?.name} />
+        )}
         <h1>{item.title}</h1>
         <p className="storymap-byline">
           <strong>{item.contributor_name}</strong>
