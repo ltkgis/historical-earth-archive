@@ -126,8 +126,13 @@ a { color: var(--copper-dark); }
 .nlcd-compare-actions button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .nlcd-compare-map {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: transparent;
 }
-.nlcd-compare-map .maplibregl-canvas { outline: none; }
+.nlcd-compare-map .maplibregl-canvas,
+.nlcd-compare-map .maplibregl-canvas-container {
+  outline: none;
+  background: transparent;
+}
 .maplibregl-marker { z-index: 2; }
 .nlcd-swipe {
   position: absolute; top: 0; bottom: 0; z-index: 4; width: 44px; margin-left: -22px;
@@ -262,7 +267,20 @@ a { color: var(--copper-dark); }
 .restore-filters { left: 14px; top: 168px; }
 .restore-nlcd { right: 14px; top: 168px; }
 .restore-legend { left: 14px; bottom: 228px; }
-.restore-drawer { right: 14px; top: 168px; }
+.restore-drawer { right: 14px; top: 210px; }
+.app-shell.nlcd-open .restore-drawer { right: 310px; top: 168px; }
+.app-shell.drawer-open .restore-drawer { right: 448px; top: 168px; }
+.app-shell.drawer-open .restore-nlcd { right: 448px; }
+.verify-map { width: 100%; height: 220px; margin: 8px 0; border: 1px solid var(--line); }
+.saved-panel {
+  position: absolute; left: 14px; top: 168px; z-index: 6; width: min(320px, calc(100vw - 28px));
+  max-height: min(52vh, 420px); overflow: auto; padding: 12px;
+  background: rgba(246, 240, 228, 0.86); border: 1px solid rgba(215, 204, 182, 0.92);
+  box-shadow: var(--shadow); backdrop-filter: blur(6px);
+}
+.place-list { list-style: none; margin: 8px 0; padding: 0; }
+.place-list li { border-bottom: 1px solid var(--line); padding: 6px 0; font-size: 0.82rem; }
+.ortho-select { max-width: 180px; }
 .phone-bar, .phone-sheet { display: none; }
 .sheet-handle {
   display: none; width: 42px; height: 4px; border-radius: 999px;
@@ -419,6 +437,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   }
   .phone-sheet h2 { margin: 0 0 8px; font-family: var(--serif); font-size: 1.02rem; }
+  .saved-panel { top: 58px; left: 8px; right: 8px; width: auto; }
   .sheet-handle { display: block; }
   .panel {
     top: 58px; left: 8px; right: 8px; bottom: 64px; width: auto; z-index: 7;
@@ -450,7 +469,15 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .app-shell.drawer-open .panel { display: none; }
   .app-shell.drawer-open .north-arrow { right: 10px; bottom: calc(46vh + 148px); }
   .app-shell.drawer-open .measure-toggle { right: 10px; bottom: calc(46vh + 202px); }
-  .app-shell.drawer-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 62px; bottom: calc(46vh + 64px); }
+  .app-shell.drawer-open .maplibregl-map .maplibregl-ctrl-bottom-right {
+    bottom: calc(46vh + 64px);
+    right: 62px;
+  }
+  .app-shell.drawer-open .maplibregl-map .maplibregl-ctrl-bottom-left,
+  .app-shell.drawer-open .maplibregl-ctrl-attrib {
+    bottom: calc(46vh + 58px);
+  }
+  .drawer { z-index: 9; }
   .app-shell.filters-open .timeline { display: none; }
   .grid-2 { grid-template-columns: 1fr; }
 }

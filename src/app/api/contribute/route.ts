@@ -1,5 +1,5 @@
 import { ensureDb } from "@/lib/db";
-import { insertPendingItem, saveUpload } from "@/lib/contribute";
+import { insertPendingItem, saveUpload, saveVideoUpload } from "@/lib/contribute";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,11 @@ export async function POST(request: Request) {
     let imageUrl: string | null = null;
     if (file instanceof File && file.size > 0) {
       imageUrl = await saveUpload(file);
+    }
+    const videoFile = form.get("video");
+    let uploadedVideo: string | null = null;
+    if (videoFile instanceof File && videoFile.size > 0) {
+      uploadedVideo = await saveVideoUpload(videoFile);
     }
     const id = await insertPendingItem(
       {
@@ -33,7 +38,9 @@ export async function POST(request: Request) {
         provenance: form.get("provenance"),
         source_url: form.get("source_url"),
         image_url: form.get("image_url"),
-        video_url: form.get("video_url"),
+        video_url: uploadedVideo ?? form.get("video_url"),
+        excerpt: form.get("excerpt"),
+        related_places: form.get("related_places"),
         embed_url: form.get("embed_url"),
         route_coords: form.get("route_coords"),
         route_json: form.get("route_json"),

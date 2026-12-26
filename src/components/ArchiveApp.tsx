@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, type Basemap, type MapBounds, type MapFocus } from "./MapView";
+import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, ORTHO_LAYERS, type Basemap, type MapBounds, type MapFocus, type MapViewState, type OrthoLayer } from "./MapView";
+import { VerifyPlaces, type DraftPlace } from "./VerifyPlaces";
 import { archiveCredit, itemLocation, mediaTypeLabel, pinCreditLine } from "@/lib/credit";
 import { parseRouteCoords, type RouteCoord } from "@/lib/route";
 import { SUMMIT_COLLECTION_NAME } from "@/lib/summit-seed";
@@ -14,8 +15,10 @@ import {
   type ContributorRoll,
   type License,
   type MediaItem,
+  type RelatedPlace,
   type Verification,
 } from "@/lib/types";
+import { parseRelatedPlaces } from "@/lib/places";
 import { IMPORT_SCHEMA } from "@/lib/schema";
 import {
   formatArea,
@@ -66,6 +69,8 @@ const emptyContribute = {
   video_url: "",
   embed_url: "",
   route_coords: "",
+  excerpt: "",
+  related_places: "",
   contributor_name: "",
   contributor_handle: "",
   collection_name: "",
@@ -85,6 +90,16 @@ export function ArchiveApp() {
   const [measureMode, setMeasureMode] = useState<"distance" | "area">("distance");
   const [measurePoints, setMeasurePoints] = useState<MeasurePoint[]>([]);
   const [basemap, setBasemap] = useState<Basemap>("us-aerial");
+  const [ortho, setOrtho] = useState<OrthoLayer>("none");
+  const [buildings, setBuildings] = useState(false);
+  const [mapView, setMapView] = useState<MapViewState | null>(null);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [viewer, setViewer] = useState<{ signedIn: boolean; name?: string; email?: string | null; simulated?: boolean }>({ signedIn: false });
+  const [savedItems, setSavedItems] = useState<{ id: string; item_id: string; label: string | null }[]>([]);
+  const [savedViews, setSavedViews] = useState<{ id: string; label: string | null; view_json: Record<string, unknown> }[]>([]);
+  const [scanPlaces, setScanPlaces] = useState<DraftPlace[]>([]);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [linkedPlace, setLinkedPlace] = useState<RelatedPlace | null>(null);
   const [clusterPins, setClusterPins] = useState(true);
   const [nlcdEnabled, setNlcdEnabled] = useState(false);
   const [nlcdYear, setNlcdYear] = useState(NLCD_YEARS[NLCD_YEARS.length - 1] ?? 2025);
@@ -126,6 +141,7 @@ export function ArchiveApp() {
   const [contributeMode, setContributeMode] = useState<"single" | "batch">("single");
   const [form, setForm] = useState(emptyContribute);
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [geoFile, setGeoFile] = useState<File | null>(null);
   const [stillFiles, setStillFiles] = useState<FileList | null>(null);
   const [placing, setPlacing] = useState(false);
@@ -210,7 +226,32 @@ export function ArchiveApp() {
 
   useEffect(() => {
     refresh().catch(() => setError("Could not load archive pins."));
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => setViewer(data))
+      .catch(() => setViewer({ signedIn: false }));
+    const params = new URLSearchParams(window.location.search);
+    const lat = Number(params.get("lat"));
+    const lng = Number(params.get("lng"));
+    const zoom = Number(params.get("zoom"));
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(zoom)) {
+      setFocus({
+        center: [lng, lat],
+        zoom,
+        pitch: Number(params.get("pitch") || 0),
+        bearing: Number(params.get("bearing") || 0),
+        nonce: Date.now(),
+      });
+      const nextBasemap = params.get("basemap");
+      if (nextBasemap === "us-aerial" || nextBasemap === "usgs-imagery-topo" || nextBasemap === "usgs-topo" || nextBasemap === "satellite" || nextBasemap === "osm") {
+        setBasemap(nextBasemap);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSaved();
+  }, [viewer.signedIn]);
 
   useEffect(() => {
     if (!modal) return;
@@ -247,7 +288,7 @@ export function ArchiveApp() {
       if (filters.categories.length && (!item.category || !filters.categories.includes(item.category))) return false;
       if (filters.contributor && item.contributor_name !== filters.contributor) return false;
       if (filters.collection && item.collection_name !== filters.collection) return false;
-      if (filterByView && mapBounds && !pinInBounds(item, mapBounds)) return false;
+      if (filterByView && mapBounds && !pinInBounds(item, mapBounds) && !storyInBounds(item, mapBounds)) return false;
       return true;
     });
   }, [items, filters, filterByView, mapBounds]);
@@ -285,6 +326,9 @@ export function ArchiveApp() {
     form.tags.forEach((tag) => body.append("subject_tags", tag));
     body.set("rights_attestation", "true");
     if (imageFile) body.set("image", imageFile);
+    if (videoFile) body.set("video", videoFile);
+    const keptPlaces = scanPlaces.filter((place) => place.keep).map(({ name, lat, lng, snippet }) => ({ name, lat, lng, snippet }));
+    if (keptPlaces.length) body.set("related_places", JSON.stringify(keptPlaces));
     const res = await fetch("/api/contribute", { method: "POST", body });
     const data = await res.json();
     if (!res.ok) {
@@ -296,6 +340,8 @@ export function ArchiveApp() {
     revealModalStatus();
     setForm(emptyContribute);
     setImageFile(null);
+    setVideoFile(null);
+    setScanPlaces([]);
     setFileInputKey((value) => value + 1);
     setPlacing(false);
     setDrawingRoute(false);
@@ -409,6 +455,22 @@ export function ArchiveApp() {
     });
   }
 
+  function chooseOrtho(next: OrthoLayer) {
+    setOrtho(next);
+    const views: Record<Exclude<OrthoLayer, "none">, { center: [number, number]; zoom: number }> = {
+      swiss: { center: [8.23, 46.82], zoom: 8.4 },
+      france: { center: [2.35, 46.6], zoom: 6.4 },
+      netherlands: { center: [5.3, 52.2], zoom: 8.2 },
+      spain: { center: [-3.7, 40.3], zoom: 6.6 },
+      japan: { center: [138.2, 36.2], zoom: 6.2 },
+      gibs: { center: [10, 24], zoom: 2.2 },
+    };
+    if (next !== "none") {
+      setGlobe(false);
+      setFocus({ ...views[next], nonce: Date.now() });
+    }
+  }
+
   function zoomToSelected() {
     if (!selected || selected.lat === null || selected.lon === null) return;
     setGlobe(false);
@@ -437,9 +499,136 @@ export function ArchiveApp() {
 
   const selected = detail?.item;
   const links = selected ? compareLinks(selected) : null;
+  const relatedPlaces = selected?.related_places?.length
+    ? selected.related_places
+    : scanPlaces.filter((place) => place.keep);
+  const linkedStories = linkedPlace
+    ? items.filter((item) => item.related_places.some((place) => place.name === linkedPlace.name && Math.abs(place.lat - linkedPlace.lat) < 0.02 && Math.abs(place.lng - linkedPlace.lng) < 0.02))
+    : [];
+
+  async function loadSaved() {
+    if (viewer.signedIn) {
+      const res = await fetch("/api/bookmarks");
+      const data = await res.json();
+      setSavedItems(data.items ?? []);
+      setSavedViews((data.views ?? []).map((row: { id: string; label: string | null; view_json: unknown }) => ({
+        id: row.id,
+        label: row.label,
+        view_json: typeof row.view_json === "string" ? JSON.parse(row.view_json) : (row.view_json ?? {}),
+      })));
+      return;
+    }
+    setSavedItems(JSON.parse(localStorage.getItem("hea-bookmarks-items") || "[]"));
+    setSavedViews(JSON.parse(localStorage.getItem("hea-bookmarks-views") || "[]"));
+  }
+
+  async function toggleItemBookmark(item: MediaItem) {
+    const existing = savedItems.find((row) => row.item_id === item.id);
+    if (viewer.signedIn) {
+      if (existing) await fetch(`/api/bookmarks?id=${existing.id}`, { method: "DELETE" });
+      else await fetch("/api/bookmarks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "item", item_id: item.id, label: item.title }) });
+      await loadSaved();
+      return;
+    }
+    const next = existing ? savedItems.filter((row) => row.id !== existing.id) : [...savedItems, { id: `local-${item.id}`, item_id: item.id, label: item.title }];
+    localStorage.setItem("hea-bookmarks-items", JSON.stringify(next));
+    setSavedItems(next);
+  }
+
+  function currentShareView() {
+    return {
+      lat: mapView?.lat ?? 24,
+      lng: mapView?.lng ?? 10,
+      zoom: mapView?.zoom ?? mapZoom,
+      pitch: mapView?.pitch ?? 0,
+      bearing: mapView?.bearing ?? 0,
+      basemap,
+      year_range: [filters.yearStart, filters.yearEnd],
+      active_layers: { ortho, buildings, terrain, nlcd: nlcdEnabled, globe },
+    };
+  }
+
+  function shareLinkFor(view: Record<string, unknown>) {
+    const params = new URLSearchParams({
+      lat: String(view.lat ?? ""),
+      lng: String(view.lng ?? ""),
+      zoom: String(view.zoom ?? ""),
+      pitch: String(view.pitch ?? 0),
+      bearing: String(view.bearing ?? 0),
+      basemap: String(view.basemap ?? basemap),
+    });
+    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+  }
+
+  async function saveCurrentView() {
+    const view = currentShareView();
+    const label = `View ${Number(view.lat).toFixed(2)}, ${Number(view.lng).toFixed(2)} z${Number(view.zoom).toFixed(1)}`;
+    if (viewer.signedIn) {
+      await fetch("/api/bookmarks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "view", label, view }) });
+      await loadSaved();
+      return;
+    }
+    const next = [...savedViews, { id: `local-view-${Date.now()}`, label, view_json: view }];
+    localStorage.setItem("hea-bookmarks-views", JSON.stringify(next));
+    setSavedViews(next);
+  }
+
+  function restoreView(view: Record<string, unknown>) {
+    const lat = Number(view.lat);
+    const lng = Number(view.lng);
+    const zoom = Number(view.zoom);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return;
+    const nextBasemap = view.basemap;
+    if (nextBasemap === "us-aerial" || nextBasemap === "usgs-imagery-topo" || nextBasemap === "usgs-topo" || nextBasemap === "satellite" || nextBasemap === "osm") {
+      setBasemap(nextBasemap);
+    }
+    const layers = view.active_layers as Record<string, unknown> | undefined;
+    if (layers) {
+      setBuildings(Boolean(layers.buildings));
+      setTerrain(Boolean(layers.terrain));
+      setNlcdEnabled(Boolean(layers.nlcd));
+      setGlobe(Boolean(layers.globe));
+      if (layers.ortho === "swiss" || layers.ortho === "france" || layers.ortho === "netherlands" || layers.ortho === "spain" || layers.ortho === "japan" || layers.ortho === "gibs" || layers.ortho === "none") {
+        setOrtho(layers.ortho);
+      }
+    }
+    if (Array.isArray(view.year_range) && view.year_range.length === 2) {
+      const years = view.year_range as unknown[];
+      setFilters((prev) => ({ ...prev, yearStart: Number(years[0]), yearEnd: Number(years[1]) }));
+    }
+    setFocus({
+      center: [lng, lat],
+      zoom,
+      pitch: Number(view.pitch ?? 0),
+      bearing: Number(view.bearing ?? 0),
+      nonce: Date.now(),
+    });
+  }
+
+  async function scanStoryLocations() {
+    setScanBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/geoparse", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: form.excerpt || form.provenance, url: form.source_url }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not scan locations");
+        return;
+      }
+      const places = parseRelatedPlaces(data.places).map((place) => ({ ...place, keep: true }));
+      setScanPlaces(places);
+      if (data.excerpt && !form.excerpt) setForm((prev) => ({ ...prev, excerpt: String(data.excerpt) }));
+    } finally {
+      setScanBusy(false);
+    }
+  }
 
   return (
-    <div className={`app-shell ${selected && !(drawerCollapsed && !phone) ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""}`}>
+    <div className={`app-shell ${selected && !(drawerCollapsed && !phone) ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed ? "nlcd-open" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -453,6 +642,9 @@ export function ArchiveApp() {
         globe={globe}
         terrain={terrain}
         basemap={basemap}
+        ortho={ortho}
+        buildings={buildings}
+        relatedPlaces={relatedPlaces}
         placing={placing}
         measuring={measureOn}
         selectedId={selectedId}
@@ -474,12 +666,14 @@ export function ArchiveApp() {
             : nlcdYear
         }
         nlcdOpacity={nlcdOpacity}
-        nlcdSwipe={nlcdCompare && nlcdSwipeOn && nlcdEnabled && nlcdAvailable}
+        nlcdSwipe={nlcdCompare && nlcdSwipeOn && nlcdEnabled && nlcdAvailable && (phone ? layersOpen : !nlcdCollapsed)}
         nlcdYearLeft={nlcdYearLeft}
         onNlcdSwipe={() => undefined}
         onZoom={setMapZoom}
         onBounds={setMapBounds}
-        onSelect={setSelectedId}
+        onView={setMapView}
+        onSelect={(id) => { setLinkedPlace(null); setSelectedId(id); }}
+        onPlaceSelect={(place) => setLinkedPlace(place)}
         onMeasure={(lat, lon) => setMeasurePoints((points) => [...points, { lat, lon }])}
         onPlace={(lat, lon) => {
           setForm((prev) => ({ ...prev, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
@@ -509,7 +703,12 @@ export function ArchiveApp() {
             <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
             <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
             <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
+            <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>
+            <select className="ortho-select" value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)} aria-label="Regional high-res imagery">
+              {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
             <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}>Measure</button>
+            <button className={savedOpen ? "active" : ""} onClick={() => setSavedOpen((value) => !value)}>Saved</button>
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
             <button onClick={() => {
               if (!filtersOpen || filtersCollapsed) {
@@ -564,7 +763,12 @@ export function ArchiveApp() {
             <button className={clusterPins ? "primary" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
             <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
             <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
+            <button className={buildings ? "primary" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>
           </div>
+          <label>Regional high-res imagery</label>
+          <select value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)}>
+            {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
           {nlcdAvailable && (
             <NlcdControls
               enabled={nlcdEnabled}
@@ -601,6 +805,7 @@ export function ArchiveApp() {
           <div className="menu-list">
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "primary" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
             <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>
+            <button onClick={() => { setSavedOpen(true); setMenuOpen(false); }}>Saved</button>
             <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); setMenuOpen(false); }}>Contribute</button>
             <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
             <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>
@@ -664,7 +869,7 @@ export function ArchiveApp() {
           </div>
           <label>Media type</label>
           <div className="chip-row">
-            {["photo", "film_clip", "film_still"].map((tag) => (
+            {["photo", "film_clip", "film_still", "story"].map((tag) => (
               <button key={tag} className={pillClass(filters.media.includes(tag), countInView(inViewItems, (item) => item.media_type === tag))} onClick={() => setFilters((f) => ({ ...f, media: toggle(f.media, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.media_type === tag)})</button>
             ))}
           </div>
@@ -786,12 +991,26 @@ export function ArchiveApp() {
           <div className="drawer-actions">
             <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
             {!phone && <button className="ghost" onClick={() => setDrawerCollapsed(true)}>Collapse</button>}
+            <button className="ghost" onClick={() => toggleItemBookmark(selected)}>{savedItems.some((row) => row.item_id === selected.id) ? "Saved" : "Bookmark"}</button>
             {selected.lat !== null && selected.lon !== null && (
               <button className="primary" onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
             )}
           </div>
           <h2>{selected.title}</h2>
           {selected.description && <p className="help">{selected.description}</p>}
+          {selected.excerpt && <p className="help">{selected.excerpt}</p>}
+          {selected.related_places.length > 0 && (
+            <ul className="place-list">
+              {selected.related_places.map((place) => (
+                <li key={`${place.name}-${place.lat}-${place.lng}`}>
+                  <button type="button" className="ghost" onClick={() => { setLinkedPlace(place); setFocus({ center: [place.lng, place.lat], zoom: 10, nonce: Date.now() }); }}>
+                    {place.name}
+                  </button>
+                  {place.snippet && <p className="help">{place.snippet}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="credit">{pinCreditLine(selected)}</div>
           {selected.video_url ? (
             <>
@@ -929,7 +1148,7 @@ export function ArchiveApp() {
             <button className="ghost modal-close" onClick={closeModal}>Close</button>
             {modal === "contribute" && (
               <>
-                <h2>Contribute Photo / Film</h2>
+                <h2>Contribute Photo / Film / Story</h2>
                 {error && <p className="error">{error}</p>}
                 {message && <p className="ok">{message}</p>}
                 <div className="row">
@@ -970,7 +1189,7 @@ export function ArchiveApp() {
                       </div>
                       <div className="field"><label>Media type</label>
                         <select value={form.media_type} onChange={(e) => setForm({ ...form, media_type: e.target.value })}>
-                          {["photo", "film_clip", "film_still"].map((v) => <option key={v}>{v}</option>)}
+                          {["photo", "film_clip", "film_still", "story"].map((v) => <option key={v} value={v}>{v === "story" ? "Story / Article" : v}</option>)}
                         </select>
                       </div>
                     </div>
@@ -995,8 +1214,49 @@ export function ArchiveApp() {
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
                     <div className="field"><label>Or public image URL</label><input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></div>
                     <div className="field"><label>Internet Archive or YouTube URL</label><input value={form.embed_url} onChange={(e) => setForm({ ...form, embed_url: e.target.value })} /></div>
+                    {form.media_type === "story" && (
+                      <>
+                        <div className="field"><label>Excerpt / article text</label><textarea value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} rows={4} /></div>
+                        <div className="row">
+                          <button type="button" onClick={() => void scanStoryLocations()} disabled={scanBusy}>{scanBusy ? "Scanning locations…" : "Scan text for locations"}</button>
+                        </div>
+                        {scanPlaces.length > 0 && (
+                          <div className="audit">
+                            <h2>Verify Locations</h2>
+                            <p className="help">Keep or remove each candidate, then drag pins on the preview map before Confirm & Save.</p>
+                            <ul className="place-list">
+                              {scanPlaces.map((place, index) => (
+                                <li key={`${place.name}-${index}`}>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={place.keep}
+                                      onChange={(event) => setScanPlaces((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, keep: event.target.checked } : row))}
+                                    />{" "}
+                                    {place.name}
+                                  </label>
+                                  <p className="help">{place.snippet}</p>
+                                </li>
+                              ))}
+                            </ul>
+                            <VerifyPlaces places={scanPlaces} onChange={setScanPlaces} />
+                            <button type="button" className="primary" onClick={() => {
+                              const kept = scanPlaces.filter((place) => place.keep);
+                              setForm((prev) => ({
+                                ...prev,
+                                related_places: JSON.stringify(kept.map(({ name, lat, lng, snippet }) => ({ name, lat, lng, snippet }))),
+                                lat: kept[0] ? kept[0].lat.toFixed(6) : prev.lat,
+                                lon: kept[0] ? kept[0].lng.toFixed(6) : prev.lon,
+                              }));
+                              setMessage("Locations confirmed. Submit the story when the rest of the form is ready.");
+                            }}>Confirm & Save</button>
+                          </div>
+                        )}
+                      </>
+                    )}
                     {(form.media_type === "film_clip" || form.media_type === "film_still") && (
                       <>
+                        <div className="field"><label>Upload MP4 (max 12 MB)</label><input key={`video-${fileInputKey}`} type="file" accept="video/mp4" onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)} /></div>
                         <div className="field"><label>Public video URL</label><input value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} placeholder="https://…" /></div>
                         <div className="field">
                           <label>Route coordinates [[lng, lat], …]</label>
@@ -1093,6 +1353,56 @@ export function ArchiveApp() {
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {savedOpen && (
+        <div className="saved-panel">
+          <button type="button" className="panel-collapse" onClick={() => setSavedOpen(false)}>Close</button>
+          <h2>Saved</h2>
+          <p className="help">
+            {viewer.signedIn
+              ? `Signed in${viewer.email ? ` as ${viewer.email}` : ""}${viewer.simulated ? " (local simulated viewer)" : ""}. Bookmarks persist with your account.`
+              : "Signed out. Bookmarks stay in this browser until you sign in."}
+          </p>
+          <div className="row">
+            <button type="button" className="primary" onClick={() => void saveCurrentView()}>Save map view</button>
+          </div>
+          <h2>Archive items</h2>
+          <ul className="place-list">
+            {savedItems.map((row) => (
+              <li key={row.id}>
+                <button type="button" className="ghost" onClick={() => { setSelectedId(row.item_id); setSavedOpen(false); }}>{row.label || row.item_id}</button>
+              </li>
+            ))}
+          </ul>
+          <h2>Map views</h2>
+          <ul className="place-list">
+            {savedViews.map((row) => (
+              <li key={row.id}>
+                <strong>{row.label || "Saved view"}</strong>
+                <div className="row">
+                  <button type="button" onClick={() => restoreView(row.view_json)}>Restore</button>
+                  <button type="button" onClick={async () => { await navigator.clipboard.writeText(shareLinkFor(row.view_json)); setCopied(true); }}>Copy Share Link</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {linkedPlace && (
+        <div className="saved-panel" style={{ top: savedOpen ? 520 : 168 }}>
+          <button type="button" className="panel-collapse" onClick={() => setLinkedPlace(null)}>Close</button>
+          <h2>{linkedPlace.name}</h2>
+          {linkedPlace.snippet && <p className="help">{linkedPlace.snippet}</p>}
+          <ul className="place-list">
+            {linkedStories.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="ghost" onClick={() => { setSelectedId(item.id); setLinkedPlace(null); }}>{item.title}</button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -1321,6 +1631,10 @@ function pinInBounds(item: MediaItem, bounds: MapBounds) {
   if (item.lat < bounds.south || item.lat > bounds.north) return false;
   if (bounds.west <= bounds.east) return item.lon >= bounds.west && item.lon <= bounds.east;
   return item.lon >= bounds.west || item.lon <= bounds.east;
+}
+
+function storyInBounds(item: MediaItem, bounds: MapBounds) {
+  return item.related_places.some((place) => pinInBounds({ ...item, lat: place.lat, lon: place.lng }, bounds));
 }
 
 function countInView(items: MediaItem[], match: (item: MediaItem) => boolean) {

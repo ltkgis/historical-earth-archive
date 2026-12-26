@@ -9,7 +9,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
   const approved = await sql<{ n: string }>(
     `select count(*)::text as n from media_items
-     where image_url = $1 and moderation_status = 'approved'`,
+     where (image_url = $1 or video_url = $1) and moderation_status = 'approved'`,
     [`/api/uploads/${id}`],
   );
   const admin = await cookieIsAdmin(request.headers.get("cookie"));

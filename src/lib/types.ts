@@ -9,7 +9,7 @@ export const SUBJECT_TAGS = [
   "agriculture",
 ] as const;
 
-export const MEDIA_TYPES = ["photo", "film_clip", "film_still"] as const;
+export const MEDIA_TYPES = ["photo", "film_clip", "film_still", "story"] as const;
 export const ALTERATION_FLAGS = ["unedited_scan", "restored", "ai_upscaled"] as const;
 export const VERIFICATION_STATUSES = [
   "exact_georeferenced",
@@ -45,6 +45,13 @@ export type OriginalFormat = (typeof ORIGINAL_FORMATS)[number];
 export type License = (typeof LICENSES)[number];
 export type CategoryId = (typeof CATEGORIES)[number]["id"];
 
+export type RelatedPlace = {
+  name: string;
+  lat: number;
+  lng: number;
+  snippet: string;
+};
+
 export type MediaItem = {
   id: string;
   collection_id: string | null;
@@ -72,6 +79,8 @@ export type MediaItem = {
   video_url: string | null;
   embed_url: string | null;
   route_coords: [number, number][] | null;
+  excerpt: string | null;
+  related_places: RelatedPlace[];
   subject_tags: string[];
   category: string | null;
   elevation_m: number | null;
