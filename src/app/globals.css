@@ -334,6 +334,8 @@ a { color: var(--copper-dark); }
 .storymap-credit { margin-top: 28px; color: var(--ink-soft); font-size: 0.82rem; }
 .story-pin { width: 28px; height: 28px; border-radius: 50%; border: 2px solid white; background: #1d5f9a; color: white; font-weight: 700; }
 .story-pin.is-active { background: #c45c26; transform: scale(1.18); box-shadow: 0 0 0 4px rgba(246, 240, 228, 0.7); }
+.story-photo-pin { width: 34px; height: 34px; border-radius: 6px; border: 2px solid #FF6719; background: #fff center/cover no-repeat; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.photo-review img { width: 100%; max-height: 140px; object-fit: cover; border-radius: 4px; }
 @media (max-width: 767px) {
   .storymap { grid-template-columns: 1fr; grid-template-rows: 42vh minmax(0, 1fr); height: 100vh; }
   .storymap-map { min-height: 42vh; height: 42vh; order: -1; }
@@ -779,6 +781,10 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .panel-events .guide-head h2 { color: white; margin: 0; }
 .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
 .month-grid button { padding: 4px; font-size: 0.75rem; }
+.substack-article { display: grid; gap: 10px; margin: 12px 0; }
+.substack-article img { width: 100%; height: auto; border-radius: 4px; }
+.substack-article .article-stop { padding: 2px 0; }
+.substack-preview { display: grid; gap: 6px; margin: 8px 0; padding: 8px; border: 1px solid #FF6719; border-radius: 8px; }
 .grok-lookup { display: grid; gap: 8px; margin: 10px 0 14px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: white; }
 .grok-lookup h2 { margin: 0; font-family: var(--serif); font-size: 1.05rem; }
 .grok-lookup input { width: 100%; margin-top: 4px; }

@@ -15,7 +15,7 @@ export function isStoryMapItem(item: MediaItem) {
 }
 
 export function storySourceLabel(item: MediaItem) {
-  if (isSubstackStory(item)) return "Read the original on Substack";
+  if (isSubstackStory(item)) return "View original on Substack";
   if (isArticleStory(item)) return "Read the original X Article";
   return "Original source";
 }

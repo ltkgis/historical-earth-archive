@@ -7,6 +7,7 @@ import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isSubstackStory, spreadStoryStops, storyIntro, storyRoute, storySourceLabel, storyStopZoom, storyStops } from "@/lib/stories";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
+import { annotateArticleStops, type SubstackArticle } from "@/lib/substack";
 
 export function StoryMapView({ slug }: { slug: string }) {
   const [item, setItem] = useState<MediaItem | null>(null);
@@ -14,6 +15,10 @@ export function StoryMapView({ slug }: { slug: string }) {
   const [active, setActive] = useState(0);
   const [mapReady, setMapReady] = useState(false);
   const [readerTab, setReaderTab] = useState<"story" | "grok">("story");
+  const [article, setArticle] = useState<SubstackArticle | null>(null);
+  const [articleNote, setArticleNote] = useState("");
+  const [photos, setPhotos] = useState<{ url: string; caption: string; lat: number | null; lng: number | null; keep?: boolean }[]>([]);
+  const photoMarkers = useRef<Marker[]>([]);
   const mapNode = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Map | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -28,6 +33,39 @@ export function StoryMapView({ slug }: { slug: string }) {
       })
       .catch(() => setError("Story not found"));
   }, [slug]);
+
+  useEffect(() => {
+    if (!item?.source_url || !isSubstackStory(item)) {
+      setArticle(null);
+      return;
+    }
+    fetch(`/api/substack-article?url=${encodeURIComponent(item.source_url)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.article?.html) {
+          setArticle(data.article as SubstackArticle);
+          setArticleNote("");
+        } else {
+          setArticle(null);
+          setArticleNote("The full Substack article could not be loaded. Showing the archive excerpt and stops.");
+        }
+      })
+      .catch(() => {
+        setArticle(null);
+        setArticleNote("The full Substack article could not be loaded. Showing the archive excerpt and stops.");
+      });
+  }, [item]);
+
+  useEffect(() => {
+    if (!item || (!isSubstackStory(item) && !isArticleStory(item))) {
+      setPhotos([]);
+      return;
+    }
+    fetch(`/api/article-photos?item=${encodeURIComponent(item.id)}`)
+      .then((res) => res.json())
+      .then((data) => setPhotos(Array.isArray(data.photos) ? data.photos : []))
+      .catch(() => setPhotos([]));
+  }, [item]);
 
   const stops = useMemo(() => (item ? storyStops(item) : []), [item]);
   const markerStops = useMemo(() => spreadStoryStops(stops), [stops]);
@@ -111,6 +149,24 @@ export function StoryMapView({ slug }: { slug: string }) {
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !mapReady) return;
+    photoMarkers.current.forEach((marker) => marker.remove());
+    photoMarkers.current = photos.filter((photo) => photo.keep !== false && photo.lat !== null && photo.lng !== null).map((photo, index) => {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "story-photo-pin";
+      node.title = photo.caption || "Article photo";
+      node.style.backgroundImage = `url("${photo.url}")`;
+      node.addEventListener("click", () => {
+        const image = [...(scrollRef.current?.querySelectorAll("img") ?? [])].find((entry) => entry.getAttribute("src") === photo.url);
+        image?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return new maplibregl.Marker({ element: node }).setLngLat([photo.lng as number, photo.lat as number]).addTo(map);
+    });
+  }, [photos, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     const stop = stops[active];
     if (!map || !mapReady || !stop) return;
     map.flyTo({
@@ -139,7 +195,7 @@ export function StoryMapView({ slug }: { slug: string }) {
     );
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
-  }, [stops.length, item]);
+  }, [stops.length, item, article]);
 
   function jumpTo(index: number) {
     setActive(index);
@@ -178,10 +234,17 @@ export function StoryMapView({ slug }: { slug: string }) {
         <p className="help">{item.date_label || item.capture_date || "Date unknown"}</p>
         {item.source_url && (
           <p>
-            <a href={item.source_url} target="_blank" rel="noreferrer">{storySourceLabel(item)}</a>
+            <a href={item.source_url} target="_blank" rel="noopener noreferrer">{isSubstackStory(item) ? "View original on Substack" : storySourceLabel(item)}</a>
           </p>
         )}
-        {intro.map((paragraph) => <p key={paragraph} className="storymap-intro">{paragraph}</p>)}
+        {articleNote && <p className="help">{articleNote}</p>}
+        {article && readerTab === "story" && (
+          <article className="substack-article">
+            {article.subtitle && !article.text.startsWith(article.subtitle.slice(0, 40)) && <p className="storymap-intro">{article.subtitle}</p>}
+            <div dangerouslySetInnerHTML={{ __html: annotateArticleStops(article.html, stops) }} />
+          </article>
+        )}
+        {!article && intro.map((paragraph) => <p key={paragraph} className="storymap-intro">{paragraph}</p>)}
         <nav className="storymap-jumps" aria-label="Story stops">
           {stops.map((stop, index) => (
             <button key={`${stop.name}-${index}`} type="button" className={index === active ? "active" : ""} onClick={() => jumpTo(index)}>
@@ -189,7 +252,7 @@ export function StoryMapView({ slug }: { slug: string }) {
             </button>
           ))}
         </nav>
-        {stops.map((stop, index) => (
+        {!article && stops.map((stop, index) => (
           <section key={`${stop.name}-${index}`} className={`story-stop ${index === active ? "is-active" : ""}`} data-stop={index}>
             <p className="help">Stop {index + 1} of {stops.length}</p>
             <h2>{stop.name}</h2>

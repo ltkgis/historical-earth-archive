@@ -301,6 +301,7 @@ export function ArchiveApp() {
   const [studioSavedId, setStudioSavedId] = useState<string | null>(null);
   const [studioMessage, setStudioMessage] = useState("");
   const [uploadPlaced, setUploadPlaced] = useState<{ lat: string; lon: string } | null>(null);
+  const [uploadStops, setUploadStops] = useState<import("./VerifyPlaces").DraftPlace[]>([]);
   const [contributorMaps, setContributorMaps] = useState<{ id: string; title: string; contributor_name: string }[]>([]);
 
   function closeModal() {
@@ -1219,7 +1220,7 @@ export function ArchiveApp() {
           }
           if (guideMode === "upload") {
             setUploadPlaced({ lat: lat.toFixed(6), lon: lon.toFixed(6) });
-            setPlacing(false);
+            setUploadStops((stops) => [...stops, { name: `Map stop ${stops.length + 1}`, lat, lng: lon, snippet: "Added from the map.", confidence: "medium", keep: true }]);
             return;
           }
           if (guideMode === "studio" && studioMode === "pins") {
@@ -1311,6 +1312,8 @@ export function ArchiveApp() {
       {guideMode === "upload" && (
         <UploadWizard
           placed={uploadPlaced}
+          stops={uploadStops}
+          onStops={setUploadStops}
           onPlacing={(value) => setPlacing(value)}
           onClose={() => setGuideMode(null)}
           onSaved={(text) => setMessage(text)}

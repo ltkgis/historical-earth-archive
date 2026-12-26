@@ -10,6 +10,8 @@ import stateStats from "@/lib/state-stats.json";
 import { readJpegExif } from "@/lib/exif";
 import { MORE_WORLDS, PRIMARY_WORLDS, type WorldId } from "@/lib/worlds";
 import { SourceBadge } from "./SourceBadge";
+import { VerifyPlaces, type DraftPlace } from "./VerifyPlaces";
+import type { SubstackArticle } from "@/lib/substack";
 
 const WORLD_ORDER: WorldId[] = ["earth", "moon", "mars", "venus", "ceres", "vesta", "europa", "titan", "bennu", "ryugu", "sky"];
 
@@ -322,15 +324,23 @@ export function UploadWizard({
   onClose,
   onPlacing,
   placed,
+  stops,
+  onStops,
   onSaved,
 }: {
   onClose: () => void;
   onPlacing: (placing: boolean) => void;
   placed: { lat: string; lon: string } | null;
+  stops: DraftPlace[];
+  onStops: (stops: DraftPlace[]) => void;
   onSaved: (message: string) => void;
 }) {
   const [step, setStep] = useState(1);
-  const [kind, setKind] = useState<"photo" | "video" | "story" | "matterport">("photo");
+  const [kind, setKind] = useState<"photo" | "video" | "story" | "matterport" | "substack">("photo");
+  const [substackUrl, setSubstackUrl] = useState("");
+  const [article, setArticle] = useState<SubstackArticle | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [photos, setPhotos] = useState<{ url: string; caption: string; alt: string; paragraph: string; lat: number | null; lng: number | null; source: string; keep: boolean }[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [lat, setLat] = useState("");
   const [lon, setLon] = useState("");
@@ -355,7 +365,76 @@ export function UploadWizard({
     if (fix.lat !== undefined) setNote("EXIF GPS, date, and heading were read from the photo.");
   }
 
+  async function fetchSubstack() {
+    setNote("Fetching the public Substack article…");
+    const res = await fetch(`/api/substack-article?url=${encodeURIComponent(substackUrl)}`);
+    const data = await res.json();
+    if (!res.ok || !data.article) {
+      setNote(data.error || "Could not fetch that Substack article.");
+      return;
+    }
+    setArticle(data.article as SubstackArticle);
+    setTitle(data.article.title || "");
+    setCredit(data.article.author || credit);
+    setExcerpt(String(data.article.text || "").slice(0, 1200));
+    setNote("Article loaded. Auto-Find Locations, then adjust the stops.");
+  }
+
+  async function autoFind() {
+    setFinding(true);
+    setNote("Scanning the article and looking up places…");
+    try {
+      const res = await fetch("/api/substack-extract-places", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: substackUrl, text: article?.text }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNote(data.error || "Could not find locations.");
+        return;
+      }
+      onStops((data.places ?? []).map((place: DraftPlace) => ({ ...place, keep: true })));
+      setNote(`${(data.places ?? []).length} candidate stops. Uncheck false positives or drag pins on the preview map.`);
+      const photoRes = await fetch(`/api/article-photos?url=${encodeURIComponent(substackUrl)}`);
+      const photoData = await photoRes.json();
+      setPhotos(Array.isArray(photoData.photos) ? photoData.photos : []);
+    } finally {
+      setFinding(false);
+    }
+  }
+
+  async function publishSubstack() {
+    if (!attested) {
+      setNote("Confirm you may share this public article.");
+      return;
+    }
+    const kept = stops.filter((stop) => stop.keep);
+    const res = await fetch("/api/substack-import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: substackUrl,
+        contributor_name: credit,
+        rights_attestation: true,
+        date_label: date,
+        related_places: kept.map(({ name, lat, lng, snippet, confidence }) => ({ name, lat, lng, snippet, confidence })),
+        article_photos: photos,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNote(data.error || "Could not publish the StoryMap.");
+      return;
+    }
+    window.location.href = data.href;
+  }
+
   async function submit() {
+    if (kind === "substack") {
+      await publishSubstack();
+      return;
+    }
     if (!attested) {
       setNote("Check the rights affirmation before publishing.");
       return;
@@ -395,17 +474,63 @@ export function UploadWizard({
       <p className="help">Step {step} of 4</p>
       {step === 1 && (
         <div className="guide-cards">
-          {([["photo", "Photo"], ["video", "Video"], ["story", "Story / Article"], ["matterport", "Matterport 3D Walkthrough"]] as const).map(([id, label]) => (
+          {([["photo", "Photo"], ["video", "Video"], ["story", "Story / Article"], ["substack", "Substack Story"], ["matterport", "Matterport 3D Walkthrough"]] as const).map(([id, label]) => (
             <button key={id} type="button" className={kind === id ? "active" : ""} onClick={() => setKind(id)}>{label}</button>
           ))}
         </div>
       )}
       {step === 2 && (
         <>
-          <label className="upload-drop">Drop or choose a file<input type="file" accept={kind === "video" ? "video/mp4" : "image/jpeg,image/png,image/webp"} onChange={(event) => void onFile(event.target.files?.[0] ?? null)} /></label>
+          {kind === "substack" ? (
+            <>
+              <input value={substackUrl} onChange={(event) => setSubstackUrl(event.target.value)} placeholder="https://example.substack.com/p/story-name" />
+              <button type="button" className="primary" onClick={() => void fetchSubstack()}>Fetch from Substack</button>
+              {article && (
+                <div className="substack-preview">
+                  <strong>{article.title}</strong>
+                  <p className="help">{article.author} · {article.published}</p>
+                  <p>{article.text.slice(0, 500)}{article.text.length > 500 ? "…" : ""}</p>
+                </div>
+              )}
+              <button type="button" disabled={!article || finding} onClick={() => void autoFind()}>{finding ? "Finding locations…" : "Auto-Find Locations"}</button>
+              {stops.length > 0 && (
+                <>
+                  <ul className="mode-list">
+                    {stops.map((stop, index) => (
+                      <li key={`${stop.name}-${index}`}>
+                        <label>
+                          <input type="checkbox" checked={stop.keep} onChange={() => onStops(stops.map((row, rowIndex) => rowIndex === index ? { ...row, keep: !row.keep } : row))} />
+                          {stop.name} · {stop.confidence ?? "medium"}
+                        </label>
+                        <p className="help">{stop.snippet}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <VerifyPlaces places={stops} onChange={onStops} />
+                </>
+              )}
+              {photos.length > 0 && (
+                <ul className="mode-list photo-review">
+                  {photos.map((photo, index) => (
+                    <li key={photo.url}>
+                      <img src={photo.url} alt={photo.alt || photo.caption || "Article photo"} />
+                      <label>
+                        <input type="checkbox" checked={photo.keep} onChange={() => setPhotos(photos.map((row, rowIndex) => rowIndex === index ? { ...row, keep: !row.keep } : row))} />
+                        {photo.caption || photo.alt || "Article photo"} · {photo.source}
+                      </label>
+                      <p className="help">{photo.lat !== null ? `${photo.lat.toFixed(4)}, ${photo.lng?.toFixed(4)}` : "No pin"} · {photo.paragraph}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button type="button" onClick={() => onPlacing(true)}>Click the map to add a stop</button>
+            </>
+          ) : (
+            <label className="upload-drop">Drop or choose a file<input type="file" accept={kind === "video" ? "video/mp4" : "image/jpeg,image/png,image/webp"} onChange={(event) => void onFile(event.target.files?.[0] ?? null)} /></label>
+          )}
           {kind === "story" && <textarea value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="Story text" />}
           {kind === "matterport" && <input value={matterport} onChange={(event) => setMatterport(event.target.value)} placeholder="Matterport URL" />}
-          <button type="button" onClick={() => onPlacing(true)}>Click map to drop a pin</button>
+          {kind !== "substack" && <button type="button" onClick={() => onPlacing(true)}>Click map to drop a pin</button>}
           <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : lat && lon ? `${lat}, ${lon}` : "No location yet"}</p>
           {note && <p className="help">{note}</p>}
         </>
