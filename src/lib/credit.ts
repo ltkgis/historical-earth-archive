@@ -57,5 +57,6 @@ export function itemLocation(item: { id: string }): string | null {
 export function mediaTypeLabel(mediaType: string): string {
   if (mediaType === "film_clip") return "Film / Video";
   if (mediaType === "film_still") return "Film still";
+  if (mediaType === "story") return "Story / Article";
   return "Photo";
 }

@@ -78,6 +78,8 @@ export async function POST(request: Request) {
           video_url: props.video_url,
           embed_url: props.embed_url,
           route_coords: props.route_coords ?? props.route_json,
+          excerpt: props.excerpt,
+          related_places: props.related_places ?? props.related_places_json,
           subject_tags: props.subject_tags,
           contributor_name: props.contributor_name ?? contributor,
           contributor_handle: props.contributor_handle ?? handle,

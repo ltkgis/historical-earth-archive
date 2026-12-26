@@ -13,7 +13,7 @@ export const IMPORT_SCHEMA = {
   ],
   properties: {
     title: "string",
-    media_type: "photo | film_clip | film_still",
+    media_type: "photo | film_clip | film_still | story",
     category:
       "forest_ecology | glaciers_snowpack | coastlines_hydrology | urban_architecture | home_movies_family | landmarks_roads | civic_property_land_use",
     capture_date: "YYYY or YYYY-MM or YYYY-MM-DD",
@@ -41,6 +41,8 @@ export const IMPORT_SCHEMA = {
     video_url: "optional https URL for a hosted Film / Video clip",
     route_coords: "optional [[longitude, latitude], ...] track for a moving Film / Video clip",
     route_json: "alias of route_coords",
+    excerpt: "optional story or article excerpt",
+    related_places: "optional array of { name, lat, lng, snippet } for Story / Article pins",
     contributor_name: "public credit name",
     contributor_handle: "@handle or https link",
     collection_name: "optional collection",

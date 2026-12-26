@@ -57,6 +57,17 @@ export function interpolateAlongRoute(coords: RouteCoord[], progress: number): R
   return coords[coords.length - 1];
 }
 
+export function bearingAlongRoute(coords: RouteCoord[], progress: number): number {
+  const start = interpolateAlongRoute(coords, Math.max(0, progress - 0.03));
+  const end = interpolateAlongRoute(coords, Math.min(1, progress + 0.03));
+  const lat1 = (start[1] * Math.PI) / 180;
+  const lat2 = (end[1] * Math.PI) / 180;
+  const dLon = ((end[0] - start[0]) * Math.PI) / 180;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 export function routeBounds(coords: RouteCoord[]): [[number, number], [number, number]] | null {
   if (coords.length === 0) return null;
   const lons = coords.map((point) => point[0]);

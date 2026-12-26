@@ -12,6 +12,7 @@ import {
   yearFromDate,
   enums,
 } from "./validate";
+import { parseRelatedPlaces } from "./places";
 import { parseRouteCoords } from "./route";
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
@@ -37,6 +38,9 @@ export type ContributeInput = {
   embed_url?: unknown;
   route_coords?: unknown;
   route_json?: unknown;
+  excerpt?: unknown;
+  related_places?: unknown;
+  related_places_json?: unknown;
   subject_tags?: unknown;
   contributor_name: unknown;
   contributor_handle?: unknown;
@@ -64,6 +68,22 @@ export async function saveUpload(file: File): Promise<string> {
   return `/api/uploads/${id}`;
 }
 
+export async function saveVideoUpload(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > 12 * 1024 * 1024) {
+    throw new Error("Each video must be between 1 byte and 12 MB.");
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isMp4 = bytes.length > 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70;
+  if (!isMp4) throw new Error("Video uploads must be MP4 files.");
+  const id = randomUUID();
+  await sql("insert into media_uploads (id, content_type, bytes) values ($1, $2, $3)", [
+    id,
+    "video/mp4",
+    Buffer.from(bytes),
+  ]);
+  return `/api/uploads/${id}`;
+}
+
 export async function insertPendingItem(
   input: ContributeInput,
   imageUrl: string | null,
@@ -80,8 +100,14 @@ export async function insertPendingItem(
   const year = yearFromDate(captureDate);
   if (!year) throw new Error("Enter a capture year between 1826 and the present.");
 
-  const lat = optionalNumber(input.lat, -90, 90);
-  const lon = optionalNumber(input.lon, -180, 180);
+  const relatedPlaces = parseRelatedPlaces(input.related_places ?? input.related_places_json);
+  const excerpt = cleanText(input.excerpt, 1200);
+  let lat = optionalNumber(input.lat, -90, 90);
+  let lon = optionalNumber(input.lon, -180, 180);
+  if ((lat === null || lon === null) && relatedPlaces[0]) {
+    lat = relatedPlaces[0].lat;
+    lon = relatedPlaces[0].lng;
+  }
   const heading = optionalNumber(input.camera_heading_deg, 0, 359);
   const accuracy = optionalNumber(input.spatial_accuracy_m, 1, 100000);
   const mediaType = oneOf(input.media_type, enums.MEDIA_TYPES, "photo");
@@ -109,13 +135,21 @@ export async function insertPendingItem(
   const fov = optionalNumber(input.fov_deg, 1, 180);
   const confidence = optionalNumber(input.confidence, 0, 1);
 
-  if (sourceUrl && !isAllowedPublicUrl(sourceUrl)) {
+  if (sourceUrl && mediaType !== "story" && !isAllowedPublicUrl(sourceUrl)) {
     throw new Error("Source links must be https URLs from a public archive, Wikimedia, YouTube, or a U.S. government site.");
+  }
+  if (sourceUrl && mediaType === "story") {
+    try {
+      const parsed = new URL(sourceUrl);
+      if (parsed.protocol !== "https:") throw new Error("bad");
+    } catch {
+      throw new Error("Story source links must be public https URLs.");
+    }
   }
   if (remoteImage && !isAllowedPublicUrl(remoteImage) && !remoteImage.startsWith("/api/uploads/")) {
     throw new Error("Image links must be https URLs from a public archive or Wikimedia.");
   }
-  if (remoteVideo && !isAllowedPublicUrl(remoteVideo)) {
+  if (remoteVideo && !isAllowedPublicUrl(remoteVideo) && !remoteVideo.startsWith("/api/uploads/")) {
     throw new Error("Video links must be https URLs from a public archive, Wikimedia, YouTube, or a U.S. government site.");
   }
   const embed = embedRaw ? toEmbedUrl(embedRaw) : null;
@@ -139,8 +173,8 @@ export async function insertPendingItem(
   }
 
   const finalImage = imageUrl || remoteImage || null;
-  if (!finalImage && !embed && !remoteVideo) {
-    throw new Error("Upload a still image or provide a public Internet Archive, Wikimedia, YouTube, or video link.");
+  if (!finalImage && !embed && !remoteVideo && !(mediaType === "story" && (sourceUrl || excerpt))) {
+    throw new Error("Upload a still image or provide a public Internet Archive, Wikimedia, YouTube, video link, or story text.");
   }
 
   const id = randomUUID();
@@ -160,13 +194,13 @@ export async function insertPendingItem(
       lat, lon, spatial_accuracy_m, camera_heading_deg, original_format, alteration_flag, verification_status,
       license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
       contributor_name, contributor_handle, collection_name, moderation_status,
-      category, elevation_m, fov_deg, confidence, evidence_notes
+      category, elevation_m, fov_deg, confidence, evidence_notes, excerpt, related_places_json
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,
       $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
       $25,$26,$27,'pending',
-      $28,$29,$30,$31,$32
+      $28,$29,$30,$31,$32,$33,$34::jsonb
     )`,
     [
       id,
@@ -201,6 +235,8 @@ export async function insertPendingItem(
       fov,
       confidence,
       evidence || provenance || null,
+      excerpt || null,
+      relatedPlaces.length ? JSON.stringify(relatedPlaces) : null,
     ],
   );
   await sql(

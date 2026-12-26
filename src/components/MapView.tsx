@@ -5,7 +5,8 @@ import maplibregl, { GeoJSONSource, Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
 import type { MeasurePoint } from "@/lib/measure";
-import { interpolateAlongRoute, type RouteCoord } from "@/lib/route";
+import { bearingAlongRoute, interpolateAlongRoute, type RouteCoord } from "@/lib/route";
+import type { RelatedPlace } from "@/lib/types";
 
 const COLORS: Record<string, string> = {
   exact_georeferenced: "#0f7a4d",
@@ -15,6 +16,7 @@ const COLORS: Record<string, string> = {
 };
 
 export type Basemap = "us-aerial" | "usgs-imagery-topo" | "usgs-topo" | "satellite" | "osm";
+export type OrthoLayer = "none" | "swiss" | "france" | "netherlands" | "spain" | "japan" | "gibs";
 
 export const BASEMAPS: { id: Basemap; label: string }[] = [
   { id: "us-aerial", label: "US High-Res Aerial" },
@@ -24,7 +26,18 @@ export const BASEMAPS: { id: Basemap; label: string }[] = [
   { id: "osm", label: "OpenStreetMap" },
 ];
 
+export const ORTHO_LAYERS: { id: OrthoLayer; label: string }[] = [
+  { id: "none", label: "No regional ortho" },
+  { id: "swiss", label: "swisstopo Switzerland" },
+  { id: "france", label: "IGN France" },
+  { id: "netherlands", label: "PDOK Netherlands" },
+  { id: "spain", label: "PNOA Spain" },
+  { id: "japan", label: "GSI Japan" },
+  { id: "gibs", label: "NASA GIBS" },
+];
+
 export const NLCD_YEARS = Array.from({ length: 2025 - 1985 + 1 }, (_, index) => 1985 + index);
+export const USGS_NATIVE_MAX_ZOOM = 16;
 export const NLCD_MAX_ZOOM = 13.5;
 export const CLUSTER_MAX_ZOOM = 13;
 
@@ -32,6 +45,12 @@ const USGS_IMAGERY = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSI
 const USGS_TOPO = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
 const EOX_SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg";
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const SWISS_ORTHO = "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg";
+const FRANCE_ORTHO = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg";
+const NL_ORTHO = "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg";
+const SPAIN_ORTHO = "https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&format=image/jpeg&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}";
+const JAPAN_ORTHO = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg";
+const GIBS_ORTHO = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-06-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg";
 const NLCD_WMS =
   "https://www.mrlc.gov/geoserver/mrlc_Land-Cover-Native_conus_year_data/wms?service=WMS&version=1.1.1&request=GetMap&layers=Land-Cover-Native_conus_year_data&styles=&format=image/png&transparent=true&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}";
 
@@ -39,7 +58,17 @@ export type MapFocus = {
   bounds?: [[number, number], [number, number]];
   center?: [number, number];
   zoom?: number;
+  pitch?: number;
+  bearing?: number;
   nonce: number;
+};
+
+export type MapViewState = {
+  lat: number;
+  lng: number;
+  zoom: number;
+  pitch: number;
+  bearing: number;
 };
 
 export type MapBounds = {
@@ -54,6 +83,7 @@ function rasterSource(
   attribution: string,
   maxzoom: number,
   bounds?: [number, number, number, number],
+  minzoom?: number,
 ): maplibregl.RasterSourceSpecification {
   return {
     type: "raster",
@@ -62,15 +92,19 @@ function rasterSource(
     maxzoom,
     attribution,
     ...(bounds ? { bounds } : {}),
+    ...(minzoom !== undefined ? { minzoom } : {}),
   };
 }
 
-function styleFor(basemap: Basemap): maplibregl.StyleSpecification {
+function styleFor(basemap: Basemap, ortho: OrthoLayer = "none"): maplibregl.StyleSpecification {
   const sources: maplibregl.StyleSpecification["sources"] = {};
-  const layers: maplibregl.LayerSpecification[] = [];
+  const layers: maplibregl.LayerSpecification[] = [
+    { id: "background", type: "background", paint: { "background-color": "#1c3d4a" } },
+  ];
   const usBounds: [number, number, number, number] = [-179.9, 17.5, -64.0, 71.5];
+  const regional = ortho !== "none";
 
-  if (basemap === "us-aerial" || basemap === "satellite") {
+  if (basemap !== "osm" || regional) {
     sources.eox = rasterSource(
       [EOX_SATELLITE],
       "Sentinel-2 cloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)",
@@ -82,13 +116,13 @@ function styleFor(basemap: Basemap): maplibregl.StyleSpecification {
     sources.usgsImagery = rasterSource(
       [USGS_IMAGERY],
       "USGS The National Map: Orthoimagery",
-      16,
+      USGS_NATIVE_MAX_ZOOM,
       usBounds,
     );
     layers.push({ id: "usgs-imagery", type: "raster", source: "usgsImagery" });
   }
   if (basemap === "usgs-imagery-topo") {
-    sources.usgsTopo = rasterSource([USGS_TOPO], "USGS The National Map: US Topo", 16, usBounds);
+    sources.usgsTopo = rasterSource([USGS_TOPO], "USGS The National Map: US Topo", USGS_NATIVE_MAX_ZOOM, usBounds);
     layers.push({
       id: "usgs-topo-overlay",
       type: "raster",
@@ -97,12 +131,36 @@ function styleFor(basemap: Basemap): maplibregl.StyleSpecification {
     });
   }
   if (basemap === "usgs-topo") {
-    sources.usgsTopo = rasterSource([USGS_TOPO], "USGS The National Map: US Topo", 16, usBounds);
+    sources.usgsTopo = rasterSource([USGS_TOPO], "USGS The National Map: US Topo", USGS_NATIVE_MAX_ZOOM, usBounds);
     layers.push({ id: "usgs-topo", type: "raster", source: "usgsTopo" });
   }
-  if (basemap === "osm") {
+  if (basemap === "osm" && !regional) {
     sources.osm = rasterSource([OSM_TILES], "© OpenStreetMap contributors", 19);
     layers.push({ id: "osm", type: "raster", source: "osm" });
+  }
+  if (ortho === "swiss") {
+    sources.ortho = rasterSource([SWISS_ORTHO], "swisstopo Swissimage", 19, [5.9, 45.8, 10.5, 47.9], 8);
+    layers.push({ id: "ortho", type: "raster", source: "ortho", minzoom: 8 });
+  }
+  if (ortho === "france") {
+    sources.ortho = rasterSource([FRANCE_ORTHO], "IGN France orthophotos", 19, [-5.5, 41.0, 9.8, 51.2], 7);
+    layers.push({ id: "ortho", type: "raster", source: "ortho", minzoom: 7 });
+  }
+  if (ortho === "netherlands") {
+    sources.ortho = rasterSource([NL_ORTHO], "PDOK luchtfoto", 19, [3.2, 50.7, 7.3, 53.6], 8);
+    layers.push({ id: "ortho", type: "raster", source: "ortho", minzoom: 8 });
+  }
+  if (ortho === "spain") {
+    sources.ortho = rasterSource([SPAIN_ORTHO], "PNOA Spain", 19, [-9.5, 35.9, 4.4, 43.9], 7);
+    layers.push({ id: "ortho", type: "raster", source: "ortho", minzoom: 7 });
+  }
+  if (ortho === "japan") {
+    sources.ortho = rasterSource([JAPAN_ORTHO], "GSI Japan seamless photo", 18, [122.9, 24.0, 146.0, 45.6], 6);
+    layers.push({ id: "ortho", type: "raster", source: "ortho", minzoom: 6 });
+  }
+  if (ortho === "gibs") {
+    sources.ortho = rasterSource([GIBS_ORTHO], "NASA GIBS MODIS Terra", 9);
+    layers.push({ id: "ortho", type: "raster", source: "ortho" });
   }
 
   sources["terrain-dem"] = {
@@ -136,8 +194,15 @@ function applyTerrain(map: Map, enabled: boolean) {
   if (enabled) {
     map.setProjection({ type: "mercator" });
     map.setTerrain({ source: "terrain-dem", exaggeration: 1.25 });
-  } else if (map.getTerrain()) {
+  } else {
     map.setTerrain(null);
+    try {
+      map.setProjection({ type: "mercator" });
+    } catch {
+      // style reload can race projection changes
+    }
+    map.jumpTo({ pitch: 0 });
+    map.triggerRepaint();
   }
 }
 
@@ -159,19 +224,25 @@ function destination(lon: number, lat: number, bearingDeg: number, distM: number
   return [(lon2 * 180) / Math.PI, (lat2 * 180) / Math.PI];
 }
 
-function conePolygon(item: MediaItem): GeoJSON.Feature | null {
-  if (item.lat === null || item.lon === null || item.camera_heading_deg === null) return null;
+function conePolygon(
+  item: MediaItem,
+  origin?: { lon: number; lat: number; heading: number },
+): GeoJSON.Feature | null {
+  const lon = origin?.lon ?? item.lon;
+  const lat = origin?.lat ?? item.lat;
+  const heading = origin?.heading ?? item.camera_heading_deg;
+  if (lat === null || lon === null || heading === null) return null;
   const fov = item.fov_deg && item.fov_deg > 8 ? item.fov_deg : 52;
   const reach = 26;
-  const ring: [number, number][] = [[item.lon, item.lat]];
-  for (let angle = item.camera_heading_deg - fov / 2; angle <= item.camera_heading_deg + fov / 2; angle += 4) {
-    ring.push(destination(item.lon, item.lat, angle, reach));
+  const ring: [number, number][] = [[lon, lat]];
+  for (let angle = heading - fov / 2; angle <= heading + fov / 2; angle += 4) {
+    ring.push(destination(lon, lat, angle, reach));
   }
-  ring.push(destination(item.lon, item.lat, item.camera_heading_deg + fov / 2, reach));
-  ring.push([item.lon, item.lat]);
+  ring.push(destination(lon, lat, heading + fov / 2, reach));
+  ring.push([lon, lat]);
   return {
     type: "Feature",
-    properties: { id: item.id },
+    properties: { id: item.id, height: 28 },
     geometry: { type: "Polygon", coordinates: [ring] },
   };
 }
@@ -184,10 +255,22 @@ function whenMapReady(map: Map, fn: () => void) {
   map.once("idle", fn);
 }
 
-function conesGeojson(items: MediaItem[]): GeoJSON.FeatureCollection {
+function conesGeojson(
+  items: MediaItem[],
+  playback: { id: string; progress: number } | null,
+): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
-    features: items.map(conePolygon).filter((feature): feature is GeoJSON.Feature => feature !== null),
+    features: items.flatMap((item) => {
+      if (playback && item.id === playback.id && item.route_coords && item.route_coords.length >= 2) {
+        const [lon, lat] = interpolateAlongRoute(item.route_coords, playback.progress);
+        const heading = bearingAlongRoute(item.route_coords, playback.progress);
+        const feature = conePolygon(item, { lon, lat, heading });
+        return feature ? [feature] : [];
+      }
+      const feature = conePolygon(item);
+      return feature ? [feature] : [];
+    }),
   };
 }
 
@@ -220,6 +303,9 @@ export function MapView({
   globe,
   terrain,
   basemap,
+  ortho,
+  buildings,
+  relatedPlaces,
   placing,
   measuring,
   measureMode,
@@ -241,6 +327,8 @@ export function MapView({
   onRoutePoint,
   onZoom,
   onBounds,
+  onView,
+  onPlaceSelect,
   onNlcdSwipe,
 }: {
   items: MediaItem[];
@@ -248,6 +336,9 @@ export function MapView({
   globe: boolean;
   terrain: boolean;
   basemap: Basemap;
+  ortho: OrthoLayer;
+  buildings: boolean;
+  relatedPlaces: RelatedPlace[];
   placing: boolean;
   measuring: boolean;
   measureMode: "distance" | "area";
@@ -269,6 +360,8 @@ export function MapView({
   onRoutePoint: (lon: number, lat: number) => void;
   onZoom: (zoom: number) => void;
   onBounds: (bounds: MapBounds) => void;
+  onView?: (view: MapViewState) => void;
+  onPlaceSelect?: (place: RelatedPlace) => void;
   onNlcdSwipe: (ratio: number) => void;
 }) {
   const root = useRef<HTMLDivElement | null>(null);
@@ -278,6 +371,8 @@ export function MapView({
   const onPlaceRef = useRef(onPlace);
   const onZoomRef = useRef(onZoom);
   const onBoundsRef = useRef(onBounds);
+  const onViewRef = useRef(onView);
+  const onPlaceSelectRef = useRef(onPlaceSelect);
   const placingRef = useRef(placing);
   const measuringRef = useRef(measuring);
   const measureModeRef = useRef(measureMode);
@@ -294,6 +389,8 @@ export function MapView({
   const nlcdRef = useRef({ enabled: nlcdEnabled, year: nlcdYear, opacity: nlcdOpacity });
   const nlcdSwipeRef = useRef({ active: nlcdSwipe, yearLeft: nlcdYearLeft });
   const terrainRef = useRef(terrain);
+  const buildingsRef = useRef(buildings);
+  const relatedPlacesRef = useRef(relatedPlaces);
   const compareMapRef = useRef<Map | null>(null);
   const compareHostRef = useRef<HTMLDivElement | null>(null);
   const [bearing, setBearing] = useState(0);
@@ -309,10 +406,14 @@ export function MapView({
     items: { id: string; title: string; year: string; lon: number; lat: number }[];
   } | null>(null);
   terrainRef.current = terrain;
+  buildingsRef.current = buildings;
+  relatedPlacesRef.current = relatedPlaces;
   onSelectRef.current = onSelect;
   onPlaceRef.current = onPlace;
   onZoomRef.current = onZoom;
   onBoundsRef.current = onBounds;
+  onViewRef.current = onView;
+  onPlaceSelectRef.current = onPlaceSelect;
   placingRef.current = placing;
   measuringRef.current = measuring;
   measureModeRef.current = measureMode;
@@ -388,24 +489,94 @@ export function MapView({
     const fillId = "camera-cones-fill";
     const lineId = "camera-cones-line";
     const hide = clusterRef.current && map.getZoom() <= CLUSTER_MAX_ZOOM;
-    const data = hide ? { type: "FeatureCollection" as const, features: [] } : conesGeojson(itemsRef.current);
+    const data = hide ? { type: "FeatureCollection" as const, features: [] } : conesGeojson(itemsRef.current, routePlaybackRef.current);
     const existing = map.getSource(sourceId) as GeoJSONSource | undefined;
     if (existing) {
       existing.setData(data);
+    } else {
+      map.addSource(sourceId, { type: "geojson", data });
+      map.addLayer({
+        id: fillId,
+        type: "fill",
+        source: sourceId,
+        paint: { "fill-color": "#c45c26", "fill-opacity": 0.32 },
+      });
+      map.addLayer({
+        id: lineId,
+        type: "line",
+        source: sourceId,
+        paint: { "line-color": "#6d311c", "line-width": 1.4 },
+      });
+    }
+    const show3d = map.getPitch() > 15 || Boolean(map.getTerrain()) || buildingsRef.current;
+    if (!map.getLayer("camera-cones-3d") && map.getSource(sourceId)) {
+      map.addLayer({
+        id: "camera-cones-3d",
+        type: "fill-extrusion",
+        source: sourceId,
+        paint: {
+          "fill-extrusion-color": "#e08a3c",
+          "fill-extrusion-height": ["coalesce", ["get", "height"], 28],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.38,
+        },
+      });
+    }
+    if (map.getLayer("camera-cones-3d")) {
+      map.setLayoutProperty("camera-cones-3d", "visibility", show3d && !hide ? "visible" : "none");
+    }
+  };
+
+  const syncBuildings = (map: Map) => {
+    if (!map.getSource("openfreemap")) {
+      map.addSource("openfreemap", {
+        type: "vector",
+        url: "https://tiles.openfreemap.org/planet",
+      });
+    }
+    if (!map.getLayer("buildings-3d")) {
+      map.addLayer({
+        id: "buildings-3d",
+        type: "fill-extrusion",
+        source: "openfreemap",
+        "source-layer": "building",
+        minzoom: 13,
+        paint: {
+          "fill-extrusion-color": "#d9d0c1",
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.78,
+        },
+      });
+    }
+    map.setLayoutProperty("buildings-3d", "visibility", buildingsRef.current ? "visible" : "none");
+  };
+
+  const syncPlaces = (map: Map) => {
+    const data = {
+      type: "FeatureCollection" as const,
+      features: relatedPlacesRef.current.map((place, index) => ({
+        type: "Feature" as const,
+        properties: { name: place.name, snippet: place.snippet, index },
+        geometry: { type: "Point" as const, coordinates: [place.lng, place.lat] },
+      })),
+    };
+    const source = map.getSource("story-places") as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(data);
       return;
     }
-    map.addSource(sourceId, { type: "geojson", data });
+    map.addSource("story-places", { type: "geojson", data });
     map.addLayer({
-      id: fillId,
-      type: "fill",
-      source: sourceId,
-      paint: { "fill-color": "#c45c26", "fill-opacity": 0.32 },
-    });
-    map.addLayer({
-      id: lineId,
-      type: "line",
-      source: sourceId,
-      paint: { "line-color": "#6d311c", "line-width": 1.4 },
+      id: "story-places",
+      type: "circle",
+      source: "story-places",
+      paint: {
+        "circle-radius": 7,
+        "circle-color": "#8d4328",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#f6f0e4",
+      },
     });
   };
 
@@ -798,6 +969,9 @@ export function MapView({
       syncMarkers(map);
       syncMeasure(map);
       syncRoutes(map);
+      syncBuildings(map);
+      syncPlaces(map);
+      syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
     }
@@ -807,7 +981,7 @@ export function MapView({
     if (!root.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: root.current,
-      style: styleFor(basemap),
+      style: styleFor(basemap, ortho),
       center: [10, 24],
       zoom: 1.6,
       maxZoom: 20,
@@ -827,6 +1001,20 @@ export function MapView({
       if (drawingRouteRef.current) {
         onRoutePointRef.current(event.lngLat.lng, event.lngLat.lat);
         return;
+      }
+      if (map.getLayer("story-places")) {
+        const placeHits = map.queryRenderedFeatures(event.point, { layers: ["story-places"] });
+        const place = placeHits[0];
+        if (place?.geometry.type === "Point") {
+          const [lng, lat] = place.geometry.coordinates;
+          onPlaceSelectRef.current?.({
+            name: String(place.properties?.name ?? "Place"),
+            lat,
+            lng,
+            snippet: String(place.properties?.snippet ?? ""),
+          });
+          return;
+        }
       }
       const clusterLayers = ["archive-clusters", "archive-cluster-count"].filter((id) => map.getLayer(id));
       const clusterHits = clusterLayers.length
@@ -883,6 +1071,14 @@ export function MapView({
         east: bounds.getEast(),
         north: bounds.getNorth(),
       });
+      const center = map.getCenter();
+      onViewRef.current?.({
+        lat: center.lat,
+        lng: center.lng,
+        zoom: map.getZoom(),
+        pitch: map.getPitch(),
+        bearing: map.getBearing(),
+      });
       syncMarkers(map);
       try {
         syncCones(map);
@@ -911,7 +1107,14 @@ export function MapView({
     });
     map.on("movestart", () => setClusterPopover(null));
     map.on("rotate", () => setBearing(map.getBearing()));
-    map.on("pitch", () => setPitch(map.getPitch()));
+    map.on("pitch", () => {
+      setPitch(map.getPitch());
+      try {
+        syncCones(map);
+      } catch {
+        // style reload can race pitch changes
+      }
+    });
     map.on("load", () => {
       map.resize();
       reportView();
@@ -933,15 +1136,16 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.setStyle(styleFor(basemap));
+    map.setStyle(styleFor(basemap, ortho));
     const restore = () => {
       syncAll(map);
       applyTerrain(map, terrainRef.current);
+      syncBuildings(map);
       setBearing(map.getBearing());
       setPitch(map.getPitch());
     };
     map.once("idle", restore);
-  }, [basemap]);
+  }, [basemap, ortho]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -961,14 +1165,31 @@ export function MapView({
     if (!map) return;
     const apply = () => {
       try {
-        applyTerrain(map, terrain);
-        if (terrain && map.getPitch() < 5) map.easeTo({ pitch: 55, duration: 900 });
-        if (!terrain && map.getPitch() > 1) map.easeTo({ pitch: 0, duration: 700 });
+        syncBuildings(map);
+        if (buildings && map.getPitch() < 15) map.easeTo({ pitch: 55, duration: 800 });
+        if (!buildings && !terrainRef.current && map.getPitch() > 1) map.jumpTo({ pitch: 0 });
       } catch {
         map.once("idle", apply);
       }
     };
-    whenMapReady(map, apply);
+    apply();
+    map.once("idle", apply);
+  }, [buildings, basemap, ortho]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      try {
+        applyTerrain(map, terrain);
+        if (terrain && map.getPitch() < 5) map.easeTo({ pitch: 55, duration: 900 });
+        if (!terrain && !buildingsRef.current && map.getPitch() > 1) map.easeTo({ pitch: 0, duration: 700 });
+      } catch {
+        map.once("idle", apply);
+      }
+    };
+    apply();
+    map.once("idle", apply);
   }, [terrain]);
 
   useEffect(() => {
@@ -977,7 +1198,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, relatedPlaces, ortho]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1025,6 +1246,11 @@ export function MapView({
           },
           layers: [
             {
+              id: "nlcd-left-bg",
+              type: "background",
+              paint: { "background-color": "#000000", "background-opacity": 0 },
+            },
+            {
               id: "nlcd-left",
               type: "raster",
               source: "nlcd-left",
@@ -1032,6 +1258,7 @@ export function MapView({
             },
           ],
         },
+        canvasContextAttributes: { alpha: true },
         center: map.getCenter(),
         zoom: map.getZoom(),
         bearing: map.getBearing(),
@@ -1062,7 +1289,7 @@ export function MapView({
     return () => {
       map.off("move", syncCompare);
     };
-  }, [nlcdSwipe, nlcdEnabled, nlcdYearLeft, nlcdOpacity, swipeRatio, basemap, items, clusterPins]);
+  }, [nlcdSwipe, nlcdEnabled, nlcdYearLeft, nlcdOpacity, swipeRatio, basemap, items, clusterPins, mapZoom]);
 
   useEffect(() => {
     return () => {
@@ -1100,6 +1327,8 @@ export function MapView({
         map.flyTo({
           center: focus.center,
           zoom: focus.zoom,
+          pitch: focus.pitch ?? map.getPitch(),
+          bearing: focus.bearing ?? map.getBearing(),
           duration: 1400,
           essential: true,
         });
@@ -1108,7 +1337,7 @@ export function MapView({
       if (!focus.bounds) return;
       map.fitBounds(focus.bounds, {
         padding: { top: 170, bottom: 190, left: 48, right: 48 },
-        maxZoom: 18.6,
+        maxZoom: USGS_NATIVE_MAX_ZOOM,
         duration: 1400,
       });
     };
