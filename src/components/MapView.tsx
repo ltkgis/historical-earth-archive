@@ -7,6 +7,21 @@ import type { MediaItem } from "@/lib/types";
 import type { MeasurePoint } from "@/lib/measure";
 import { bearingAlongRoute, interpolateAlongRoute, type RouteCoord } from "@/lib/route";
 import type { RelatedPlace } from "@/lib/types";
+import { type SkySurvey, type WorldId } from "@/lib/worlds";
+import { WORLD_ATTRIBUTION, loadWorldTile, parseWorldTileUrl, worldMosaicUrl } from "@/lib/world-tiles";
+
+let worldProtocolReady = false;
+
+function ensureWorldProtocol() {
+  if (worldProtocolReady) return;
+  maplibregl.addProtocol("worldtile", async (params) => {
+    const parsed = parseWorldTileUrl(params.url);
+    if (!parsed) throw new Error("Unknown world tile");
+    const data = await loadWorldTile(parsed.world, parsed.survey, parsed.z, parsed.x, parsed.y);
+    return { data };
+  });
+  worldProtocolReady = true;
+}
 
 const COLORS: Record<string, string> = {
   exact_georeferenced: "#0f7a4d",
@@ -180,7 +195,53 @@ function styleFor(basemap: Basemap, ortho: OrthoLayer = "none"): maplibregl.Styl
   };
 }
 
-function applyTerrain(map: Map, enabled: boolean) {
+function styleForWorld(world: WorldId, survey: SkySurvey): maplibregl.StyleSpecification {
+  const mosaic = worldMosaicUrl(world, survey);
+  return {
+    version: 8,
+    projection: { type: "globe" },
+    glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
+    sources: {
+      ...(mosaic
+        ? {
+            mosaic: {
+              type: "image" as const,
+              url: mosaic,
+              coordinates: [
+                [-180, 85.05112878],
+                [180, 85.05112878],
+                [180, -85.05112878],
+                [-180, -85.05112878],
+              ],
+            },
+          }
+        : {}),
+      world: {
+        type: "raster",
+        tiles: [`worldtile://${world}/${survey}/{z}/{x}/{y}`],
+        tileSize: 256,
+        maxzoom: 8,
+        attribution: WORLD_ATTRIBUTION[world],
+      },
+    },
+    layers: [
+      { id: "background", type: "background", paint: { "background-color": world === "sky" ? "#02040a" : "#05070c" } },
+      ...(mosaic ? [{ id: "mosaic", type: "raster" as const, source: "mosaic" }] : []),
+      { id: "world", type: "raster", source: "world" },
+    ],
+  };
+}
+
+function applyTerrain(map: Map, enabled: boolean, planetary = false) {
+  if (planetary) {
+    try {
+      map.setTerrain(null);
+    } catch {
+      // planetary styles have no terrain source
+    }
+    applyWorldProjection(map, true, true, false);
+    return;
+  }
   if (!map.getSource("terrain-dem")) {
     map.addSource("terrain-dem", {
       type: "raster-dem",
@@ -248,11 +309,21 @@ function conePolygon(
 }
 
 function whenMapReady(map: Map, fn: () => void) {
-  if (map.loaded() && map.isStyleLoaded()) {
+  if (map.isStyleLoaded()) {
     fn();
     return;
   }
+  map.once("style.load", fn);
   map.once("idle", fn);
+}
+
+function applyWorldProjection(map: Map, planetary: boolean, globe: boolean, terrain: boolean) {
+  try {
+    map.setProjection({ type: (planetary || globe) && !terrain ? "globe" : "mercator" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function conesGeojson(
@@ -305,6 +376,11 @@ export function MapView({
   basemap,
   ortho,
   buildings,
+  world,
+  skySurvey,
+  chromeHidden = false,
+  initialCenter,
+  initialZoom,
   relatedPlaces,
   placing,
   measuring,
@@ -338,6 +414,11 @@ export function MapView({
   basemap: Basemap;
   ortho: OrthoLayer;
   buildings: boolean;
+  world: WorldId;
+  skySurvey: SkySurvey;
+  chromeHidden?: boolean;
+  initialCenter?: [number, number];
+  initialZoom?: number;
   relatedPlaces: RelatedPlace[];
   placing: boolean;
   measuring: boolean;
@@ -389,8 +470,13 @@ export function MapView({
   const nlcdRef = useRef({ enabled: nlcdEnabled, year: nlcdYear, opacity: nlcdOpacity });
   const nlcdSwipeRef = useRef({ active: nlcdSwipe, yearLeft: nlcdYearLeft });
   const terrainRef = useRef(terrain);
+  const globeRef = useRef(globe);
   const buildingsRef = useRef(buildings);
+  const worldRef = useRef(world);
+  const skySurveyRef = useRef(skySurvey);
+  const mapStyleKey = useRef("");
   const relatedPlacesRef = useRef(relatedPlaces);
+  const focusRef = useRef(focus);
   const compareMapRef = useRef<Map | null>(null);
   const compareHostRef = useRef<HTMLDivElement | null>(null);
   const [bearing, setBearing] = useState(0);
@@ -406,7 +492,11 @@ export function MapView({
     items: { id: string; title: string; year: string; lon: number; lat: number }[];
   } | null>(null);
   terrainRef.current = terrain;
+  globeRef.current = globe;
   buildingsRef.current = buildings;
+  worldRef.current = world;
+  skySurveyRef.current = skySurvey;
+  focusRef.current = focus;
   relatedPlacesRef.current = relatedPlaces;
   onSelectRef.current = onSelect;
   onPlaceRef.current = onPlace;
@@ -528,6 +618,7 @@ export function MapView({
   };
 
   const syncBuildings = (map: Map) => {
+    if (worldRef.current !== "earth") return;
     if (!map.getSource("openfreemap")) {
       map.addSource("openfreemap", {
         type: "vector",
@@ -723,6 +814,7 @@ export function MapView({
   };
 
   const syncNlcd = (map: Map) => {
+    if (worldRef.current !== "earth") return;
     const sourceId = "nlcd-landcover";
     const layerId = "nlcd-landcover";
     const { enabled, year, opacity } = nlcdRef.current;
@@ -979,14 +1071,22 @@ export function MapView({
 
   useEffect(() => {
     if (!root.current || mapRef.current) return;
+    ensureWorldProtocol();
     const map = new maplibregl.Map({
       container: root.current,
-      style: styleFor(basemap, ortho),
-      center: [10, 24],
-      zoom: 1.6,
+      style: world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey),
+      center: initialCenter ?? [10, 24],
+      zoom: initialZoom ?? 1.6,
       maxZoom: 20,
       attributionControl: { compact: true },
     });
+    mapStyleKey.current = `${world}|${skySurvey}|${basemap}|${ortho}`;
+    const keepProjection = () => {
+      applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
+    };
+    map.on("style.load", keepProjection);
+    map.on("load", keepProjection);
+    map.on("idle", keepProjection);
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: "imperial" }), "bottom-right");
     map.on("click", (event) => {
@@ -1120,14 +1220,19 @@ export function MapView({
       reportView();
       setPitch(map.getPitch());
       syncAll(map);
-      applyTerrain(map, terrainRef.current);
+      if (worldRef.current === "earth") applyTerrain(map, terrainRef.current);
+      applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
     });
     requestAnimationFrame(() => map.resize());
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(root.current);
     mapRef.current = map;
     return () => {
+      observer.disconnect();
       markers.current.forEach((marker) => marker.remove());
       map.remove();
       mapRef.current = null;
+      mapStyleKey.current = "";
     };
     // initial mount only
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1136,29 +1241,49 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.setStyle(styleFor(basemap, ortho));
+    const nextStyle = world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey);
+    const styleKey = `${world}|${skySurvey}|${basemap}|${ortho}`;
+    if (mapStyleKey.current !== styleKey) {
+      map.setStyle(nextStyle);
+      mapStyleKey.current = styleKey;
+    }
     const restore = () => {
       syncAll(map);
-      applyTerrain(map, terrainRef.current);
-      syncBuildings(map);
+      if (world === "earth") {
+        applyTerrain(map, terrainRef.current);
+        syncBuildings(map);
+      }
       setBearing(map.getBearing());
       setPitch(map.getPitch());
+      const nextFocus = focusRef.current;
+      if (nextFocus?.center && nextFocus.zoom) {
+        map.jumpTo({
+          center: nextFocus.center,
+          zoom: nextFocus.zoom,
+          pitch: nextFocus.pitch ?? 0,
+          bearing: nextFocus.bearing ?? 0,
+        });
+      }
+      applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
     };
+    whenMapReady(map, restore);
     map.once("idle", restore);
-  }, [basemap, ortho]);
+  }, [basemap, ortho, world, skySurvey]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      try {
-        map.setProjection({ type: globe && !terrainRef.current ? "globe" : "mercator" });
-      } catch {
-        // older style reloads can race projection changes
-      }
+      applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
     };
     whenMapReady(map, apply);
-  }, [globe, terrain, basemap]);
+    map.on("style.load", apply);
+    const timers = [200, 800, 1800, 3200, 5000, 8000, 12000].map((delay) => window.setTimeout(apply, delay));
+    return () => {
+      map.off("style.load", apply);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [globe, terrain, basemap, world]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1181,7 +1306,8 @@ export function MapView({
     if (!map) return;
     const apply = () => {
       try {
-        applyTerrain(map, terrain);
+        applyTerrain(map, terrain, worldRef.current !== "earth");
+        if (worldRef.current !== "earth") return;
         if (terrain && map.getPitch() < 5) map.easeTo({ pitch: 55, duration: 900 });
         if (!terrain && !buildingsRef.current && map.getPitch() > 1) map.easeTo({ pitch: 0, duration: 700 });
       } catch {
@@ -1358,6 +1484,7 @@ export function MapView({
   return (
     <>
       <div ref={root} className="map-root" />
+      {world === "saturn" && <div className="saturn-rings" aria-hidden="true" />}
       {swipeVisible && (
         <div
           className="nlcd-swipe"
@@ -1421,21 +1548,23 @@ export function MapView({
           </ul>
         </div>
       )}
-      <button
-        type="button"
-        className="north-arrow"
-        aria-label="Reset map bearing to north"
-        title="Reset to north"
-        onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 400 })}
-      >
-        <span
-          className="north-arrow-dial"
-          style={{ transform: `rotateX(${Math.min(pitch, 60)}deg) rotate(${-bearing}deg)` }}
+      {!chromeHidden && (
+        <button
+          type="button"
+          className="north-arrow"
+          aria-label="Reset map bearing to north"
+          title="Reset to north"
+          onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 400 })}
         >
-          <span className="north-arrow-n">N</span>
-          <span className="north-arrow-needle" />
-        </span>
-      </button>
+          <span
+            className="north-arrow-dial"
+            style={{ transform: `rotateX(${Math.min(pitch, 60)}deg) rotate(${-bearing}deg)` }}
+          >
+            <span className="north-arrow-n">N</span>
+            <span className="north-arrow-needle" />
+          </span>
+        </button>
+      )}
     </>
   );
 }

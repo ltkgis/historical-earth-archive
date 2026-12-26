@@ -41,6 +41,8 @@ export type ContributeInput = {
   excerpt?: unknown;
   related_places?: unknown;
   related_places_json?: unknown;
+  world?: unknown;
+  portal_world?: unknown;
   subject_tags?: unknown;
   contributor_name: unknown;
   contributor_handle?: unknown;
@@ -102,8 +104,12 @@ export async function insertPendingItem(
 
   const relatedPlaces = parseRelatedPlaces(input.related_places ?? input.related_places_json);
   const excerpt = cleanText(input.excerpt, 1200);
+  const world = typeof input.world === "string" && input.world.trim() ? input.world.trim() : "earth";
+  const allowedWorlds = ["earth", "moon", "mars", "sky", "mercury", "venus", "jupiter", "saturn", "uranus", "neptune", "pluto", "ceres"];
+  if (!allowedWorlds.includes(world)) throw new Error("Choose a valid world.");
   let lat = optionalNumber(input.lat, -90, 90);
-  let lon = optionalNumber(input.lon, -180, 180);
+  let lon = optionalNumber(input.lon, world === "sky" ? -180 : -180, world === "sky" ? 360 : 180);
+  if (world === "sky" && lon !== null && lon > 180) lon -= 360;
   if ((lat === null || lon === null) && relatedPlaces[0]) {
     lat = relatedPlaces[0].lat;
     lon = relatedPlaces[0].lng;
@@ -194,13 +200,15 @@ export async function insertPendingItem(
       lat, lon, spatial_accuracy_m, camera_heading_deg, original_format, alteration_flag, verification_status,
       license, rights_attestation, provenance, source_url, image_url, video_url, embed_url, route_json, subject_tags,
       contributor_name, contributor_handle, collection_name, moderation_status,
-      category, elevation_m, fov_deg, confidence, evidence_notes, excerpt, related_places_json
+      category, elevation_m, fov_deg, confidence, evidence_notes, excerpt, related_places_json,
+      world, portal_world
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,
       $16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24::jsonb,
       $25,$26,$27,'pending',
-      $28,$29,$30,$31,$32,$33,$34::jsonb
+      $28,$29,$30,$31,$32,$33,$34::jsonb,
+      $35,$36
     )`,
     [
       id,
@@ -237,6 +245,8 @@ export async function insertPendingItem(
       evidence || provenance || null,
       excerpt || null,
       relatedPlaces.length ? JSON.stringify(relatedPlaces) : null,
+      world,
+      typeof input.portal_world === "string" && allowedWorlds.includes(input.portal_world) ? input.portal_world : null,
     ],
   );
   await sql(

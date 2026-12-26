@@ -63,6 +63,8 @@ export function mapItem(row: Record<string, unknown>): MediaItem {
     collection_name: row.collection_name ? String(row.collection_name) : null,
     moderation_status: String(row.moderation_status),
     created_at: String(row.created_at),
+    world: row.world ? String(row.world) : "earth",
+    portal_world: row.portal_world ? String(row.portal_world) : null,
   };
 }
 
@@ -135,6 +137,8 @@ export function toFeature(item: MediaItem) {
       contributor_name: item.contributor_name,
       contributor_handle: item.contributor_handle,
       collection_name: item.collection_name,
+      world: item.world || "earth",
+      portal_world: item.portal_world,
     },
   };
 }

@@ -92,6 +92,8 @@ export type MediaItem = {
   collection_name: string | null;
   moderation_status: string;
   created_at: string;
+  world: string;
+  portal_world: string | null;
 };
 
 export type Verification = {
