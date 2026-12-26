@@ -1731,6 +1731,10 @@ export function ArchiveApp() {
         <div className="masthead-title">
           <h1>Historical Earth Archive</h1>
           <p>From Street Corners to Deep Sky</p>
+          <a className="ltk-brand" href="https://www.ltkgisconsulting.com/" target="_blank" rel="noopener noreferrer" title="LTK GIS Consulting LLC">
+            <span>By</span>
+            <img src="/images/ltk-logo-reverse.svg" alt="LTK GIS Consulting LLC" />
+          </a>
         </div>
         <div className="masthead-worlds">
           <div className="world-switcher" role="group" aria-label="World switcher">
@@ -2793,6 +2797,10 @@ export function ArchiveApp() {
 
             {modal === "guide" && (
               <>
+                <a className="ltk-brand ltk-brand-light" href="https://www.ltkgisconsulting.com/" target="_blank" rel="noopener noreferrer" title="LTK GIS Consulting LLC">
+                  <span>By</span>
+                  <img src="/images/ltk-logo.svg" alt="LTK GIS Consulting LLC" />
+                </a>
                 <h2>Digitize & Geolocate with Grok Bot / AI</h2>
                 <p className="help">A practical path from a shoebox print or home movie to a legally attested archive pin. The import schema is versioned so newer vision models can fill the same package without changing the app.</p>
                 <ol className="steps">
