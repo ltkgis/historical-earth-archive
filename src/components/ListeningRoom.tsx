@@ -5,7 +5,22 @@ import type { MediaItem } from "@/lib/types";
 import type { MadeYouSong, MadeYouYear } from "@/lib/songs-that-made-you";
 import type { SongContext } from "@/lib/song-context";
 import type { SongNotes } from "@/lib/song-notes";
+import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, milesBetween, type AtlasPin } from "@/lib/music-atlas";
 import { GrokMark } from "./BrandPills";
+
+type LifeSong = {
+  id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  place: string;
+  note: string;
+  lat: number | null;
+  lng: number | null;
+  youtubeId: string | null;
+};
+
+const TOP10_KEY = "hea-top-10";
 
 const TABS = [
   { id: "silent", label: "Silent 1928–45", year: 1935 },
@@ -13,6 +28,7 @@ const TABS = [
   { id: "genx", label: "Gen X 1965–80", year: 1972 },
   { id: "millennial", label: "Millennial 1981–96", year: 1988 },
   { id: "places", label: "Places in Songs", year: 0 },
+  { id: "top10", label: "My Top 10", year: 0 },
 ] as const;
 
 function generationFor(year: number) {
@@ -30,6 +46,10 @@ export function ListeningRoom({
   onHome,
   onPickPlacesSong,
   onContext,
+  bufferCenter = null,
+  onAtlasMap,
+  onAtlasFocus,
+  onBufferClear,
 }: {
   birthYear: number;
   onBirthYear: (year: number) => void;
@@ -38,6 +58,10 @@ export function ListeningRoom({
   onHome: () => void;
   onPickPlacesSong: (song: MediaItem) => void;
   onContext: (context: SongContext | null, song: { title: string; artist: string; videoId: string | null; cues: MediaItem["place_cues"] }) => void;
+  bufferCenter?: { lat: number; lng: number } | null;
+  onAtlasMap?: (state: { pins: AtlasPin[]; buffer: { lat: number; lng: number; miles: number } | null; pickMode: boolean }) => void;
+  onAtlasFocus?: (pin: AtlasPin) => void;
+  onBufferClear?: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(generationFor(birthYear));
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
@@ -46,7 +70,17 @@ export function ListeningRoom({
   const [notes, setNotes] = useState<SongNotes | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const notesRequest = useRef(0);
+  const onAtlasMapRef = useRef(onAtlasMap);
+  onAtlasMapRef.current = onAtlasMap;
   const [autoScroll, setAutoScroll] = useState(true);
+  const [atlasMode, setAtlasMode] = useState<"places" | "birthplaces" | "both">("places");
+  const [genre, setGenre] = useState("All");
+  const [region, setRegion] = useState("All");
+  const [bufferOn, setBufferOn] = useState(false);
+  const [bufferMiles, setBufferMiles] = useState(100);
+  const [lifeSongs, setLifeSongs] = useState<LifeSong[]>([]);
+  const [customSong, setCustomSong] = useState({ title: "", artist: "", year: "", place: "", note: "" });
+  const [shareNote, setShareNote] = useState("");
   const [askPill, setAskPill] = useState<{ text: string; top: number; left: number } | null>(null);
   const notesRef = useRef<HTMLDivElement | null>(null);
   const manualScroll = useRef(false);
@@ -87,9 +121,65 @@ export function ListeningRoom({
   }, [autoScroll, selected, context, notes, notesLoading]);
 
   const songs = useMemo(() => yearData?.songs ?? [], [yearData]);
-  const madeYouHref = tab === "places"
+  const madeYouHref = tab === "places" || tab === "top10"
     ? "https://www.summitinnnm.com/songs-that-made-you.html"
     : `https://www.summitinnnm.com/songs-that-made-you/born-in-${birthYear}.html`;
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TOP10_KEY) || "[]") as LifeSong[];
+      if (Array.isArray(saved)) setLifeSongs(saved.slice(0, 10));
+    } catch {
+      setLifeSongs([]);
+    }
+    const shared = new URLSearchParams(window.location.search).get("top10");
+    if (!shared) return;
+    try {
+      const parsed = JSON.parse(decodeURIComponent(shared)) as LifeSong[];
+      if (Array.isArray(parsed) && parsed.length) setLifeSongs(parsed.slice(0, 10));
+    } catch {
+      setShareNote("That shared Top 10 link could not be read.");
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(TOP10_KEY, JSON.stringify(lifeSongs.slice(0, 10)));
+  }, [lifeSongs]);
+
+  const atlasPins = useMemo(() => {
+    const pins: AtlasPin[] = [];
+    if (tab === "places" && (atlasMode === "places" || atlasMode === "both")) {
+      for (const song of PLACE_SONGS) {
+        if (region !== "All" && song.region !== region) continue;
+        pins.push({ id: song.id, kind: "place", title: song.title, artist: song.artist, year: song.year, place: song.placeName, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId });
+      }
+    }
+    if (tab === "places" && (atlasMode === "birthplaces" || atlasMode === "both")) {
+      for (const artist of ARTIST_BIRTHPLACES) {
+        if (genre !== "All" && artist.genre !== genre) continue;
+        pins.push({ id: artist.id, kind: "birthplace", title: artist.signatureWork, artist: artist.artist, year: artist.birthYear, place: artist.birthplace, lat: artist.lat, lng: artist.lng, youtubeId: artist.youtubeId });
+      }
+    }
+    if (tab === "top10") {
+      lifeSongs.forEach((song, index) => {
+        if (song.lat === null || song.lng === null) return;
+        pins.push({ id: song.id, kind: "top10", title: song.title, artist: song.artist, year: song.year ?? 0, place: song.place, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId, rank: index + 1 });
+      });
+    }
+    if (!bufferCenter || (tab !== "places" && tab !== "top10")) return pins;
+    return pins
+      .map((pin) => ({ ...pin, distanceMi: milesBetween(bufferCenter.lat, bufferCenter.lng, pin.lat, pin.lng) }))
+      .filter((pin) => (pin.distanceMi ?? 0) <= bufferMiles)
+      .sort((a, b) => (a.distanceMi ?? 0) - (b.distanceMi ?? 0));
+  }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs]);
+
+  useEffect(() => {
+    onAtlasMapRef.current?.({
+      pins: tab === "places" || tab === "top10" ? atlasPins : [],
+      buffer: bufferCenter && bufferOn ? { ...bufferCenter, miles: bufferMiles } : null,
+      pickMode: bufferOn && (tab === "places" || tab === "top10"),
+    });
+  }, [atlasPins, bufferCenter, bufferMiles, bufferOn, tab]);
 
   async function loadNotes(title: string, artist: string, year: number | null) {
     const requestId = notesRequest.current + 1;
@@ -121,6 +211,53 @@ export function ListeningRoom({
       setContext(data);
       onContext(data, { title: song.title, artist: song.artist, videoId, cues: [] });
     }
+  }
+
+  function addLifeSong(song: LifeSong) {
+    setLifeSongs((current) => {
+      if (current.some((entry) => entry.id === song.id) || current.length >= 10) return current;
+      return [...current, song];
+    });
+  }
+
+  function lifeFromSelected(): LifeSong | null {
+    if (!selected) return null;
+    const birth = findBirthplace(selected.artist);
+    return {
+      id: selected.id,
+      title: selected.title,
+      artist: selected.artist,
+      year: selected.year || null,
+      place: birth?.birthplace ?? "",
+      note: "",
+      lat: birth?.lat ?? null,
+      lng: birth?.lng ?? null,
+      youtubeId: selected.videoId,
+    };
+  }
+
+  async function playAtlas(pin: AtlasPin) {
+    const song: MadeYouSong = {
+      id: pin.id,
+      year: pin.year,
+      rank: pin.rank ?? 0,
+      title: pin.title,
+      artist: pin.artist,
+      note: pin.place,
+      youtubeUrl: pin.youtubeId ? `https://www.youtube.com/watch?v=${pin.youtubeId}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${pin.title} ${pin.artist}`)}`,
+      videoId: pin.youtubeId,
+    };
+    setSelected(song);
+    setContext(null);
+    manualScroll.current = false;
+    void loadNotes(pin.title, pin.artist, pin.year || null);
+    onAtlasFocus?.(pin);
+    let videoId = pin.youtubeId;
+    if (!videoId) {
+      const video = await fetch(`/api/songs-that-made-you?title=${encodeURIComponent(pin.title)}&artist=${encodeURIComponent(pin.artist)}`).then((res) => res.json()).catch(() => null);
+      videoId = video?.videoId ?? null;
+    }
+    onContext(null, { title: pin.title, artist: pin.artist, videoId, cues: [] });
   }
 
   function pickPlacesSong(song: MediaItem) {
@@ -167,6 +304,8 @@ export function ListeningRoom({
         </div>
         <span className="listening-head-spacer" aria-hidden="true" />
       </div>
+      <div className="listening-picker">
+        <div className="listening-picker-controls">
       <div className="listening-tabs">
         {TABS.map((entry) => (
           <button
@@ -196,29 +335,132 @@ export function ListeningRoom({
           />
         </label>
       </div>
-      {tab === "places" ? (
-        <ul className="listening-playlist">
-          {placesSongs.map((song) => (
-            <li key={song.id}>
-              <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => pickPlacesSong(song)}>
-                <strong>{song.title}</strong>
-                <span>{song.date_label || song.capture_year} · lyric-stop song</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <ul className="listening-playlist">
-          {songs.map((song) => (
-            <li key={song.id}>
-              <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => void pickSong(song)}>
-                <strong>{song.title}</strong>
-                <span>{song.artist} · {song.year} · #{song.rank}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {tab === "places" && (
+        <div className="atlas-panel">
+          <div className="chip-row">
+            <button type="button" className={`chip ${atlasMode === "places" ? "on" : ""}`} onClick={() => setAtlasMode("places")}>Places in Songs ({PLACE_SONGS.length})</button>
+            <button type="button" className={`chip ${atlasMode === "birthplaces" ? "on" : ""}`} onClick={() => setAtlasMode("birthplaces")}>Artist Birthplaces ({ARTIST_BIRTHPLACES.length})</button>
+            <button type="button" className={`chip ${atlasMode === "both" ? "on" : ""}`} onClick={() => setAtlasMode("both")}>Both ({PLACE_SONGS.length + ARTIST_BIRTHPLACES.length})</button>
+          </div>
+          {(atlasMode === "places" || atlasMode === "both") && (
+            <div className="chip-row">
+              {["All", ...PLACE_REGIONS].map((entry) => (
+                <button key={entry} type="button" className={`chip ${region === entry ? "on" : ""}`} onClick={() => setRegion(entry)}>{entry}</button>
+              ))}
+            </div>
+          )}
+          {(atlasMode === "birthplaces" || atlasMode === "both") && (
+            <div className="chip-row">
+              {["All", ...ARTIST_GENRES].map((entry) => (
+                <button key={entry} type="button" className={`chip ${genre === entry ? "on" : ""}`} onClick={() => setGenre(entry)}>{entry}</button>
+              ))}
+            </div>
+          )}
+          <div className="atlas-buffer">
+            <button type="button" className={bufferOn ? "primary" : ""} onClick={() => setBufferOn((value) => !value)}>{bufferOn ? "Click Map to Set Buffer" : "Pick Location + Mile Buffer"}</button>
+            {[25, 50, 100, 250, 500].map((miles) => (
+              <button key={miles} type="button" className={`chip ${bufferMiles === miles ? "on" : ""}`} onClick={() => setBufferMiles(miles)}>{miles} mi</button>
+            ))}
+            <button type="button" onClick={() => { setBufferOn(false); onBufferClear?.(); }}>Clear</button>
+          </div>
+          {bufferCenter && <p className="help">{atlasPins.length} inside {bufferMiles} mi, nearest first</p>}
+        </div>
       )}
+      {tab === "top10" && (
+        <div className="atlas-panel">
+          <p className="help">{lifeSongs.length} of 10 songs saved on this device.</p>
+          <div className="top10-form">
+            <input placeholder="Title" value={customSong.title} onChange={(event) => setCustomSong((current) => ({ ...current, title: event.target.value }))} />
+            <input placeholder="Artist" value={customSong.artist} onChange={(event) => setCustomSong((current) => ({ ...current, artist: event.target.value }))} />
+            <input placeholder="Year" value={customSong.year} onChange={(event) => setCustomSong((current) => ({ ...current, year: event.target.value }))} />
+            <input placeholder="Place or city" value={customSong.place} onChange={(event) => setCustomSong((current) => ({ ...current, place: event.target.value }))} />
+            <input placeholder="Memory note" value={customSong.note} onChange={(event) => setCustomSong((current) => ({ ...current, note: event.target.value }))} />
+            <button type="button" className="primary" onClick={() => {
+              void (async () => {
+                if (!customSong.title.trim() || !customSong.artist.trim() || lifeSongs.length >= 10) return;
+                const birth = findBirthplace(customSong.artist);
+                const place = customSong.place.trim() || birth?.birthplace || "";
+                let lat = birth?.lat ?? null;
+                let lng = birth?.lng ?? null;
+                if ((lat === null || lng === null) && place) {
+                  const found = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(place)}`).then((res) => res.json()).catch(() => null);
+                  const row = Array.isArray(found) ? found[0] : null;
+                  if (row) {
+                    lat = Number(row.lat);
+                    lng = Number(row.lon);
+                  }
+                }
+                addLifeSong({
+                  id: `custom-${Date.now()}`,
+                  title: customSong.title.trim(),
+                  artist: customSong.artist.trim(),
+                  year: Number(customSong.year) || null,
+                  place,
+                  note: customSong.note.trim(),
+                  lat: Number.isFinite(lat) ? lat : null,
+                  lng: Number.isFinite(lng) ? lng : null,
+                  youtubeId: null,
+                });
+                setCustomSong({ title: "", artist: "", year: "", place: "", note: "" });
+              })();
+            }}>Add custom song</button>
+          </div>
+          <div className="row">
+            <button type="button" onClick={async () => {
+              const summary = lifeSongs.map((song, index) => `${index + 1}. ${song.title} — ${song.artist}${song.year ? ` (${song.year})` : ""}`).join("\n");
+              const link = `${window.location.origin}${window.location.pathname}?top10=${encodeURIComponent(JSON.stringify(lifeSongs))}`;
+              await navigator.clipboard.writeText(`${summary}\n${link}`);
+              setShareNote("Copied your Top 10 and share link.");
+            }}>Copy Shareable Link</button>
+            <button type="button" onClick={() => {
+              const summary = lifeSongs.map((song, index) => `${index + 1}. ${song.title} — ${song.artist}`).join(" · ");
+              window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`My Top 10 Songs of My Life: ${summary}`)}`, "_blank", "noopener,noreferrer");
+            }}>Share to X</button>
+          </div>
+          {shareNote && <p className="help">{shareNote}</p>}
+        </div>
+      )}
+        </div>
+        <div className="listening-picker-list">
+          {tab === "places" ? (
+            <ul className="listening-playlist atlas-list">
+              {atlasPins.map((pin) => (
+                <li key={pin.id}>
+                  <button type="button" className={selected?.id === pin.id ? "active" : ""} onClick={() => void playAtlas(pin)}>
+                    <strong>{pin.kind === "birthplace" ? pin.artist : pin.title}</strong>
+                    <span>{pin.kind === "birthplace" ? `${pin.place} · ${pin.year}` : `${pin.artist} · ${pin.place}`}{pin.distanceMi !== undefined ? ` · ${pin.distanceMi.toFixed(1)} mi` : ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : tab === "top10" ? (
+            <ul className="listening-playlist atlas-list">
+              {lifeSongs.map((song, index) => (
+                <li key={song.id} className="top10-row">
+                  <button type="button" onClick={() => void playAtlas({ id: song.id, kind: "top10", title: song.title, artist: song.artist, year: song.year ?? 0, place: song.place, lat: song.lat ?? 0, lng: song.lng ?? 0, youtubeId: song.youtubeId, rank: index + 1 })}>
+                    <strong>#{index + 1} {song.title}</strong>
+                    <span>{song.artist}{song.year ? ` · ${song.year}` : ""}{song.place ? ` · ${song.place}` : ""}</span>
+                  </button>
+                  <button type="button" onClick={() => setLifeSongs((current) => index === 0 ? current : current.map((entry, i) => i === index - 1 ? current[index] : i === index ? current[index - 1] : entry))}>Up</button>
+                  <button type="button" onClick={() => setLifeSongs((current) => index === current.length - 1 ? current : current.map((entry, i) => i === index + 1 ? current[index] : i === index ? current[index + 1] : entry))}>Down</button>
+                  <button type="button" onClick={() => setLifeSongs((current) => current.filter((entry) => entry.id !== song.id))}>Remove</button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="listening-playlist">
+              {songs.map((song) => (
+                <li key={song.id}>
+                  <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => void pickSong(song)}>
+                    <strong>{song.title}</strong>
+                    <span>{song.artist} · {song.year} · #{song.rank}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
       <div className="listening-stage">
         <div className="listening-player-col">
           <div className="listening-player">{player}</div>
@@ -228,6 +470,12 @@ export function ListeningRoom({
             <label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Auto-Scroll Liner Notes</label>
             {selected && (
               <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
+            )}
+            {selected && tab !== "top10" && (
+              <button type="button" onClick={() => {
+                const entry = lifeFromSelected();
+                if (entry) addLifeSong(entry);
+              }}>+ Add to My Top 10</button>
             )}
           </div>
           <p className="help">
@@ -263,7 +511,7 @@ export function ListeningRoom({
               </>
             )}
             {context?.hometown && <p className="help">{context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown"}: {context.hometown}</p>}
-            {tab !== "places" && yearData && (
+            {tab !== "places" && tab !== "top10" && yearData && (
               <details className="year-essay">
                 <summary>Born in {birthYear} · year essay</summary>
                 <p className="help">{yearData.theme} · {yearData.credit}{yearData.fallback ? " · sample fallback" : ""}</p>

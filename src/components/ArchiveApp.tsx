@@ -295,6 +295,10 @@ export function ArchiveApp() {
   const [exploreMediaTab, setExploreMediaTab] = useState<"all" | "photo" | "film" | "scan">("all");
   const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
   const [songMapCaption, setSongMapCaption] = useState("");
+  const [atlasPins, setAtlasPins] = useState<import("@/lib/music-atlas").AtlasPin[]>([]);
+  const [atlasBuffer, setAtlasBuffer] = useState<{ lat: number; lng: number; miles: number } | null>(null);
+  const [atlasPick, setAtlasPick] = useState(false);
+  const [atlasBufferCenter, setAtlasBufferCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [droneOn, setDroneOn] = useState(false);
   const [dronePoints, setDronePoints] = useState<GeoJSON.FeatureCollection | null>(null);
   const [droneTracks, setDroneTracks] = useState<GeoJSON.FeatureCollection | null>(null);
@@ -311,6 +315,8 @@ export function ArchiveApp() {
   });
   const [mmeSelectedId, setMmeSelectedId] = useState<string | null>(null);
   const [mmeOpacity, setMmeOpacity] = useState(0.85);
+  const [mmeDemMode, setMmeDemMode] = useState<"rgb" | "dem" | "both">("rgb");
+  const [mmeDemOpacity, setMmeDemOpacity] = useState(0.75);
   const [guidePreview, setGuidePreview] = useState<
     | { kind: "song"; id: string }
     | { kind: "story"; id: string }
@@ -1085,11 +1091,17 @@ export function ArchiveApp() {
   const selectedMme = mmeMaps.find((map) => map.map_id === mmeSelectedId) ?? null;
   const mmeOverlay = selectedMme?.bbox_wsen && mmeGates[selectedMme.review_gate] ? {
     bucket: selectedMme.tile_bucket,
+    demBucket: selectedMme.dem_bucket || selectedMme.tile_bucket,
     mapId: selectedMme.map_id,
     minzoom: selectedMme.min_zoom ?? 12,
     maxzoom: Math.min(selectedMme.max_zoom ?? 22, 22),
     opacity: mmeOpacity,
     bounds: selectedMme.bbox_wsen,
+    showRgb: mmeDemMode !== "dem" || !selectedMme.has_dem,
+    showDem: Boolean(selectedMme.has_dem && mmeDemMode !== "rgb"),
+    demMinzoom: selectedMme.dem_min_zoom ?? 12,
+    demMaxzoom: Math.min(selectedMme.dem_max_native_zoom ?? selectedMme.dem_max_zoom ?? 20, 22),
+    demOpacity: mmeDemOpacity,
   } : null;
 
   function selectMme(map: MmeMap) {
@@ -1335,6 +1347,9 @@ export function ArchiveApp() {
       {guideMode === "songs" && guideStepsOpen && songMapCaption && (
         <div className="song-map-caption">{songMapCaption}</div>
       )}
+      <a className="ltk-map-badge" href="https://www.ltkgisconsulting.com/" target="_blank" rel="noopener noreferrer" title="LTK GIS Consulting LLC">
+        <img src="/images/ltk-logo.svg" alt="LTK GIS Consulting LLC" />
+      </a>
       <MapView
         key={world}
         initialCenter={WORLD_CAMERAS[world].center}
@@ -1396,6 +1411,16 @@ export function ArchiveApp() {
         onDroneSelect={(id) => setDroneSelectedId(id)}
         mmeFootprints={mmeFootprints}
         mmeOverlay={mmeOverlay}
+        atlasPins={guideMode === "songs" && guideStepsOpen ? atlasPins : []}
+        atlasBuffer={guideMode === "songs" && guideStepsOpen ? atlasBuffer : null}
+        atlasPick={atlasPick}
+        onAtlasPick={(lat, lng) => setAtlasBufferCenter({ lat, lng })}
+        onAtlasSelect={(id) => {
+          const pin = atlasPins.find((entry) => entry.id === id);
+          if (!pin) return;
+          setSongMapCaption(pin.kind === "birthplace" ? `Artist birthplace: ${pin.place}` : pin.kind === "top10" ? `Top 10 place: ${pin.place || pin.title}` : `Place in song: ${pin.place}`);
+          setFocus({ center: [pin.lng, pin.lat], zoom: 6, nonce: Date.now() });
+        }}
         onMmeSelect={(id) => {
           const map = mmeMaps.find((entry) => entry.map_id === id);
           if (map) selectMme(map);
@@ -1562,12 +1587,21 @@ export function ArchiveApp() {
             setSongMapCaption(place ? `Place in song: ${place}` : "");
             if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 6, nonce: Date.now() });
           }}
+          bufferCenter={atlasBufferCenter}
+          onBufferClear={() => { setAtlasBufferCenter(null); setAtlasBuffer(null); setAtlasPick(false); }}
+          onAtlasMap={(state) => {
+            setAtlasPins(state.pins);
+            setAtlasBuffer(state.buffer);
+            setAtlasPick(state.pickMode);
+          }}
+          onAtlasFocus={(pin) => {
+            setSongMapCaption(pin.kind === "birthplace" ? `Artist birthplace: ${pin.place}` : pin.kind === "top10" ? `Top 10 place: ${pin.place || pin.title}` : `Place in song: ${pin.place}`);
+            setFocus({ center: [pin.lng, pin.lat], zoom: 6, nonce: Date.now() });
+          }}
           onContext={(context: SongContext | null, song) => {
             const pins: RelatedPlace[] = [];
             if (context?.hometown) {
               setSongMapCaption(`${context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown"}: ${context.hometown}`);
-            } else if (!context) {
-              setSongMapCaption("");
             }
             if (context?.hometown && context.hometownLat !== null && context.hometownLng !== null) {
               pins.push({ name: context.hometown, lat: context.hometownLat, lng: context.hometownLng, snippet: context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown" });
@@ -1640,6 +1674,10 @@ export function ArchiveApp() {
               selectedId={mmeSelectedId}
               opacity={mmeOpacity}
               onOpacity={setMmeOpacity}
+              demMode={mmeDemMode}
+              onDemMode={setMmeDemMode}
+              demOpacity={mmeDemOpacity}
+              onDemOpacity={setMmeDemOpacity}
               onSelect={selectMme}
               privateIncluded={mmePrivateIncluded}
             />
@@ -1832,10 +1870,6 @@ export function ArchiveApp() {
         <div className="masthead-title">
           <h1>Historical Earth Archive</h1>
           <p>From Street Corners to Deep Sky</p>
-          <a className="ltk-brand" href="https://www.ltkgisconsulting.com/" target="_blank" rel="noopener noreferrer" title="LTK GIS Consulting LLC">
-            <span>By</span>
-            <img src="/images/ltk-logo-reverse.svg" alt="LTK GIS Consulting LLC" />
-          </a>
         </div>
         <div className="masthead-worlds">
           <div className="world-switcher" role="group" aria-label="World switcher">
@@ -1994,6 +2028,10 @@ export function ArchiveApp() {
                 selectedId={mmeSelectedId}
                 opacity={mmeOpacity}
                 onOpacity={setMmeOpacity}
+                demMode={mmeDemMode}
+                onDemMode={setMmeDemMode}
+                demOpacity={mmeDemOpacity}
+                onDemOpacity={setMmeDemOpacity}
                 onSelect={selectMme}
                 privateIncluded={mmePrivateIncluded}
               />

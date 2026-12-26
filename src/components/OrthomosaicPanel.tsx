@@ -16,6 +16,10 @@ export function OrthomosaicPanel({
   selectedId,
   opacity,
   onOpacity,
+  demMode,
+  onDemMode,
+  demOpacity,
+  onDemOpacity,
   onSelect,
   privateIncluded,
 }: {
@@ -25,9 +29,14 @@ export function OrthomosaicPanel({
   selectedId: string | null;
   opacity: number;
   onOpacity: (value: number) => void;
+  demMode: "rgb" | "dem" | "both";
+  onDemMode: (mode: "rgb" | "dem" | "both") => void;
+  demOpacity: number;
+  onDemOpacity: (value: number) => void;
   onSelect: (map: MmeMap) => void;
   privateIncluded: boolean;
 }) {
+  const feet = (metres: number) => metres * 3.28084;
   const selected = maps.find((map) => map.map_id === selectedId) ?? null;
   return (
     <div className="mme-panel">
@@ -66,9 +75,32 @@ export function OrthomosaicPanel({
           <p className="help">{selected.date_taken || "Date unknown"} · {selected.source_images ?? "—"} source images</p>
           {selected.date_created && <p className="help">Processed {selected.date_created}</p>}
           {!selected.bounds && <p className="help">This mosaic has no map bounds, so it stays in the list only.</p>}
-          <label>Opacity
-            <input type="range" min={0} max={100} value={Math.round(opacity * 100)} onChange={(event) => onOpacity(Number(event.target.value) / 100)} />
-          </label>
+          {selected.has_dem && (
+            <div className="chip-row">
+              {([["rgb", "RGB Ortho"], ["dem", "Elevation DEM"], ["both", "Both"]] as const).map(([mode, label]) => (
+                <button key={mode} type="button" className={`chip ${demMode === mode ? "on" : ""}`} onClick={() => onDemMode(mode)}>{label}</button>
+              ))}
+            </div>
+          )}
+          {demMode !== "dem" && (
+            <label>RGB opacity
+              <input type="range" min={0} max={100} value={Math.round(opacity * 100)} onChange={(event) => onOpacity(Number(event.target.value) / 100)} />
+            </label>
+          )}
+          {selected.has_dem && demMode !== "rgb" && (
+            <>
+              <label>DEM opacity
+                <input type="range" min={0} max={100} value={Math.round(demOpacity * 100)} onChange={(event) => onDemOpacity(Number(event.target.value) / 100)} />
+              </label>
+              {selected.dem_min_elev !== null && selected.dem_max_elev !== null && (
+                <div className="dem-legend">
+                  <i style={{ background: `linear-gradient(90deg, ${selected.dem_colormap.map((color) => `#${color}`).join(", ") || "#1d4ed8, #facc15, #dc2626"})` }} />
+                  <span>{feet(selected.dem_min_elev).toFixed(0)} ft ({selected.dem_min_elev.toFixed(1)} m)</span>
+                  <span>{feet(selected.dem_max_elev).toFixed(0)} ft ({selected.dem_max_elev.toFixed(1)} m)</span>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

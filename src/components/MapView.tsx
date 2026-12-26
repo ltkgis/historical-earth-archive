@@ -14,6 +14,7 @@ import { supplyArcs } from "@/lib/supply";
 import type { SupplyChain } from "@/lib/types";
 import { filterByDate } from "@openhistoricalmap/maplibre-gl-dates";
 import { WarpedMapLayer } from "@allmaps/maplibre";
+import { bufferPolygon } from "@/lib/music-atlas";
 
 let worldProtocolReady = false;
 
@@ -430,6 +431,11 @@ export function MapView({
   mmeFootprints = null,
   mmeOverlay = null,
   onMmeSelect,
+  atlasPins = [],
+  atlasBuffer = null,
+  atlasPick = false,
+  onAtlasPick,
+  onAtlasSelect,
   osmOverlay = false,
   eventPins = [],
   selectedEventId = null,
@@ -500,8 +506,13 @@ export function MapView({
   droneSelectedId?: string | null;
   onDroneSelect?: (id: string) => void;
   mmeFootprints?: GeoJSON.FeatureCollection | null;
-  mmeOverlay?: { bucket: string; mapId: string; minzoom: number; maxzoom: number; opacity: number; bounds: [number, number, number, number] } | null;
+  mmeOverlay?: { bucket: string; demBucket: string; mapId: string; minzoom: number; maxzoom: number; opacity: number; bounds: [number, number, number, number]; showRgb: boolean; showDem: boolean; demMinzoom: number; demMaxzoom: number; demOpacity: number } | null;
   onMmeSelect?: (id: string) => void;
+  atlasPins?: { id: string; kind: string; title: string; artist: string; place: string; lat: number; lng: number; rank?: number }[];
+  atlasBuffer?: { lat: number; lng: number; miles: number } | null;
+  atlasPick?: boolean;
+  onAtlasPick?: (lat: number, lng: number) => void;
+  onAtlasSelect?: (id: string) => void;
   osmOverlay?: boolean;
   eventPins?: { id: string; title: string; lat: number; lon: number; color?: string }[];
   selectedEventId?: string | null;
@@ -583,6 +594,11 @@ export function MapView({
   const mmeFootprintsRef = useRef(mmeFootprints);
   const mmeOverlayRef = useRef(mmeOverlay);
   const onMmeSelectRef = useRef(onMmeSelect);
+  const atlasPinsRef = useRef(atlasPins);
+  const atlasBufferRef = useRef(atlasBuffer);
+  const atlasPickRef = useRef(atlasPick);
+  const onAtlasPickRef = useRef(onAtlasPick);
+  const onAtlasSelectRef = useRef(onAtlasSelect);
   const osmOverlayRef = useRef(osmOverlay);
   const eventPinsRef = useRef(eventPins);
   const selectedEventRef = useRef(selectedEventId);
@@ -634,6 +650,11 @@ export function MapView({
   mmeFootprintsRef.current = mmeFootprints;
   mmeOverlayRef.current = mmeOverlay;
   onMmeSelectRef.current = onMmeSelect;
+  atlasPinsRef.current = atlasPins;
+  atlasBufferRef.current = atlasBuffer;
+  atlasPickRef.current = atlasPick;
+  onAtlasPickRef.current = onAtlasPick;
+  onAtlasSelectRef.current = onAtlasSelect;
   osmOverlayRef.current = osmOverlay;
   eventPinsRef.current = eventPins;
   selectedEventRef.current = selectedEventId;
@@ -1506,37 +1527,102 @@ export function MapView({
       }
     }
 
-    const sourceId = "mme-ortho";
-    const layerId = "mme-ortho";
-    if (!overlay) {
-      if (map.getLayer(layerId)) map.removeLayer(layerId);
+    const overlayBounds = overlay?.bounds;
+    const syncRaster = (sourceId: string, tileUrl: string, minzoom: number, maxzoom: number, opacity: number, visible: boolean) => {
+      if (!visible) {
+        if (map.getLayer(sourceId)) map.removeLayer(sourceId);
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+        return;
+      }
+      const existing = map.getSource(sourceId) as { tiles?: string[] } | undefined;
+      if (existing && map.getLayer(sourceId) && existing.tiles?.[0] === tileUrl) {
+        map.setPaintProperty(sourceId, "raster-opacity", opacity);
+        return;
+      }
+      if (map.getLayer(sourceId)) map.removeLayer(sourceId);
       if (map.getSource(sourceId)) map.removeSource(sourceId);
+      map.addSource(sourceId, {
+        type: "raster",
+        tiles: [tileUrl],
+        tileSize: 256,
+        scheme: "tms",
+        minzoom,
+        maxzoom,
+        bounds: overlayBounds,
+        attribution: "Maps Made Easy orthomosaic",
+      });
+      map.addLayer({
+        id: sourceId,
+        type: "raster",
+        source: sourceId,
+        paint: { "raster-opacity": opacity },
+      });
+    };
+    if (!overlay) {
+      syncRaster("mme-ortho", "", 0, 0, 0, false);
+      syncRaster("mme-dem", "", 0, 0, 0, false);
       return;
     }
-    const existing = map.getSource(sourceId) as { tiles?: string[] } | undefined;
-    const tileUrl = `/api/mme-tile/${overlay.bucket}/${overlay.mapId}/{z}/{x}/{y}.png`;
-    if (existing && map.getLayer(layerId) && existing.tiles?.[0] === tileUrl) {
-      map.setPaintProperty(layerId, "raster-opacity", overlay.opacity);
-      return;
+    syncRaster("mme-ortho", `/api/mme-tile/${overlay.bucket}/${overlay.mapId}/{z}/{x}/{y}.png`, overlay.minzoom, overlay.maxzoom, overlay.opacity, overlay.showRgb);
+    syncRaster("mme-dem", `/api/mme-tile/${overlay.demBucket}/${overlay.mapId}/{z}/{x}/{y}.png?layer=dem`, overlay.demMinzoom, overlay.demMaxzoom, overlay.demOpacity, overlay.showDem);
+  };
+
+  const syncAtlas = (map: Map) => {
+    const pins = atlasPinsRef.current ?? [];
+    const buffer = atlasBufferRef.current;
+    const pinData: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: pins.map((pin) => ({
+        type: "Feature",
+        properties: { id: pin.id, kind: pin.kind, title: pin.title, artist: pin.artist, place: pin.place, rank: pin.rank ?? "" },
+        geometry: { type: "Point", coordinates: [pin.lng, pin.lat] },
+      })),
+    };
+    const pinSource = map.getSource("atlas-pins") as GeoJSONSource | undefined;
+    if (pinSource) pinSource.setData(pinData);
+    else {
+      map.addSource("atlas-pins", { type: "geojson", data: pinData });
+      map.addLayer({
+        id: "atlas-pins",
+        type: "circle",
+        source: "atlas-pins",
+        paint: {
+          "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, 6],
+          "circle-color": ["match", ["get", "kind"], "birthplace", "#0f766e", "top10", "#b45309", "#7C3AED"],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+      map.addLayer({
+        id: "atlas-labels",
+        type: "symbol",
+        source: "atlas-pins",
+        filter: ["==", ["get", "kind"], "top10"],
+        layout: { "text-field": ["to-string", ["get", "rank"]], "text-size": 11, "text-font": ["Open Sans Bold"] },
+        paint: { "text-color": "#ffffff" },
+      });
     }
-    if (map.getLayer(layerId)) map.removeLayer(layerId);
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-    map.addSource(sourceId, {
-      type: "raster",
-      tiles: [tileUrl],
-      tileSize: 256,
-      scheme: "tms",
-      minzoom: overlay.minzoom,
-      maxzoom: overlay.maxzoom,
-      bounds: overlay.bounds,
-      attribution: "Maps Made Easy orthomosaic",
-    });
-    map.addLayer({
-      id: layerId,
-      type: "raster",
-      source: sourceId,
-      paint: { "raster-opacity": overlay.opacity },
-    });
+    const bufferData: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: buffer ? [bufferPolygon(buffer.lat, buffer.lng, buffer.miles)] : [],
+    };
+    const bufferSource = map.getSource("atlas-buffer") as GeoJSONSource | undefined;
+    if (bufferSource) bufferSource.setData(bufferData);
+    else {
+      map.addSource("atlas-buffer", { type: "geojson", data: bufferData });
+      map.addLayer({
+        id: "atlas-buffer-fill",
+        type: "fill",
+        source: "atlas-buffer",
+        paint: { "fill-color": "#7C3AED", "fill-opacity": 0.12 },
+      });
+      map.addLayer({
+        id: "atlas-buffer-line",
+        type: "line",
+        source: "atlas-buffer",
+        paint: { "line-color": "#5b21b6", "line-width": 2 },
+      });
+    }
   };
 
   const syncAll = (map: Map) => {
@@ -1556,6 +1642,7 @@ export function MapView({
       syncPass6(map);
       syncDrones(map);
       syncMme(map);
+      syncAtlas(map);
       syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
@@ -1730,6 +1817,18 @@ export function MapView({
       if (placingRef.current) {
         onPlaceRef.current(event.lngLat.lat, event.lngLat.lng);
         return;
+      }
+      if (atlasPickRef.current) {
+        onAtlasPickRef.current?.(event.lngLat.lat, event.lngLat.lng);
+        return;
+      }
+      if (map.getLayer("atlas-pins")) {
+        const atlasHits = map.queryRenderedFeatures(event.point, { layers: ["atlas-pins", "atlas-labels"] });
+        const atlasId = atlasHits[0]?.properties?.id;
+        if (typeof atlasId === "string") {
+          onAtlasSelectRef.current?.(atlasId);
+          return;
+        }
       }
       if (drawingRouteRef.current) {
         onRoutePointRef.current(event.lngLat.lng, event.lngLat.lat);
@@ -2057,7 +2156,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho, dronePoints, droneTracks, droneSelectedId, mmeFootprints, mmeOverlay]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho, dronePoints, droneTracks, droneSelectedId, mmeFootprints, mmeOverlay, atlasPins, atlasBuffer]);
 
   useEffect(() => {
     const map = mapRef.current;

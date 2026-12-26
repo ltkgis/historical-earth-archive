@@ -29,6 +29,7 @@ const YEAR_MIN = 1928;
 const YEAR_MAX = 1996;
 const YEAR_HOST = "www.summitinnnm.com";
 const yearCache = new Map<number, { at: number; data: MadeYouYear }>();
+const topTenHtmlCache = new Map<string, { at: number; html: string }>();
 const videoCache = new Map<string, string | null>();
 
 export function isMadeYouYear(year: number) {
@@ -40,12 +41,28 @@ export function yearPageUrl(year: number) {
   return `https://${YEAR_HOST}/songs-that-made-you/born-in-${year}.html`;
 }
 
-function isAllowedYearUrl(year: number, href: string) {
+export function topTenPageUrl(year: number) {
+  if (!isMadeYouYear(year)) throw new Error("Year out of range");
+  if (year >= 1965 && year <= 1980) return `https://${YEAR_HOST}/songs-that-made-you/top-10s-born-in-${year}.html`;
+  if (year <= 1945) return `https://${YEAR_HOST}/songs-that-made-you/silent-generation-top-10s.html`;
+  if (year <= 1964) return `https://${YEAR_HOST}/songs-that-made-you/baby-boomers-top-10s.html`;
+  return `https://${YEAR_HOST}/songs-that-made-you/millennials-top-10s.html`;
+}
+
+function allowedPath(year: number, kind: "year" | "top10") {
+  if (kind === "year") return `/songs-that-made-you/born-in-${year}.html`;
+  if (year >= 1965 && year <= 1980) return `/songs-that-made-you/top-10s-born-in-${year}.html`;
+  if (year <= 1945) return "/songs-that-made-you/silent-generation-top-10s.html";
+  if (year <= 1964) return "/songs-that-made-you/baby-boomers-top-10s.html";
+  return "/songs-that-made-you/millennials-top-10s.html";
+}
+
+function isAllowedYearUrl(year: number, href: string, kind: "year" | "top10" = "year") {
   try {
     const url = new URL(href);
     return url.protocol === "https:"
       && url.hostname === YEAR_HOST
-      && url.pathname === `/songs-that-made-you/born-in-${year}.html`
+      && url.pathname === allowedPath(year, kind)
       && url.search === ""
       && url.hash === "";
   } catch {
@@ -117,6 +134,60 @@ function readingAfter(html: string, from: number) {
   const text = stripTags(match[1]);
   if (!text || /what your songs say/i.test(text) || /see the full top 10/i.test(text)) return "";
   return text;
+}
+
+function songFromParts(birthYear: number, year: number, rank: number, title: string, artist: string, href: string, note: string, offset: number): MadeYouSong | null {
+  if (!title || !artist) return null;
+  return {
+    id: `${birthYear}-${year}-${rank}-${offset}`,
+    year,
+    rank,
+    title,
+    artist,
+    note,
+    youtubeUrl: href || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${artist}`)}`,
+    videoId: href ? videoIdFromUrl(href) : null,
+  };
+}
+
+export function parseTopTenHtml(html: string, birthYear: number): MadeYouSong[] {
+  const songs: MadeYouSong[] = [];
+  if (birthYear >= 1965 && birthYear <= 1980) {
+    const yearPattern = /<h3><strong>(\d{4})<\/strong><\/h3>\s*<ol>([\s\S]*?)<\/ol>/gi;
+    let yearMatch: RegExpExecArray | null;
+    while ((yearMatch = yearPattern.exec(html))) {
+      const year = Number(yearMatch[1]);
+      const itemPattern = /<h4>\s*<a\b([^>]*)>([\s\S]*?)<\/a>\s*by\s*([\s\S]*?)<\/h4>/gi;
+      let item: RegExpExecArray | null;
+      let rank = 0;
+      while ((item = itemPattern.exec(yearMatch[2]))) {
+        rank += 1;
+        const song = songFromParts(birthYear, year, rank, stripTags(item[2]), stripTags(item[3]), youtubeHref(item[1]), "", songs.length);
+        if (song) songs.push(song);
+      }
+    }
+    return songs;
+  }
+
+  const start = html.search(new RegExp(`<h2>\\s*Born in ${birthYear}:\\s*The Top 10s\\s*</h2>`, "i"));
+  if (start < 0) return songs;
+  const rest = html.slice(start);
+  const next = rest.slice(4).search(/<h2>\s*Born in \d{4}:/i);
+  const section = next >= 0 ? rest.slice(0, next + 4) : rest;
+  const blockPattern = /<p><strong>(\d{4})<\/strong><br>([\s\S]*?)<\/p>/gi;
+  let block: RegExpExecArray | null;
+  while ((block = blockPattern.exec(section))) {
+    const year = Number(block[1]);
+    const itemPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>\s*by\s*([^<]+)/gi;
+    let item: RegExpExecArray | null;
+    let rank = 0;
+    while ((item = itemPattern.exec(block[2]))) {
+      rank += 1;
+      const song = songFromParts(birthYear, year, rank, stripTags(item[2]), stripTags(item[3]), youtubeHref(item[1]), "", songs.length);
+      if (song) songs.push(song);
+    }
+  }
+  return songs;
 }
 
 function songsFromHtml(html: string, birthYear: number, note: string, offset: number): MadeYouSong[] {
@@ -216,6 +287,36 @@ export async function resolveSongVideo(title: string, artist: string) {
   return resolveVideoId({ id: "", year: 0, rank: 0, title, artist, note: "", youtubeUrl, videoId: null });
 }
 
+function songKey(song: MadeYouSong) {
+  return `${song.year}|${song.title.toLowerCase()}|${song.artist.toLowerCase()}`;
+}
+
+function mergeWatchIds(topSongs: MadeYouSong[], yearSongs: MadeYouSong[]) {
+  const known = new Map(yearSongs.filter((song) => song.videoId).map((song) => [songKey(song), song]));
+  return topSongs.map((song) => {
+    const match = known.get(songKey(song));
+    if (!match?.videoId) return song;
+    return { ...song, videoId: match.videoId, youtubeUrl: match.youtubeUrl };
+  });
+}
+
+async function loadTopTenSongs(year: number) {
+  const topUrl = topTenPageUrl(year);
+  const cached = topTenHtmlCache.get(topUrl);
+  let html = cached && Date.now() - cached.at < 6 * 60 * 60_000 ? cached.html : "";
+  if (!html) {
+    const topResponse = await fetch(topUrl, {
+      headers: { "User-Agent": "HistoricalEarthArchive/1.0 (songs listening room)" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!topResponse.ok || !isAllowedYearUrl(year, topResponse.url || topUrl, "top10")) throw new Error("Top 10 page unavailable");
+    html = await topResponse.text();
+    topTenHtmlCache.set(topUrl, { at: Date.now(), html });
+  }
+  return parseTopTenHtml(html, year);
+}
+
 export async function loadMadeYouYear(year: number): Promise<MadeYouYear> {
   if (!isMadeYouYear(year)) return fallbackYear(YEAR_MIN);
   const hit = yearCache.get(year);
@@ -227,10 +328,17 @@ export async function loadMadeYouYear(year: number): Promise<MadeYouYear> {
       redirect: "follow",
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok || !isAllowedYearUrl(year, response.url || source)) throw new Error("Year page unavailable");
+    if (!response.ok || !isAllowedYearUrl(year, response.url || source, "year")) throw new Error("Year page unavailable");
     const parsed = parseMadeYouHtml(await response.text(), year);
     if (parsed.fallback || parsed.songs.length === 0) throw new Error("Year page had no songs");
-    const data = { ...parsed, songs: parsed.songs.slice(0, 40) };
+    let songs = parsed.songs;
+    try {
+      const topSongs = await loadTopTenSongs(year);
+      if (topSongs.length >= 10) songs = mergeWatchIds(topSongs, parsed.songs);
+    } catch {
+      songs = parsed.songs;
+    }
+    const data = { ...parsed, songs: songs.slice(0, 140) };
     yearCache.set(year, { at: Date.now(), data });
     return data;
   } catch {

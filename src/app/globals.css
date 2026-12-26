@@ -14,7 +14,7 @@
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
   --atlas: var(--font-atlas), "Palatino Linotype", Palatino, "Iowan Old Style", "Times New Roman", serif;
   --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
-  --header-offset: 216px;
+  --header-offset: 168px;
 }
 
 * { box-sizing: border-box; }
@@ -24,7 +24,7 @@ button { cursor: pointer; }
 a { color: var(--copper-dark); }
 
 .app-shell { position: relative; height: 100vh; overflow: hidden; }
-.app-shell.tools-hidden { --header-offset: 178px; }
+.app-shell.tools-hidden { --header-offset: 108px; }
 .map-root,
 .map-root.maplibregl-map {
   position: absolute;
@@ -76,6 +76,14 @@ a { color: var(--copper-dark); }
   text-decoration: none; font-size: 0.72rem; letter-spacing: 0.04em;
 }
 .ltk-brand img { display: block; height: 42px; width: auto; }
+.ltk-map-badge {
+  position: fixed; right: 42px; bottom: 4px; z-index: 8;
+  display: inline-flex; align-items: center; padding: 3px 6px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(215, 204, 182, 0.9);
+  box-shadow: var(--shadow); backdrop-filter: blur(6px);
+}
+.ltk-map-badge img { display: block; height: 22px; width: auto; }
 .ltk-brand-light { background: transparent; color: #111; margin: 0 0 8px; padding: 0; }
 .ltk-brand-light img { height: 36px; }
 .masthead-worlds {
@@ -1151,7 +1159,25 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .year-essay { margin-top: 10px; padding: 8px 10px; border: 1px solid #ddd6fe; border-radius: 8px; background: rgba(255,255,255,0.7); }
 .year-essay summary { cursor: pointer; font-weight: 700; }
 .listening-tabs button.on, .listening-playlist button.active { background: #7C3AED; color: white; border-color: #7C3AED; }
-.listening-playlist { list-style: none; margin: 8px 0; padding: 0; max-height: 132px; overflow: auto; flex: 0 0 auto; }
+.listening-picker {
+  display: grid; grid-template-columns: minmax(0, 0.48fr) minmax(0, 0.52fr);
+  gap: 10px; align-items: stretch; margin: 6px 0 8px; flex: 0 0 auto;
+}
+.listening-picker-controls { min-width: 0; max-height: 160px; overflow: auto; }
+.listening-picker-list { min-width: 0; }
+.listening-playlist { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow: auto; }
+.atlas-list { max-height: 150px; }
+.atlas-panel { display: grid; gap: 6px; }
+.atlas-buffer, .top10-form, .top10-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.top10-form input { min-width: 110px; flex: 1; }
+.top10-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 4px; align-items: center; }
+.top10-row button { width: auto; margin: 0; }
+.top10-row button:first-child { width: 100%; }
+.listening-player .song-miniplayer-bar strong { font-size: 20px; font-weight: 800; color: #fff; line-height: 1.15; }
+.listening-player .song-miniplayer-bar button,
+.listening-player .song-miniplayer-actions button {
+  font-size: 11px; padding: 2px 7px; border-radius: 999px; line-height: 1.2;
+}
 .listening-playlist button { width: 100%; text-align: left; display: grid; gap: 2px; margin-bottom: 4px; }
 .listening-stage {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1206,6 +1232,9 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .mme-list button.active { outline: 2px solid #0f766e; }
 .mme-readout { padding: 8px; border: 1px solid #0f766e; border-radius: 8px; background: #fff; }
 .mme-readout label { display: grid; gap: 4px; margin-top: 6px; }
+.dem-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; font-size: 0.75rem; }
+.dem-legend i { grid-column: 1 / -1; display: block; height: 10px; border-radius: 999px; border: 1px solid rgba(27, 23, 18, 0.2); }
+.dem-legend span:last-child { text-align: right; }
 .historic-maps-panel, .panel-gis, .pass4-panel.historic-maps-panel { border: 2px solid #2563EB; }
 .historic-maps-panel h2, .panel-gis h2 { color: #2563EB; }
 .raster-analogy { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
@@ -1215,6 +1244,8 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .listening-room { width: 100%; height: auto; bottom: 38%; overflow: auto; }
   .app-shell.listening .map-root { left: 0; top: 62%; width: 100%; height: 38%; }
   .listening-stage { grid-template-columns: 1fr; }
+  .listening-picker { grid-template-columns: 1fr; }
+  .listening-picker-controls, .listening-playlist, .atlas-list { max-height: 140px; }
   .listening-player-col { position: static; }
   .listening-notes { max-height: 28vh; }
   .listening-head-spacer { width: 0; }

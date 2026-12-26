@@ -15,4 +15,14 @@ export type MmeMap = {
   min_zoom: number | null;
   max_zoom: number | null;
   review_gate: MmeReviewGate;
+  has_dem: boolean;
+  dem_bucket: string | null;
+  dem_min_elev: number | null;
+  dem_max_elev: number | null;
+  dem_elev_units: string | null;
+  dem_min_zoom: number | null;
+  dem_max_zoom: number | null;
+  dem_max_native_zoom: number | null;
+  dem_colormap: string[];
+  dem_colormap_stops: number[];
 };

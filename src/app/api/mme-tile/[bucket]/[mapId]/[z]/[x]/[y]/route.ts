@@ -43,10 +43,12 @@ export async function GET(request: Request, context: { params: Promise<{ bucket:
     return Response.json({ error: "Unknown orthomosaic tile." }, { status: 400, headers: TILE_HEADERS });
   }
   const map = await findMmeMap(mapId);
-  if (!map || map.tile_bucket !== bucket) {
+  const layer = new URL(request.url).searchParams.get("layer") === "dem" ? "dem" : "rgb";
+  const bucketOk = map && (layer === "dem" ? map.has_dem && (map.dem_bucket === bucket || map.tile_bucket === bucket) : map.tile_bucket === bucket);
+  if (!map || !bucketOk) {
     return Response.json({ error: "Unknown orthomosaic tile." }, { status: 404, headers: TILE_HEADERS });
   }
-  const upstream = await fetch(mmeTileUrl(bucket, mapId, z, x, y), {
+  const upstream = await fetch(mmeTileUrl(bucket, mapId, z, x, y, layer), {
     headers: { "User-Agent": "HistoricalEarthArchive/1.0 (orthomosaic tile proxy)" },
     signal: AbortSignal.timeout(12000),
   });

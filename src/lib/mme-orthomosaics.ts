@@ -46,6 +46,16 @@ function parseMap(raw: unknown): MmeMap | null {
     min_zoom: asNumber(row.min_zoom),
     max_zoom: asNumber(row.max_zoom),
     review_gate: gate as MmeReviewGate,
+    has_dem: row.has_dem === true,
+    dem_bucket: typeof row.dem_bucket === "string" && BUCKET.test(row.dem_bucket) ? row.dem_bucket : null,
+    dem_min_elev: asNumber(row.dem_min_elev),
+    dem_max_elev: asNumber(row.dem_max_elev),
+    dem_elev_units: typeof row.dem_elev_units === "string" ? row.dem_elev_units : null,
+    dem_min_zoom: asNumber(row.dem_min_zoom),
+    dem_max_zoom: asNumber(row.dem_max_zoom),
+    dem_max_native_zoom: asNumber(row.dem_max_native_zoom),
+    dem_colormap: Array.isArray(row.dem_colormap) ? row.dem_colormap.filter((color): color is string => typeof color === "string") : [],
+    dem_colormap_stops: Array.isArray(row.dem_colormap_stops) ? row.dem_colormap_stops.filter((stop): stop is number => typeof stop === "number") : [],
   };
 }
 
@@ -85,8 +95,9 @@ export async function findMmeMap(mapId: string) {
   return maps.find((map) => map.map_id === mapId) ?? null;
 }
 
-export function mmeTileUrl(bucket: string, mapId: string, z: number, x: number, y: number) {
-  return `https://s3-us-west-1.amazonaws.com/${bucket}/${x}/${ACCOUNT_HASH}/${mapId}/${z}/${x}/${y}.png`;
+export function mmeTileUrl(bucket: string, mapId: string, z: number, x: number, y: number, layer: "rgb" | "dem" = "rgb") {
+  const file = layer === "dem" ? `${y}-dem.png` : `${y}.png`;
+  return `https://s3-us-west-1.amazonaws.com/${bucket}/${x}/${ACCOUNT_HASH}/${mapId}/${z}/${x}/${file}`;
 }
 
 export function isMmeBucket(bucket: string) {
