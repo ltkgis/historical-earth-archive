@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MapView, type MapFocus } from "./MapView";
+import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, type Basemap, type MapBounds, type MapFocus } from "./MapView";
 import { SUMMIT_COLLECTION_NAME } from "@/lib/summit-seed";
 import { GROK_BOT_PROMPT } from "@/lib/grok-prompt";
 import {
@@ -67,7 +67,15 @@ export function ArchiveApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ item: MediaItem; verifications: Verification[] } | null>(null);
   const [globe, setGlobe] = useState(false);
-  const [basemap, setBasemap] = useState<"satellite" | "streets" | "topo">("satellite");
+  const [basemap, setBasemap] = useState<Basemap>("us-aerial");
+  const [clusterPins, setClusterPins] = useState(true);
+  const [nlcdEnabled, setNlcdEnabled] = useState(false);
+  const [nlcdYear, setNlcdYear] = useState(2025);
+  const [nlcdOpacity, setNlcdOpacity] = useState(0.55);
+  const [mapZoom, setMapZoom] = useState(1.6);
+  const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
+  const [filterByView, setFilterByView] = useState(true);
+  const nlcdAvailable = mapZoom <= NLCD_MAX_ZOOM;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>({
     yearStart: 1826,
@@ -100,11 +108,31 @@ export function ArchiveApp() {
   const [takedownNote, setTakedownNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [photoZoom, setPhotoZoom] = useState(1);
 
   function closeModal() {
     setModal(null);
     setPlacing(false);
   }
+
+  useEffect(() => {
+    setLightboxOpen(false);
+    setPhotoZoom(1);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!lightboxOpen) setPhotoZoom(1);
+  }, [lightboxOpen]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxOpen]);
 
   function revealModalStatus() {
     requestAnimationFrame(() => {
@@ -161,9 +189,15 @@ export function ArchiveApp() {
       if (filters.categories.length && (!item.category || !filters.categories.includes(item.category))) return false;
       if (filters.contributor && item.contributor_name !== filters.contributor) return false;
       if (filters.collection && item.collection_name !== filters.collection) return false;
+      if (filterByView && mapBounds && !pinInBounds(item, mapBounds)) return false;
       return true;
     });
-  }, [items, filters]);
+  }, [items, filters, filterByView, mapBounds]);
+
+  const inViewItems = useMemo(
+    () => items.filter((item) => !mapBounds || pinInBounds(item, mapBounds)),
+    [items, mapBounds],
+  );
 
   function toggle(list: string[], value: string) {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -288,7 +322,7 @@ export function ArchiveApp() {
       (item) => item.collection_name === SUMMIT_COLLECTION_NAME && item.lat !== null && item.lon !== null,
     );
     setGlobe(false);
-    setBasemap("streets");
+    setBasemap("us-aerial");
     setSelectedId(null);
     setFiltersOpen(false);
     setFilters({
@@ -314,6 +348,16 @@ export function ArchiveApp() {
     });
   }
 
+  function zoomToSelected() {
+    if (!selected || selected.lat === null || selected.lon === null) return;
+    setGlobe(false);
+    setFocus({
+      center: [selected.lon, selected.lat],
+      zoom: 18,
+      nonce: Date.now(),
+    });
+  }
+
   function compareLinks(item: MediaItem) {
     if (item.lat === null || item.lon === null) return null;
     const heading = item.camera_heading_deg;
@@ -334,7 +378,7 @@ export function ArchiveApp() {
   const links = selected ? compareLinks(selected) : null;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${selected ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""}`}>
       <MapView
         items={visible}
         localGeojson={localGeojson}
@@ -342,6 +386,12 @@ export function ArchiveApp() {
         basemap={basemap}
         placing={placing}
         focus={focus}
+        clusterPins={clusterPins}
+        nlcdEnabled={nlcdEnabled && nlcdAvailable}
+        nlcdYear={nlcdYear}
+        nlcdOpacity={nlcdOpacity}
+        onZoom={setMapZoom}
+        onBounds={setMapBounds}
         onSelect={setSelectedId}
         onPlace={(lat, lon) => {
           setForm((prev) => ({ ...prev, lat: lat.toFixed(6), lon: lon.toFixed(6) }));
@@ -355,9 +405,10 @@ export function ArchiveApp() {
           <p>Worldwide historical photo and film GIS archive, 1826–present</p>
         </div>
         <div className="toolbar-actions">
-          <button className={basemap === "satellite" ? "active" : ""} onClick={() => setBasemap("satellite")}>Satellite</button>
-          <button className={basemap === "streets" ? "active" : ""} onClick={() => setBasemap("streets")}>Streets</button>
-          <button className={basemap === "topo" ? "active" : ""} onClick={() => setBasemap("topo")}>Topo</button>
+          {BASEMAPS.map((option) => (
+            <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => setBasemap(option.id)}>{option.label}</button>
+          ))}
+          <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
           <button className={globe ? "active" : ""} onClick={() => setGlobe((v) => !v)}>{globe ? "Globe on" : "3D globe"}</button>
           <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
           <button onClick={() => setFiltersOpen((v) => !v)}>Filters</button>
@@ -388,7 +439,11 @@ export function ArchiveApp() {
       {filtersOpen && (
         <aside className="panel">
           <h2>Filters</h2>
-          <p className="help">{visible.length} of {items.length} approved pins in view</p>
+          <label className="view-filter">
+            <input type="checkbox" checked={filterByView} onChange={(event) => setFilterByView(event.target.checked)} />
+            Filter by map view
+          </label>
+          <p className="help">{inViewItems.length} pins in map view · {visible.length} of {items.length} shown</p>
           {filters.contributor && (
             <p className="help">
               Contributor: {filters.contributor}{" "}
@@ -404,34 +459,70 @@ export function ArchiveApp() {
           <label>Category</label>
           <div className="chip-row">
             {CATEGORIES.map((category) => (
-              <button key={category.id} className={`chip ${filters.categories.includes(category.id) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label}</button>
+              <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
             ))}
           </div>
           <label>Subject tags</label>
           <div className="chip-row">
             {SUBJECT_TAGS.map((tag) => (
-              <button key={tag} className={`chip ${filters.tags.includes(tag) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, tags: toggle(f.tags, tag) }))}>{tag}</button>
+              <button key={tag} className={pillClass(filters.tags.includes(tag), countInView(inViewItems, (item) => item.subject_tags.includes(tag)))} onClick={() => setFilters((f) => ({ ...f, tags: toggle(f.tags, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.subject_tags.includes(tag))})</button>
             ))}
           </div>
           <label>Media type</label>
           <div className="chip-row">
             {["photo", "film_clip", "film_still"].map((tag) => (
-              <button key={tag} className={`chip ${filters.media.includes(tag) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, media: toggle(f.media, tag) }))}>{tag}</button>
+              <button key={tag} className={pillClass(filters.media.includes(tag), countInView(inViewItems, (item) => item.media_type === tag))} onClick={() => setFilters((f) => ({ ...f, media: toggle(f.media, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.media_type === tag)})</button>
             ))}
           </div>
           <label>Alteration</label>
           <div className="chip-row">
             {["unedited_scan", "restored", "ai_upscaled"].map((tag) => (
-              <button key={tag} className={`chip ${filters.alteration.includes(tag) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, alteration: toggle(f.alteration, tag) }))}>{tag}</button>
+              <button key={tag} className={pillClass(filters.alteration.includes(tag), countInView(inViewItems, (item) => item.alteration_flag === tag))} onClick={() => setFilters((f) => ({ ...f, alteration: toggle(f.alteration, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.alteration_flag === tag)})</button>
             ))}
           </div>
           <label>Verification</label>
           <div className="chip-row">
             {Object.keys(STATUS_LABEL).map((tag) => (
-              <button key={tag} className={`chip ${filters.status.includes(tag) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, status: toggle(f.status, tag) }))}>{STATUS_LABEL[tag]}</button>
+              <button key={tag} className={pillClass(filters.status.includes(tag), countInView(inViewItems, (item) => item.verification_status === tag))} onClick={() => setFilters((f) => ({ ...f, status: toggle(f.status, tag) }))}>{STATUS_LABEL[tag]} ({countInView(inViewItems, (item) => item.verification_status === tag)})</button>
             ))}
           </div>
+          <label>Pins in this view</label>
+          <ul className="pin-list">
+            {visible.map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => setSelectedId(item.id)}>{item.title}</button>
+              </li>
+            ))}
+          </ul>
         </aside>
+      )}
+
+      {nlcdAvailable && (
+        <div className="nlcd-panel">
+          <label className="nlcd-toggle">
+            <input type="checkbox" checked={nlcdEnabled} onChange={(event) => setNlcdEnabled(event.target.checked)} />
+            Annual NLCD Land Cover (30 m CONUS)
+          </label>
+          <label>
+            Year
+            <select value={nlcdYear} onChange={(event) => setNlcdYear(Number(event.target.value))}>
+              {NLCD_YEARS.map((year) => (
+                <option key={year} value={year}>{year}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Opacity {Math.round(nlcdOpacity * 100)}%
+            <input
+              type="range"
+              min={0.15}
+              max={0.9}
+              step={0.05}
+              value={nlcdOpacity}
+              onChange={(event) => setNlcdOpacity(Number(event.target.value))}
+            />
+          </label>
+        </div>
       )}
 
       <div className="legend">
@@ -448,7 +539,7 @@ export function ArchiveApp() {
           <input type="range" min={1826} max={NOW} value={filters.yearEnd} onChange={(e) => setFilters((f) => ({ ...f, yearEnd: Math.max(Number(e.target.value), f.yearStart) }))} />
           <div className="chip-row" style={{ marginTop: 6 }}>
             {CATEGORIES.map((category) => (
-              <button key={category.id} className={`chip ${filters.categories.includes(category.id) ? "on" : ""}`} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label}</button>
+              <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
             ))}
           </div>
         </div>
@@ -457,7 +548,12 @@ export function ArchiveApp() {
 
       {selected && (
         <aside className="drawer">
-          <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
+          <div className="drawer-actions">
+            <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
+            {selected.lat !== null && selected.lon !== null && (
+              <button className="primary" onClick={zoomToSelected}>Zoom to location</button>
+            )}
+          </div>
           <h2>{selected.title}</h2>
           {selected.description && <p className="help">{selected.description}</p>}
           <div className="credit">
@@ -468,7 +564,10 @@ export function ArchiveApp() {
           {selected.embed_url ? (
             <iframe src={selected.embed_url} title={selected.title} allow="fullscreen" />
           ) : selected.image_url ? (
-            <img src={selected.image_url} alt={selected.title} />
+            <button type="button" className="photo-enlarge" onClick={() => setLightboxOpen(true)}>
+              <img src={selected.image_url} alt={selected.title} />
+              <span className="photo-enlarge-cue">Click to enlarge</span>
+            </button>
           ) : null}
           <dl className="meta">
             <dt>Date</dt><dd>{selected.date_label || selected.capture_date}{selected.capture_date_end ? ` – ${selected.capture_date_end}` : ""} ({selected.date_precision})</dd>
@@ -517,6 +616,54 @@ export function ArchiveApp() {
             <button className="danger" onClick={sendTakedown}>Report / Copyright Takedown</button>
           </div>
         </aside>
+      )}
+
+      {lightboxOpen && selected?.image_url && (
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={selected.title}
+          onClick={() => setLightboxOpen(false)}
+        >
+          <button
+            type="button"
+            className="lightbox-close"
+            aria-label="Close enlarged photo"
+            onClick={() => setLightboxOpen(false)}
+          >
+            ×
+          </button>
+          <figure className="lightbox-figure" onClick={(event) => event.stopPropagation()}>
+            <div className="lightbox-zoom" onClick={(event) => event.stopPropagation()}>
+              <button type="button" onClick={() => setPhotoZoom((zoom) => Math.max(1, Number((zoom - 0.5).toFixed(1))))} aria-label="Zoom photo out">−</button>
+              <button type="button" onClick={() => setPhotoZoom((zoom) => Math.min(4, Number((zoom + 0.5).toFixed(1))))} aria-label="Zoom photo in">+</button>
+              <button type="button" onClick={() => setPhotoZoom(1)}>Reset</button>
+              <span>{photoZoom.toFixed(1)}×</span>
+            </div>
+            <div className="lightbox-stage">
+              <img
+                src={selected.image_url}
+                alt={selected.title}
+                style={{ width: photoZoom === 1 ? undefined : `${photoZoom * 100}%`, maxWidth: photoZoom === 1 ? "100%" : "none", maxHeight: photoZoom === 1 ? undefined : "none", cursor: photoZoom === 1 ? "zoom-in" : "zoom-out" }}
+                onClick={() => setPhotoZoom((zoom) => (zoom === 1 ? 2 : 1))}
+              />
+            </div>
+            <figcaption>
+              <strong>{selected.title}</strong>
+              <span>{selected.date_label || selected.capture_date || "Date unknown"}</span>
+              <span>
+                {selected.lat !== null && selected.lon !== null
+                  ? `${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`
+                  : "Location unplaced"}
+                {selected.collection_name ? ` · ${selected.collection_name}` : ""}
+              </span>
+              <span>
+                {selected.contributor_name} · {LICENSE_LABELS[selected.license]}
+              </span>
+            </figcaption>
+          </figure>
+        </div>
       )}
 
       {modal && (
@@ -729,4 +876,20 @@ function LegalFields({
       </label>
     </>
   );
+}
+
+function pinInBounds(item: MediaItem, bounds: MapBounds) {
+  if (item.lat === null || item.lon === null) return false;
+  if (item.lat < bounds.south || item.lat > bounds.north) return false;
+  if (bounds.west <= bounds.east) return item.lon >= bounds.west && item.lon <= bounds.east;
+  return item.lon >= bounds.west || item.lon <= bounds.east;
+}
+
+function countInView(items: MediaItem[], match: (item: MediaItem) => boolean) {
+  return items.reduce((total, item) => total + (match(item) ? 1 : 0), 0);
+}
+
+function pillClass(selected: boolean, count: number) {
+  const tone = count <= 0 ? "pill-red" : count <= 2 ? "pill-yellow" : "pill-green";
+  return `chip ${tone} ${selected ? "on" : ""}`;
 }

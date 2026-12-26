@@ -4,7 +4,10 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 
 ## What is public
 
-- Interactive map, filters, time slider, then-versus-now drawer
+- Interactive map, filters, time slider, then-versus-now drawer, click-to-enlarge photo lightbox, and a Filter by map view control whose pills turn green, yellow, or red from the in-view pin count
+- Full-bleed map canvas with semi-transparent frosted panels for the filter list, photo detail, toolbar, timeline, and map controls
+- Free basemaps: US High-Res Aerial (USGS imagery over global satellite), USGS Imagery + Topo, USGS Topo, Global Satellite, and OpenStreetMap
+- Optional Annual NLCD land cover overlay for regional zooms, plus a scale bar, north arrow, and pin clustering
 - Contributor credit and honor roll
 - Digitize guide and batch GeoJSON contribution
 - `GET /api/items.geojson`, `/api/items.kml`, and `/api/items.csv` for QGIS, ArcGIS, Google Earth, and Python
