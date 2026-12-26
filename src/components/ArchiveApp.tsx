@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnchoredMenu, ToolbarDropdown } from "./AnchoredMenu";
 import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, ORTHO_LAYERS, type Basemap, type MapBounds, type MapFocus, type MapViewState, type OrthoLayer } from "./MapView";
 import {
   MORE_WORLDS,
@@ -197,6 +198,9 @@ export function ArchiveApp() {
   const [landmarkLabels, setLandmarkLabels] = useState(true);
   const [marsShade, setMarsShade] = useState(false);
   const [toolbarMenu, setToolbarMenu] = useState<"basemaps" | "orthos" | "collections" | "tools" | null>(null);
+  const moreWorldsRef = useRef<HTMLButtonElement>(null);
+  const closeToolbarMenu = useCallback(() => setToolbarMenu(null), []);
+  const closeMoreWorlds = useCallback(() => setMoreWorldsOpen(false), []);
   const [detailTab, setDetailTab] = useState<"info" | "walkthrough" | "grok">("info");
   const [matterportFull, setMatterportFull] = useState(false);
   const [ortho, setOrtho] = useState<OrthoLayer>("none");
@@ -1101,7 +1105,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""}`}>
+    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1306,6 +1310,23 @@ export function ArchiveApp() {
           ohmOn={ohmOn}
           onOhm={setOhmOn}
           onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
+          rasters={{
+            ortho: ortho !== "none",
+            htmc: htmcOn,
+            lidar: lidarOn,
+            nlcd: nlcdEnabled,
+            iiif: Boolean(iiifUrl),
+          }}
+          onToggleRaster={(id) => {
+            if (id === "ortho") setOrtho((value) => value === "none" ? "swiss" : "none");
+            if (id === "htmc") setHtmcOn((value) => !value);
+            if (id === "lidar") setLidarOn((value) => !value);
+            if (id === "nlcd") setNlcdEnabled((value) => !value);
+            if (id === "iiif") {
+              if (iiifUrl) setIiifUrl("");
+              else setPass4Panel("maps");
+            }
+          }}
         />
       )}
       {guideMode === "worlds" && <WorldsExplorer world={world} onWorld={(next) => switchWorld(next)} />}
@@ -1407,54 +1428,56 @@ export function ArchiveApp() {
         </div>
       )}
 
-      <div className={`toolbar ${toolbarCollapsed ? "is-collapsed" : ""}`}>
-        <div className="brand">
-          <h1>{world === "earth" ? "Historical Earth Archive" : `Historical Earth Archive · ${worldLabel(world)}`}</h1>
-          <p>{world === "earth" ? "From Street Corners to Deep Sky" : world === "sky" ? "From Street Corners to Deep Sky · night sky" : `${worldLabel(world)} globe · free NASA / USGS imagery`}</p>
+      <div className={`toolbar masthead ${toolbarCollapsed ? "is-collapsed" : ""}`}>
+        <div className="masthead-title">
+          <h1>Historical Earth Archive</h1>
+          <p>From Street Corners to Deep Sky</p>
+        </div>
+        <div className="masthead-worlds">
           <div className="world-switcher" role="group" aria-label="World switcher">
             {PRIMARY_WORLDS.map((option) => (
-              <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
+              <button key={option.id} type="button" data-world={option.id} className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
             ))}
             <div className="more-worlds">
-              <button type="button" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More Worlds ▾</button>
-              {moreWorldsOpen && (
-                <div className="more-worlds-menu">
-                  {MORE_WORLDS.map((option) => (
-                    <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
-                  ))}
-                </div>
-              )}
+              <button ref={moreWorldsRef} type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) || moreWorldsOpen ? "active" : ""} aria-expanded={moreWorldsOpen} aria-haspopup="menu" onClick={() => setMoreWorldsOpen((value) => !value)}>More Worlds ▾</button>
+              <AnchoredMenu open={moreWorldsOpen && !phone} anchorRef={moreWorldsRef} onClose={closeMoreWorlds} className="more-worlds-menu">
+                {MORE_WORLDS.map((option) => (
+                  <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
+                ))}
+              </AnchoredMenu>
             </div>
           </div>
-          <button type="button" className="panel-collapse" onClick={() => setToolbarCollapsed((value) => !value)}>
+          <button type="button" className="tools-toggle" onClick={() => { setToolbarCollapsed((value) => !value); setToolbarMenu(null); setMoreWorldsOpen(false); }}>
             {toolbarCollapsed ? "Show tools" : "Hide tools"}
           </button>
         </div>
         {!toolbarCollapsed && (
           <div className="toolbar-actions">
             {world === "earth" && (
-              <div className="toolbar-menu">
-                <button type="button" className={toolbarMenu === "basemaps" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "basemaps" ? null : "basemaps")}>Basemaps ▾</button>
-                {toolbarMenu === "basemaps" && (
-                  <div className="toolbar-menu-panel">
-                    {BASEMAPS.map((option) => (
-                      <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => { setBasemap(option.id); setToolbarMenu(null); }}>{option.label}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ToolbarDropdown
+                open={toolbarMenu === "basemaps"}
+                label="Basemaps ▾"
+                active={toolbarMenu === "basemaps"}
+                onToggle={() => setToolbarMenu((value) => value === "basemaps" ? null : "basemaps")}
+                onClose={closeToolbarMenu}
+              >
+                {BASEMAPS.map((option) => (
+                  <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => { setBasemap(option.id); setToolbarMenu(null); }}>{option.label}</button>
+                ))}
+              </ToolbarDropdown>
             )}
             {world === "earth" && (
-              <div className="toolbar-menu">
-                <button type="button" className={toolbarMenu === "orthos" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "orthos" ? null : "orthos")}>Regional Orthos ▾</button>
-                {toolbarMenu === "orthos" && (
-                  <div className="toolbar-menu-panel">
-                    {ORTHO_LAYERS.map((option) => (
-                      <button key={option.id} className={ortho === option.id ? "active" : ""} onClick={() => { chooseOrtho(option.id); setToolbarMenu(null); }}>{option.label}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ToolbarDropdown
+                open={toolbarMenu === "orthos"}
+                label="Regional Orthos ▾"
+                active={toolbarMenu === "orthos"}
+                onToggle={() => setToolbarMenu((value) => value === "orthos" ? null : "orthos")}
+                onClose={closeToolbarMenu}
+              >
+                {ORTHO_LAYERS.map((option) => (
+                  <button key={option.id} className={ortho === option.id ? "active" : ""} onClick={() => { chooseOrtho(option.id); setToolbarMenu(null); }}>{option.label}</button>
+                ))}
+              </ToolbarDropdown>
             )}
             {world === "sky" && (
               <>
@@ -1469,44 +1492,48 @@ export function ArchiveApp() {
             {world !== "earth" && (
               <button type="button" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>Return to Earth</button>
             )}
-            <div className="toolbar-menu">
-              <button type="button" className={toolbarMenu === "collections" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "collections" ? null : "collections")}>Collections ▾</button>
-              {toolbarMenu === "collections" && (
-                <div className="toolbar-menu-panel">
-                  <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={() => { jumpToSummitCollection(); setToolbarMenu(null); }}>Summit Inn / Cloudcroft</button>
-                  <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
-                  <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
-                  <button className={savedOpen ? "active" : ""} onClick={() => { setSavedOpen((value) => !value); setToolbarMenu(null); }}>Saved</button>
-                </div>
-              )}
-            </div>
-            {(guideMode === "gis" || guideMode === "all") && <div className="toolbar-menu">
-              <button type="button" className={toolbarMenu === "tools" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "tools" ? null : "tools")}>GIS Tools ▾</button>
-              {toolbarMenu === "tools" && (
-                <div className="toolbar-menu-panel">
-                  <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-                  <button className={landmarkLabels ? "active" : ""} onClick={() => setLandmarkLabels((value) => !value)}>Landmark Labels</button>
-                  {world === "earth" && <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
-                  {world === "earth" && <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
-                  {world === "earth" && <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
-                  <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); setToolbarMenu(null); }}>Measure</button>
-                  <button onClick={() => { setPrintOpen(true); setToolbarMenu(null); }}>Print PDF</button>
-                  <button onClick={() => { setShareOpen(true); setToolbarMenu(null); }}>Share</button>
-                  <button onClick={() => { setModal("gis"); setToolbarMenu(null); }}>Use in GIS</button>
-                  <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
-                  <label className="ghost file-pick">
-                    Overlay Local GeoJSON (Private)
-                    <input type="file" accept=".geojson,application/geo+json,application/json" hidden onChange={async (event) => {
-                      const file = event.target.files?.[0];
-                      if (!file) return;
-                      const text = await file.text();
-                      setLocalGeojson(JSON.parse(text) as { type: string; features?: unknown[] });
-                      setToolbarMenu(null);
-                    }} />
-                  </label>
-                </div>
-              )}
-            </div>}
+            <ToolbarDropdown
+              open={toolbarMenu === "collections"}
+              label="Collections ▾"
+              active={toolbarMenu === "collections"}
+              onToggle={() => setToolbarMenu((value) => value === "collections" ? null : "collections")}
+              onClose={closeToolbarMenu}
+            >
+              <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={() => { jumpToSummitCollection(); setToolbarMenu(null); }}>Summit Inn / Cloudcroft</button>
+              <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
+              <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
+              <button className={savedOpen ? "active" : ""} onClick={() => { setSavedOpen((value) => !value); setToolbarMenu(null); }}>Saved</button>
+            </ToolbarDropdown>
+            {(guideMode === "gis" || guideMode === "all") && (
+              <ToolbarDropdown
+                open={toolbarMenu === "tools"}
+                label="GIS Tools ▾"
+                active={toolbarMenu === "tools"}
+                onToggle={() => setToolbarMenu((value) => value === "tools" ? null : "tools")}
+                onClose={closeToolbarMenu}
+              >
+                <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
+                <button className={landmarkLabels ? "active" : ""} onClick={() => setLandmarkLabels((value) => !value)}>Landmark Labels</button>
+                {world === "earth" && <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
+                {world === "earth" && <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
+                {world === "earth" && <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
+                <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); setToolbarMenu(null); }}>Measure</button>
+                <button onClick={() => { setPrintOpen(true); setToolbarMenu(null); }}>Print PDF</button>
+                <button onClick={() => { setShareOpen(true); setToolbarMenu(null); }}>Share</button>
+                <button onClick={() => { setModal("gis"); setToolbarMenu(null); }}>Use in GIS</button>
+                <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
+                <label className="ghost file-pick">
+                  Overlay Local GeoJSON (Private)
+                  <input type="file" accept=".geojson,application/geo+json,application/json" hidden onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    const text = await file.text();
+                    setLocalGeojson(JSON.parse(text) as { type: string; features?: unknown[] });
+                    setToolbarMenu(null);
+                  }} />
+                </label>
+              </ToolbarDropdown>
+            )}
             {guideMode && guideMode !== "all" && (
               <button type="button" className="home-map" onClick={() => {
                 setGuideMode(null);
@@ -1566,9 +1593,9 @@ export function ArchiveApp() {
 
       <div className="phone-worlds" role="group" aria-label="World switcher">
         {PRIMARY_WORLDS.map((option) => (
-          <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.id === "sky" ? "Sky" : option.label}</button>
+          <button key={option.id} type="button" data-world={option.id} className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.id === "sky" ? "Sky" : option.label}</button>
         ))}
-        <button type="button" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
+        <button type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
       </div>
       {moreWorldsOpen && phone && (
         <div className="phone-sheet more-worlds-sheet">
@@ -1760,10 +1787,6 @@ export function ArchiveApp() {
             ))}
           </ul>
         </aside>
-      )}
-
-      {filtersCollapsed && !phone && (
-        <button type="button" className="restore-chip restore-filters" onClick={() => setFiltersCollapsed(false)}>Filters</button>
       )}
 
       {(guideMode === "gis" || guideMode === "all") && world === "earth" && nlcdAvailable && !phone && !nlcdCollapsed && (
@@ -2570,7 +2593,7 @@ export function ArchiveApp() {
       )}
 
       {linkedPlace && (
-        <div className="saved-panel linked-place-card" style={{ top: savedOpen ? 520 : 168, left: filtersOpen && !filtersCollapsed && !phone ? 310 : 14 }}>
+        <div className="saved-panel linked-place-card" style={{ top: savedOpen ? 560 : 196, left: filtersOpen && !filtersCollapsed && !phone ? 310 : 14 }}>
           <button type="button" className="panel-collapse" onClick={() => setLinkedPlace(null)}>Close</button>
           <h2>{linkedPlace.name}</h2>
           {linkedPlace.snippet && <p className="help">{linkedPlace.snippet}</p>}

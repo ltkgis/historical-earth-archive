@@ -1,5 +1,14 @@
 import type { Metadata } from "next";
+import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
+
+const atlas = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-atlas",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Historical Earth Archive",
@@ -9,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={atlas.variable}>
       <head>
         <meta property="og:title" content="Historical Earth Archive" />
         <meta property="og:image" content="/og.jpg" />

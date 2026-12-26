@@ -41,13 +41,43 @@ export const VECTOR_LAYERS: VectorLayerDef[] = [
 ];
 
 export const RASTER_LAYER_LABELS = [
-  { id: "basemap", label: "Earth basemap imagery", kind: "raster" as const },
-  { id: "ortho", label: "Regional orthophotos", kind: "raster" as const },
-  { id: "htmc", label: "USGS Historical Topographic Maps", kind: "raster" as const },
-  { id: "lidar", label: "USGS 3DEP Bare-Earth LiDAR", kind: "raster" as const },
-  { id: "nlcd", label: "NLCD land cover", kind: "raster" as const },
-  { id: "iiif", label: "Allmaps / IIIF historic overlay", kind: "raster" as const },
+  { id: "basemap", label: "Earth basemap imagery", kind: "raster" as const, swatch: "raster", legend: "Imagery tiles under the archive pins · Esri, USGS, or OpenStreetMap" },
+  { id: "ortho", label: "Regional orthophotos", kind: "raster" as const, swatch: "raster", legend: "High-resolution aerial tiles for selected regions · public ortho services" },
+  { id: "htmc", label: "USGS Historical Topographic Maps", kind: "raster" as const, swatch: "raster-topo", legend: "Historic USGS topo sheets · USGS Historical Topographic Map Collection" },
+  { id: "lidar", label: "USGS 3DEP Bare-Earth LiDAR", kind: "raster" as const, swatch: "raster-lidar", legend: "Bare-earth hillshade, slope, or gray relief · USGS National Map 3DEP" },
+  { id: "nlcd", label: "NLCD land cover", kind: "raster" as const, swatch: "raster", legend: "Annual land-cover classes · USGS / MRLC National Land Cover Database" },
+  { id: "iiif", label: "Allmaps / IIIF historic overlay", kind: "raster" as const, swatch: "raster-topo", legend: "Georeferenced historic map image · Allmaps and the IIIF source" },
 ];
+
+export const VECTOR_SWATCH: Record<VectorLayerId, string> = {
+  "us-states": "polygon",
+  "us-counties": "polygon",
+  "pad-us": "polygon-green",
+  nhd: "line",
+  "us-rail": "line-rail",
+  nrhp: "point",
+  "us-faults": "line-fault",
+  "osm-overlays": "polygon",
+  "ohm-timeline": "line",
+  "natural-earth": "polygon",
+  tectonic: "line-plate",
+  unesco: "point-unesco",
+};
+
+export const VECTOR_LEGEND: Record<VectorLayerId, string> = {
+  "us-states": "Cream fill, dark outline · U.S. Census Bureau TIGERweb",
+  "us-counties": "Cream fill, dark outline, from zoom 5 · U.S. Census Bureau TIGERweb",
+  "pad-us": "Green protected-area polygons · USGS PAD-US",
+  nhd: "Blue river and stream lines · USGS National Hydrography Dataset",
+  "us-rail": "Dashed rail lines · Bureau of Transportation Statistics",
+  nrhp: "Gold landmark markers · National Park Service National Register",
+  "us-faults": "Brown fault traces · USGS Quaternary Fault and Fold Database",
+  "osm-overlays": "Water fills and boundary lines · OpenFreeMap © OpenStreetMap",
+  "ohm-timeline": "Historic boundary and feature lines · OpenHistoricalMap",
+  "natural-earth": "Country outlines, rivers, and places · Natural Earth",
+  tectonic: "Dashed plate boundaries and volcano markers · PB2002 and Smithsonian GVP",
+  unesco: "Blue heritage markers · UNESCO World Heritage Centre",
+};
 
 export function isVectorLayerId(value: string): value is VectorLayerId {
   return VECTOR_LAYERS.some((layer) => layer.id === value);

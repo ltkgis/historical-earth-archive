@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isStoryMapItem, isSubstackStory } from "@/lib/stories";
-import { RASTER_LAYER_LABELS, VECTOR_LAYERS, type VectorLayerId } from "@/lib/vector-layers";
+import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
 import { downloadIcs, type CommunityEvent } from "@/lib/events";
 import { DEFAULT_CATEGORIES, emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import stateStats from "@/lib/state-stats.json";
@@ -67,6 +67,41 @@ export function StoriesShelf({ items }: { items: MediaItem[] }) {
   );
 }
 
+function LayerTocRow({
+  checked,
+  disabled,
+  onToggle,
+  swatch,
+  label,
+  kind,
+  legend,
+  error,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onToggle?: () => void;
+  swatch: string;
+  label: string;
+  kind: "raster" | "vector";
+  legend: string;
+  error?: string;
+}) {
+  const [infoOpen, setInfoOpen] = useState(false);
+  return (
+    <div className="layer-toc">
+      <div className="layer-row">
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onToggle?.()} aria-label={label} />
+        <span className={`layer-swatch ${swatch}`} aria-hidden="true" />
+        <span className="layer-name">{label}</span>
+        <span className={`badge ${kind}`}>{kind === "raster" ? "RASTER" : "VECTOR"}</span>
+        <button type="button" className="layer-info" aria-expanded={infoOpen} aria-label={`${label} legend`} onClick={() => setInfoOpen((value) => !value)}>i</button>
+      </div>
+      {(checked || infoOpen) && <p className="layer-legend">{legend}</p>}
+      {error && <p className="help">{error}</p>}
+    </div>
+  );
+}
+
 export function LayerManager({
   filter,
   onFilter,
@@ -75,6 +110,8 @@ export function LayerManager({
   errors,
   ohmOn,
   onOhm,
+  rasters,
+  onToggleRaster,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -83,6 +120,8 @@ export function LayerManager({
   errors: Record<string, string>;
   ohmOn: boolean;
   onOhm: (value: boolean) => void;
+  rasters: Record<string, boolean>;
+  onToggleRaster: (id: string) => void;
 }) {
   return (
     <section className="mode-panel panel-gis">
@@ -93,18 +132,28 @@ export function LayerManager({
         ))}
       </div>
       {filter !== "vector" && RASTER_LAYER_LABELS.map((layer) => (
-        <p key={layer.id} className="layer-row"><span className="badge raster">RASTER</span> {layer.label}</p>
+        <LayerTocRow
+          key={layer.id}
+          checked={layer.id === "basemap" ? true : Boolean(rasters[layer.id])}
+          disabled={layer.id === "basemap"}
+          onToggle={() => onToggleRaster(layer.id)}
+          swatch={layer.swatch}
+          label={layer.label}
+          kind="raster"
+          legend={layer.legend}
+        />
       ))}
       {filter !== "raster" && VECTOR_LAYERS.map((layer) => (
-        <label key={layer.id} className="layer-row">
-          <input
-            type="checkbox"
-            checked={layer.id === "ohm-timeline" ? ohmOn : vectors.includes(layer.id)}
-            onChange={() => layer.id === "ohm-timeline" ? onOhm(!ohmOn) : onToggleVector(layer.id)}
-          />
-          <span className="badge vector">VECTOR</span> {layer.label}
-          {errors[layer.id] && <span className="help"> {errors[layer.id]}</span>}
-        </label>
+        <LayerTocRow
+          key={layer.id}
+          checked={layer.id === "ohm-timeline" ? ohmOn : vectors.includes(layer.id)}
+          onToggle={() => layer.id === "ohm-timeline" ? onOhm(!ohmOn) : onToggleVector(layer.id)}
+          swatch={VECTOR_SWATCH[layer.id]}
+          label={layer.label}
+          kind="vector"
+          legend={VECTOR_LEGEND[layer.id]}
+          error={errors[layer.id]}
+        />
       ))}
       <p className="help">Click a vector feature for its attributes, then View Archive Pins Nearby.</p>
     </section>
