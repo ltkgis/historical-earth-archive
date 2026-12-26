@@ -231,20 +231,29 @@ a { color: var(--copper-dark); }
 .cluster-popover li span { color: var(--ink-soft); white-space: nowrap; }
 .carto-scale {
   position: absolute; right: 12px; bottom: 256px; z-index: 5;
-  padding: 4px 6px 3px; pointer-events: none;
+  padding: 5px 16px 4px; pointer-events: none;
   background: rgba(246, 240, 228, 0.9); border: 1px solid rgba(27, 23, 18, 0.55);
   box-shadow: var(--shadow);
 }
 .carto-scale-bar {
-  display: flex; height: 10px; border: 1.5px solid #1b1712; background: #f6f0e4;
+  position: relative; display: flex; height: 10px; border: 1.5px solid #1b1712; background: #f6f0e4;
 }
-.carto-scale-bar i { flex: 1; border-right: 1px solid #1b1712; }
+.carto-scale-bar i { flex: 1; }
 .carto-scale-bar i:nth-child(odd) { background: #1b1712; }
-.carto-scale-bar i:last-child { border-right: 0; }
+.carto-scale-bar b {
+  position: absolute; top: 100%; width: 1.5px; background: #1b1712; transform: translateX(-50%);
+}
+.carto-scale-bar b.major { height: 8px; }
+.carto-scale-bar b.minor { height: 5px; }
 .carto-scale-labels {
-  display: flex; justify-content: space-between; margin-top: 2px;
+  position: relative; height: 14px; margin-top: 9px;
   font-size: 0.66rem; font-weight: 700; color: #1b1712;
 }
+.carto-scale-labels span { position: absolute; top: 0; white-space: nowrap; }
+.carto-scale-labels .start { left: 0; transform: translateX(-50%); }
+.carto-scale-labels .mid { left: 50%; transform: translateX(-50%); }
+.carto-scale-labels .end { left: 100%; transform: translateX(-50%); }
+.carto-scale { min-width: 144px; }
 .app-shell.drawer-open .carto-scale { right: 456px; }
 .north-arrow {
   position: absolute; right: 14px; bottom: 188px; z-index: 4;

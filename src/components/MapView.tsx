@@ -1795,7 +1795,7 @@ export function MapView({
     };
     const updateScale = () => {
       const y = map.getContainer().clientHeight / 2;
-      const meters = map.unproject([40, y]).distanceTo(map.unproject([160, y]));
+      const meters = map.unproject([40, y]).distanceTo(map.unproject([260, y]));
       const feet = meters * 3.28084;
       const nice = (value: number) => {
         const pow = 10 ** Math.floor(Math.log10(Math.max(value, 1)));
@@ -1806,11 +1806,11 @@ export function MapView({
       if (feet >= 5280) {
         const miles = feet / 5280;
         const chosen = nice(miles);
-        const width = Math.max(48, Math.round((chosen / miles) * 120));
+        const width = Math.max(112, Math.round((chosen / miles) * 220));
         setMapScale({ width, start: "0", mid: `${chosen / 2} mi`, end: `${chosen} mi` });
       } else {
         const chosen = nice(feet);
-        const width = Math.max(48, Math.round((chosen / Math.max(feet, 1)) * 120));
+        const width = Math.max(112, Math.round((chosen / Math.max(feet, 1)) * 220));
         setMapScale({ width, start: "0", mid: `${Math.round(chosen / 2)} ft`, end: `${Math.round(chosen)} ft` });
       }
     };
@@ -2274,12 +2274,17 @@ export function MapView({
       {mapScale.end && !chromeHidden && (
         <div className="carto-scale" title="Map scale" aria-label={`Map scale, ${mapScale.end}`}>
           <div className="carto-scale-bar" style={{ width: mapScale.width }}>
-            <i /><i /><i /><i /><i />
+            <i /><i /><i /><i />
+            <b className="major" style={{ left: "0%" }} />
+            <b className="minor" style={{ left: "25%" }} />
+            <b className="major" style={{ left: "50%" }} />
+            <b className="minor" style={{ left: "75%" }} />
+            <b className="major" style={{ left: "100%" }} />
           </div>
           <div className="carto-scale-labels" style={{ width: mapScale.width }}>
-            <span>{mapScale.start}</span>
-            <span>{mapScale.mid}</span>
-            <span>{mapScale.end}</span>
+            <span className="start">{mapScale.start}</span>
+            <span className="mid">{mapScale.mid}</span>
+            <span className="end">{mapScale.end}</span>
           </div>
         </div>
       )}
