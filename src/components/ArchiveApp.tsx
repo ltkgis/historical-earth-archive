@@ -51,6 +51,8 @@ import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
 import { ListeningRoom } from "./ListeningRoom";
+import { OrthomosaicPanel } from "./OrthomosaicPanel";
+import type { MmeMap, MmeReviewGate } from "@/lib/mme-types";
 import { ExplorePanel } from "./ExplorePanel";
 import { DroneFlightCard } from "./DroneFlightCard";
 import { GrokMark, MatterportMark } from "./BrandPills";
@@ -297,6 +299,17 @@ export function ArchiveApp() {
   const [droneTracks, setDroneTracks] = useState<GeoJSON.FeatureCollection | null>(null);
   const [droneFilters, setDroneFilters] = useState<DroneFilters>({ region: "", year: "", drone: "" });
   const [droneSelectedId, setDroneSelectedId] = useState<string | null>(null);
+  const [mmeOn, setMmeOn] = useState(false);
+  const [mmeMaps, setMmeMaps] = useState<MmeMap[]>([]);
+  const [mmePrivateIncluded, setMmePrivateIncluded] = useState(false);
+  const [mmeGates, setMmeGates] = useState<Record<MmeReviewGate, boolean>>({
+    public_safe: true,
+    client_utility: true,
+    private_personal_gpw: false,
+    private_cultural_restricted: false,
+  });
+  const [mmeSelectedId, setMmeSelectedId] = useState<string | null>(null);
+  const [mmeOpacity, setMmeOpacity] = useState(0.85);
   const [guidePreview, setGuidePreview] = useState<
     | { kind: "song"; id: string }
     | { kind: "story"; id: string }
@@ -473,6 +486,24 @@ export function ArchiveApp() {
   useEffect(() => {
     window.dispatchEvent(new Event("resize"));
   }, [guideMode, guideStepsOpen]);
+
+  useEffect(() => {
+    if (!mmeOn || mmeMaps.length) return;
+    let cancelled = false;
+    fetch("/api/mme-maps")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !Array.isArray(data.maps)) return;
+        setMmeMaps(data.maps);
+        setMmePrivateIncluded(Boolean(data.privateIncluded));
+      })
+      .catch(() => {
+        if (!cancelled) setMmeMaps([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mmeOn, mmeMaps.length]);
 
   useEffect(() => {
     if (!droneOn || dronePoints) return;
@@ -1030,6 +1061,44 @@ export function ArchiveApp() {
     return { type: "FeatureCollection", features: droneTracks.features.filter((feature) => visibleDroneIds.has(String(feature.properties?.id ?? ""))) };
   }, [droneTracks, visibleDroneIds]);
   const selectedDrone = droneFlights.find((flight) => flight.id === droneSelectedId) ?? null;
+  const visibleMmeMaps = useMemo(() => mmeMaps.filter((map) => mmeGates[map.review_gate]), [mmeMaps, mmeGates]);
+  const mmeFootprints = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!mmeOn) return null;
+    const features: GeoJSON.Feature[] = [];
+    for (const map of visibleMmeMaps) {
+      if (!map.bbox_wsen || !map.center) continue;
+      const [west, south, east, north] = map.bbox_wsen;
+      features.push({
+        type: "Feature",
+        properties: { id: map.map_id, kind: "footprint", title: map.title },
+        geometry: { type: "Polygon", coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] },
+      });
+      features.push({
+        type: "Feature",
+        properties: { id: map.map_id, kind: "pin", title: map.title },
+        geometry: { type: "Point", coordinates: [map.center[1], map.center[0]] },
+      });
+    }
+    return { type: "FeatureCollection", features };
+  }, [mmeOn, visibleMmeMaps]);
+  const selectedMme = mmeMaps.find((map) => map.map_id === mmeSelectedId) ?? null;
+  const mmeOverlay = selectedMme?.bbox_wsen && mmeGates[selectedMme.review_gate] ? {
+    bucket: selectedMme.tile_bucket,
+    mapId: selectedMme.map_id,
+    minzoom: selectedMme.min_zoom ?? 12,
+    maxzoom: Math.min(selectedMme.max_zoom ?? 22, 22),
+    opacity: mmeOpacity,
+    bounds: selectedMme.bbox_wsen,
+  } : null;
+
+  function selectMme(map: MmeMap) {
+    setMmeOn(true);
+    setMmeSelectedId(map.map_id);
+    setMmeGates((current) => ({ ...current, [map.review_gate]: true }));
+    if (!map.bbox_wsen) return;
+    const [west, south, east, north] = map.bbox_wsen;
+    setFocus({ bounds: [[west, south], [east, north]], nonce: Date.now() });
+  }
 
   function zoomToDrone(id: string) {
     const track = droneTracks?.features.find((feature) => feature.properties?.id === id);
@@ -1321,6 +1390,12 @@ export function ArchiveApp() {
         droneTracks={droneOn ? filteredDroneTracks : null}
         droneSelectedId={droneSelectedId}
         onDroneSelect={(id) => setDroneSelectedId(id)}
+        mmeFootprints={mmeFootprints}
+        mmeOverlay={mmeOverlay}
+        onMmeSelect={(id) => {
+          const map = mmeMaps.find((entry) => entry.map_id === id);
+          if (map) selectMme(map);
+        }}
         osmOverlay={vectorOn.includes("osm-overlays")}
         eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon, color: EVENT_COLORS[event.type] })) : []}
         selectedEventId={selectedEventId}
@@ -1543,6 +1618,21 @@ export function ArchiveApp() {
           onDroneFilters={setDroneFilters}
           droneOptions={droneOptions}
           droneCount={filteredDronePoints?.features.length ?? 0}
+          mmeOn={mmeOn}
+          onToggleMme={() => setMmeOn((value) => !value)}
+          mmeCount={mmeMaps.length}
+          orthomosaics={mmeOn ? (
+            <OrthomosaicPanel
+              maps={mmeMaps}
+              gates={mmeGates}
+              onToggleGate={(gate) => setMmeGates((current) => ({ ...current, [gate]: !current[gate] }))}
+              selectedId={mmeSelectedId}
+              opacity={mmeOpacity}
+              onOpacity={setMmeOpacity}
+              onSelect={selectMme}
+              privateIncluded={mmePrivateIncluded}
+            />
+          ) : null}
           onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
           rasters={{
             ortho: ortho !== "none",
@@ -1817,6 +1907,7 @@ export function ArchiveApp() {
               <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
               <button onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setPass4Panel("maps"); setToolbarMenu(null); }}>GIS Analysis</button>
               <button className={droneOn ? "active" : ""} onClick={() => { setDroneOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Drone Flights</button>
+              <button className={mmeOn ? "active" : ""} onClick={() => { setMmeOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setLayersOpen(true); setToolbarMenu(null); }}>Aerial Orthomosaics</button>
               <button className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>Show Route Lines / Arcs</button>
               <button onClick={() => { setEventsOn(true); setEventsOpen(true); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Events</button>
               <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
@@ -1883,6 +1974,19 @@ export function ArchiveApp() {
             {world === "earth" && <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
             {world === "earth" && <button className={buildings ? "primary" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
             {world === "earth" && <button className={droneOn ? "primary" : ""} onClick={() => setDroneOn((value) => !value)}>{droneOn ? "Drone Flights on" : "Drone Flights (2016–2021 · 587)"}</button>}
+            {world === "earth" && <button className={mmeOn ? "primary" : ""} onClick={() => setMmeOn((value) => !value)}>{mmeOn ? "Aerial Orthomosaics on" : `Aerial Orthomosaics (${mmeMaps.length || 64})`}</button>}
+            {mmeOn && (
+              <OrthomosaicPanel
+                maps={mmeMaps}
+                gates={mmeGates}
+                onToggleGate={(gate) => setMmeGates((current) => ({ ...current, [gate]: !current[gate] }))}
+                selectedId={mmeSelectedId}
+                opacity={mmeOpacity}
+                onOpacity={setMmeOpacity}
+                onSelect={selectMme}
+                privateIncluded={mmePrivateIncluded}
+              />
+            )}
             {droneOn && (
               <div className="drone-controls">
                 <p className="help">{filteredDronePoints?.features.length ?? 0} flights · timeline {filters.yearStart}–{filters.yearEnd}</p>

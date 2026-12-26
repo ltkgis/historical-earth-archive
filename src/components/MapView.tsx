@@ -427,6 +427,9 @@ export function MapView({
   droneTracks = null,
   droneSelectedId = null,
   onDroneSelect,
+  mmeFootprints = null,
+  mmeOverlay = null,
+  onMmeSelect,
   osmOverlay = false,
   eventPins = [],
   selectedEventId = null,
@@ -496,6 +499,9 @@ export function MapView({
   droneTracks?: GeoJSON.FeatureCollection | null;
   droneSelectedId?: string | null;
   onDroneSelect?: (id: string) => void;
+  mmeFootprints?: GeoJSON.FeatureCollection | null;
+  mmeOverlay?: { bucket: string; mapId: string; minzoom: number; maxzoom: number; opacity: number; bounds: [number, number, number, number] } | null;
+  onMmeSelect?: (id: string) => void;
   osmOverlay?: boolean;
   eventPins?: { id: string; title: string; lat: number; lon: number; color?: string }[];
   selectedEventId?: string | null;
@@ -574,6 +580,9 @@ export function MapView({
   const droneTracksRef = useRef(droneTracks);
   const droneSelectedRef = useRef(droneSelectedId);
   const onDroneSelectRef = useRef(onDroneSelect);
+  const mmeFootprintsRef = useRef(mmeFootprints);
+  const mmeOverlayRef = useRef(mmeOverlay);
+  const onMmeSelectRef = useRef(onMmeSelect);
   const osmOverlayRef = useRef(osmOverlay);
   const eventPinsRef = useRef(eventPins);
   const selectedEventRef = useRef(selectedEventId);
@@ -622,6 +631,9 @@ export function MapView({
   droneTracksRef.current = droneTracks;
   droneSelectedRef.current = droneSelectedId;
   onDroneSelectRef.current = onDroneSelect;
+  mmeFootprintsRef.current = mmeFootprints;
+  mmeOverlayRef.current = mmeOverlay;
+  onMmeSelectRef.current = onMmeSelect;
   osmOverlayRef.current = osmOverlay;
   eventPinsRef.current = eventPins;
   selectedEventRef.current = selectedEventId;
@@ -1450,6 +1462,83 @@ export function MapView({
     }
   };
 
+  const syncMme = (map: Map) => {
+    const footprints = mmeFootprintsRef.current;
+    const overlay = mmeOverlayRef.current;
+    if (!footprints) {
+      for (const id of ["mme-footprint-fill", "mme-footprint-line", "mme-pins"]) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+      }
+    } else {
+      const source = map.getSource("mme-footprints") as GeoJSONSource | undefined;
+      if (source) source.setData(footprints);
+      else {
+        map.addSource("mme-footprints", { type: "geojson", data: footprints });
+        map.addLayer({
+          id: "mme-footprint-fill",
+          type: "fill",
+          source: "mme-footprints",
+          filter: ["==", ["get", "kind"], "footprint"],
+          paint: { "fill-color": "#0f766e", "fill-opacity": 0.08 },
+        });
+        map.addLayer({
+          id: "mme-footprint-line",
+          type: "line",
+          source: "mme-footprints",
+          filter: ["==", ["get", "kind"], "footprint"],
+          paint: { "line-color": "#0f766e", "line-width": 1.5, "line-opacity": 0.9 },
+        });
+        map.addLayer({
+          id: "mme-pins",
+          type: "circle",
+          source: "mme-footprints",
+          filter: ["==", ["get", "kind"], "pin"],
+          paint: {
+            "circle-radius": 6,
+            "circle-color": "#0f766e",
+            "circle-stroke-width": 2,
+            "circle-stroke-color": "#ffffff",
+          },
+        });
+      }
+      for (const id of ["mme-footprint-fill", "mme-footprint-line", "mme-pins"]) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible");
+      }
+    }
+
+    const sourceId = "mme-ortho";
+    const layerId = "mme-ortho";
+    if (!overlay) {
+      if (map.getLayer(layerId)) map.removeLayer(layerId);
+      if (map.getSource(sourceId)) map.removeSource(sourceId);
+      return;
+    }
+    const existing = map.getSource(sourceId) as { tiles?: string[] } | undefined;
+    const tileUrl = `/api/mme-tile/${overlay.bucket}/${overlay.mapId}/{z}/{x}/{y}.png`;
+    if (existing && map.getLayer(layerId) && existing.tiles?.[0] === tileUrl) {
+      map.setPaintProperty(layerId, "raster-opacity", overlay.opacity);
+      return;
+    }
+    if (map.getLayer(layerId)) map.removeLayer(layerId);
+    if (map.getSource(sourceId)) map.removeSource(sourceId);
+    map.addSource(sourceId, {
+      type: "raster",
+      tiles: [tileUrl],
+      tileSize: 256,
+      scheme: "tms",
+      minzoom: overlay.minzoom,
+      maxzoom: overlay.maxzoom,
+      bounds: overlay.bounds,
+      attribution: "Maps Made Easy orthomosaic",
+    });
+    map.addLayer({
+      id: layerId,
+      type: "raster",
+      source: sourceId,
+      paint: { "raster-opacity": overlay.opacity },
+    });
+  };
+
   const syncAll = (map: Map) => {
     try {
       syncNlcd(map);
@@ -1466,6 +1555,7 @@ export function MapView({
       syncLidar(map);
       syncPass6(map);
       syncDrones(map);
+      syncMme(map);
       syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
@@ -1659,6 +1749,15 @@ export function MapView({
         const regionId = String(props.STUSAB ?? props.GEOID ?? props.ISO_A3 ?? props.ADM0_A3 ?? props._fid ?? "");
         if (regionId) {
           onStudioRegionRef.current(regionId);
+          return;
+        }
+      }
+      const mmeLayers = ["mme-pins", "mme-footprint-fill"].filter((id) => map.getLayer(id));
+      if (mmeLayers.length && mmeFootprintsRef.current) {
+        const mmeHits = map.queryRenderedFeatures(event.point, { layers: mmeLayers });
+        const mmeId = mmeHits[0]?.properties?.id;
+        if (typeof mmeId === "string") {
+          onMmeSelectRef.current?.(mmeId);
           return;
         }
       }
@@ -1958,7 +2057,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho, dronePoints, droneTracks, droneSelectedId]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho, dronePoints, droneTracks, droneSelectedId, mmeFootprints, mmeOverlay]);
 
   useEffect(() => {
     const map = mapRef.current;

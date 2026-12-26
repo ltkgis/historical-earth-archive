@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isStoryMapItem, isSubstackStory } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
@@ -213,6 +213,10 @@ export function LayerManager({
   onDroneFilters,
   droneOptions,
   droneCount,
+  mmeOn,
+  onToggleMme,
+  mmeCount,
+  orthomosaics,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -236,6 +240,10 @@ export function LayerManager({
   onDroneFilters?: (next: { region: string; year: string; drone: string }) => void;
   droneOptions?: { regions: string[]; years: string[]; drones: string[] };
   droneCount?: number;
+  mmeOn?: boolean;
+  onToggleMme?: () => void;
+  mmeCount?: number;
+  orthomosaics?: ReactNode;
 }) {
   return (
     <section className="mode-panel cascade-col-2 panel-gis">
@@ -312,6 +320,19 @@ export function LayerManager({
               </label>
             </>
           )}
+        </div>
+      )}
+      {onToggleMme && (
+        <div className="drone-controls">
+          <LayerTocRow
+            checked={Boolean(mmeOn)}
+            onToggle={onToggleMme}
+            swatch="raster"
+            label={`Aerial Orthomosaics (${mmeCount || 64})`}
+            kind="raster"
+            legend="Maps Made Easy drone orthomosaics. Private review groups stay off until opened."
+          />
+          {orthomosaics}
         </div>
       )}
       <p className="help">Click a vector feature for its attributes, then View Archive Pins Nearby.</p>

@@ -1171,6 +1171,18 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   padding: 12px; background: rgba(239, 246, 255, 0.96); border: 2px solid #2563EB; box-shadow: var(--shadow);
 }
 .drone-card p { margin: 4px 0; }
+.mme-panel { display: grid; gap: 8px; margin-top: 8px; }
+.mme-group { border: 1px solid #99f6e4; border-radius: 8px; padding: 6px 8px; background: #f0fdfa; }
+.mme-group.is-private { border-color: #f59e0b; background: #fffbeb; }
+.mme-gate { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 700; }
+.mme-badge { font-style: normal; font-size: 0.72rem; border-radius: 999px; padding: 1px 7px; color: #fff; }
+.mme-badge.amber { background: #b45309; }
+.mme-badge.red { background: #b91c1c; }
+.mme-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 160px; overflow: auto; }
+.mme-list button { width: 100%; text-align: left; display: grid; gap: 1px; margin-bottom: 4px; }
+.mme-list button.active { outline: 2px solid #0f766e; }
+.mme-readout { padding: 8px; border: 1px solid #0f766e; border-radius: 8px; background: #fff; }
+.mme-readout label { display: grid; gap: 4px; margin-top: 6px; }
 .historic-maps-panel, .panel-gis, .pass4-panel.historic-maps-panel { border: 2px solid #2563EB; }
 .historic-maps-panel h2, .panel-gis h2 { color: #2563EB; }
 .raster-analogy { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
