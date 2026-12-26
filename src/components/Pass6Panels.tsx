@@ -207,6 +207,12 @@ export function LayerManager({
   lidarOpacity,
   onLidarOpacity,
   roadsNote,
+  droneOn,
+  onToggleDrone,
+  droneFilters,
+  onDroneFilters,
+  droneOptions,
+  droneCount,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -224,6 +230,12 @@ export function LayerManager({
   lidarOpacity?: number;
   onLidarOpacity?: (value: number) => void;
   roadsNote?: string;
+  droneOn?: boolean;
+  onToggleDrone?: () => void;
+  droneFilters?: { region: string; year: string; drone: string };
+  onDroneFilters?: (next: { region: string; year: string; drone: string }) => void;
+  droneOptions?: { regions: string[]; years: string[]; drones: string[] };
+  droneCount?: number;
 }) {
   return (
     <section className="mode-panel cascade-col-2 panel-gis">
@@ -267,6 +279,41 @@ export function LayerManager({
           error={errors[layer.id]}
         />
       ))}
+      {onToggleDrone && (
+        <div className="drone-controls">
+          <LayerTocRow
+            checked={Boolean(droneOn)}
+            onToggle={onToggleDrone}
+            swatch="line"
+            label="Drone Flights (2016–2021 · 587)"
+            kind="vector"
+            legend="Takeoff clusters and flight tracks · LTK GIS Consulting — AirData UAV Flight Archive"
+          />
+          {droneOn && droneFilters && onDroneFilters && droneOptions && (
+            <>
+              <p className="help">{droneCount ?? 0} flights in the current filters and timeline</p>
+              <label>Region
+                <select value={droneFilters.region} onChange={(event) => onDroneFilters({ ...droneFilters, region: event.target.value })}>
+                  <option value="">All regions</option>
+                  {droneOptions.regions.map((region) => <option key={region}>{region}</option>)}
+                </select>
+              </label>
+              <label>Year
+                <select value={droneFilters.year} onChange={(event) => onDroneFilters({ ...droneFilters, year: event.target.value })}>
+                  <option value="">All years</option>
+                  {droneOptions.years.map((year) => <option key={year}>{year}</option>)}
+                </select>
+              </label>
+              <label>Drone
+                <select value={droneFilters.drone} onChange={(event) => onDroneFilters({ ...droneFilters, drone: event.target.value })}>
+                  <option value="">All drones</option>
+                  {droneOptions.drones.map((drone) => <option key={drone}>{drone}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+      )}
       <p className="help">Click a vector feature for its attributes, then View Archive Pins Nearby.</p>
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>

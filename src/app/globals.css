@@ -1078,6 +1078,14 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .explore-cards { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
 .explore-cards button { width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 8px; text-align: left; }
 .explore-cards img, .explore-thumb { width: 64px; height: 48px; object-fit: cover; background: #f3e0c4; border-radius: 6px; }
+.drone-jump { width: 100%; margin: 0 0 8px; border: 1.5px solid #2563EB; color: #1e3a8a; background: #eff6ff; }
+.drone-controls { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
+.drone-controls label { display: grid; gap: 4px; margin-top: 6px; }
+.drone-card {
+  position: absolute; right: 16px; top: 120px; z-index: 7; width: min(320px, calc(100vw - 24px));
+  padding: 12px; background: rgba(239, 246, 255, 0.96); border: 2px solid #2563EB; box-shadow: var(--shadow);
+}
+.drone-card p { margin: 4px 0; }
 .historic-maps-panel, .panel-gis, .pass4-panel.historic-maps-panel { border: 2px solid #2563EB; }
 .historic-maps-panel h2, .panel-gis h2 { color: #2563EB; }
 .raster-analogy { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }

@@ -412,6 +412,10 @@ export function MapView({
   storyStops = [],
   showRouteLines = false,
   overlayData = null,
+  dronePoints = null,
+  droneTracks = null,
+  droneSelectedId = null,
+  onDroneSelect,
   osmOverlay = false,
   eventPins = [],
   selectedEventId = null,
@@ -477,6 +481,10 @@ export function MapView({
   storyStops?: RelatedPlace[];
   showRouteLines?: boolean;
   overlayData?: GeoJSON.FeatureCollection | null;
+  dronePoints?: GeoJSON.FeatureCollection | null;
+  droneTracks?: GeoJSON.FeatureCollection | null;
+  droneSelectedId?: string | null;
+  onDroneSelect?: (id: string) => void;
   osmOverlay?: boolean;
   eventPins?: { id: string; title: string; lat: number; lon: number; color?: string }[];
   selectedEventId?: string | null;
@@ -551,6 +559,10 @@ export function MapView({
   const supplyRef = useRef(supplyChain);
   const showRouteLinesRef = useRef(showRouteLines);
   const overlayRef = useRef(overlayData);
+  const dronePointsRef = useRef(dronePoints);
+  const droneTracksRef = useRef(droneTracks);
+  const droneSelectedRef = useRef(droneSelectedId);
+  const onDroneSelectRef = useRef(onDroneSelect);
   const osmOverlayRef = useRef(osmOverlay);
   const eventPinsRef = useRef(eventPins);
   const selectedEventRef = useRef(selectedEventId);
@@ -594,6 +606,10 @@ export function MapView({
   supplyRef.current = supplyChain;
   showRouteLinesRef.current = showRouteLines;
   overlayRef.current = overlayData;
+  dronePointsRef.current = dronePoints;
+  droneTracksRef.current = droneTracks;
+  droneSelectedRef.current = droneSelectedId;
+  onDroneSelectRef.current = onDroneSelect;
   osmOverlayRef.current = osmOverlay;
   eventPinsRef.current = eventPins;
   selectedEventRef.current = selectedEventId;
@@ -1195,6 +1211,83 @@ export function MapView({
     }
   };
 
+  const syncDrones = (map: Map) => {
+    const points = dronePointsRef.current;
+    const tracks = droneTracksRef.current;
+    const selected = droneSelectedRef.current;
+    if (!points) {
+      for (const id of ["drone-clusters", "drone-cluster-count", "drone-points", "drone-tracks", "drone-track-selected"]) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+      }
+      return;
+    }
+    const pointSource = map.getSource("drone-points") as GeoJSONSource | undefined;
+    if (pointSource) pointSource.setData(points);
+    else {
+      map.addSource("drone-points", { type: "geojson", data: points, cluster: true, clusterMaxZoom: 8, clusterRadius: 46 });
+      map.addLayer({
+        id: "drone-clusters",
+        type: "circle",
+        source: "drone-points",
+        filter: ["has", "point_count"],
+        paint: {
+          "circle-color": "#dbeafe",
+          "circle-radius": ["step", ["get", "point_count"], 16, 20, 20, 60, 26],
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#1e3a8a",
+        },
+      });
+      map.addLayer({
+        id: "drone-cluster-count",
+        type: "symbol",
+        source: "drone-points",
+        filter: ["has", "point_count"],
+        layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Open Sans Bold"], "text-size": 12 },
+        paint: { "text-color": "#1e3a8a", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
+      });
+      map.addLayer({
+        id: "drone-points",
+        type: "circle",
+        source: "drone-points",
+        filter: ["!", ["has", "point_count"]],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#2563EB",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
+    const trackData = tracks ?? { type: "FeatureCollection" as const, features: [] };
+    const trackSource = map.getSource("drone-tracks") as GeoJSONSource | undefined;
+    if (trackSource) trackSource.setData(trackData);
+    else {
+      map.addSource("drone-tracks", { type: "geojson", data: trackData });
+      map.addLayer({
+        id: "drone-tracks",
+        type: "line",
+        source: "drone-tracks",
+        paint: { "line-color": "#1d4ed8", "line-width": 2, "line-opacity": 0.85 },
+      });
+      map.addLayer({
+        id: "drone-track-selected",
+        type: "line",
+        source: "drone-tracks",
+        filter: ["==", ["get", "id"], ""],
+        paint: { "line-color": "#f59e0b", "line-width": 4, "line-opacity": 1 },
+      });
+    }
+    const showTracks = map.getZoom() >= 7 || Boolean(selected);
+    for (const id of ["drone-clusters", "drone-cluster-count", "drone-points"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible");
+    }
+    if (map.getLayer("drone-tracks")) map.setLayoutProperty("drone-tracks", "visibility", showTracks ? "visible" : "none");
+    if (map.getLayer("drone-track-selected")) {
+      map.setFilter("drone-track-selected", ["==", ["get", "id"], selected ?? ""]);
+      map.setLayoutProperty("drone-track-selected", "visibility", selected ? "visible" : "none");
+    }
+  };
+
   const syncPass6 = (map: Map) => {
     const vectors = overlayRef.current ?? { type: "FeatureCollection" as const, features: [] };
     const vectorSource = map.getSource("pass6-vectors") as GeoJSONSource | undefined;
@@ -1360,6 +1453,7 @@ export function MapView({
       syncHistoric(map);
       syncLidar(map);
       syncPass6(map);
+      syncDrones(map);
       syncCones(map);
     } catch {
       map.once("idle", () => syncAll(map));
@@ -1545,6 +1639,25 @@ export function MapView({
         const regionId = String(props.STUSAB ?? props.GEOID ?? props.ISO_A3 ?? props.ADM0_A3 ?? props._fid ?? "");
         if (regionId) {
           onStudioRegionRef.current(regionId);
+          return;
+        }
+      }
+      const droneLayers = ["drone-clusters", "drone-cluster-count", "drone-points", "drone-tracks", "drone-track-selected"].filter((id) => map.getLayer(id));
+      if (droneLayers.length && dronePointsRef.current) {
+        const droneHits = map.queryRenderedFeatures(event.point, { layers: droneLayers });
+        const droneHit = droneHits[0];
+        if (droneHit?.properties && "point_count" in droneHit.properties && droneHit.geometry.type === "Point") {
+          const clusterId = Number(droneHit.properties.cluster_id);
+          const source = map.getSource("drone-points") as GeoJSONSource;
+          const coordinates = droneHit.geometry.coordinates as [number, number];
+          void source.getClusterExpansionZoom(clusterId).then((zoom) => {
+            map.easeTo({ center: coordinates, zoom });
+          });
+          return;
+        }
+        const flightId = droneHit?.properties?.id;
+        if (typeof flightId === "string") {
+          onDroneSelectRef.current?.(flightId);
           return;
         }
       }
@@ -1795,7 +1908,7 @@ export function MapView({
     const apply = () => syncAll(map);
     apply();
     whenMapReady(map, apply);
-  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho]);
+  }, [items, clusterPins, nlcdEnabled, nlcdYear, nlcdOpacity, nlcdSwipe, nlcdYearLeft, basemap, selectedId, routePlayback, drawingRoute, routeDraft, buildings, landmarkLabels, relatedPlaces, storyStops, supplyChain, htmcOn, htmcYear, htmcOpacity, ohmOn, ohmYear, iiifUrl, iiifOpacity, lidarOn, lidarFunction, lidarOpacity, lidarSwipe, ortho, dronePoints, droneTracks, droneSelectedId]);
 
   useEffect(() => {
     const map = mapRef.current;

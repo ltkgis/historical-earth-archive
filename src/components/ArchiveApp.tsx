@@ -52,6 +52,8 @@ import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
 import { ListeningRoom } from "./ListeningRoom";
 import { ExplorePanel } from "./ExplorePanel";
+import { DroneFlightCard } from "./DroneFlightCard";
+import { flightFromProps, flightMatches, uniqueSorted, type DroneFilters } from "@/lib/airdata";
 import type { SongContext } from "@/lib/song-context";
 import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import { EVENT_COLORS, type CommunityEvent } from "@/lib/events";
@@ -289,6 +291,11 @@ export function ArchiveApp() {
   const [exploreCategory, setExploreCategory] = useState<string | null>(null);
   const [exploreMediaTab, setExploreMediaTab] = useState<"all" | "photo" | "film" | "scan">("all");
   const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
+  const [droneOn, setDroneOn] = useState(false);
+  const [dronePoints, setDronePoints] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [droneTracks, setDroneTracks] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [droneFilters, setDroneFilters] = useState<DroneFilters>({ region: "", year: "", drone: "" });
+  const [droneSelectedId, setDroneSelectedId] = useState<string | null>(null);
   const [guidePreview, setGuidePreview] = useState<
     | { kind: "song"; id: string }
     | { kind: "story"; id: string }
@@ -465,6 +472,28 @@ export function ArchiveApp() {
   useEffect(() => {
     window.dispatchEvent(new Event("resize"));
   }, [guideMode, guideStepsOpen]);
+
+  useEffect(() => {
+    if (!droneOn || dronePoints) return;
+    let cancelled = false;
+    Promise.all([
+      fetch("/data/airdata_flights_points_587.geojson").then((res) => res.json()),
+      fetch("/data/airdata_flights_tracks_587.geojson").then((res) => res.json()),
+    ]).then(([points, tracks]) => {
+      if (cancelled) return;
+      setDronePoints(points);
+      setDroneTracks(tracks);
+      const coords = (points.features ?? []).flatMap((feature: GeoJSON.Feature) => feature.geometry?.type === "Point" ? [feature.geometry.coordinates] : []);
+      if (coords.length) {
+        const lons = coords.map((coord: number[]) => coord[0]);
+        const lats = coords.map((coord: number[]) => coord[1]);
+        setFocus({ bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], nonce: Date.now() });
+      }
+    }).catch(() => {
+      if (!cancelled) setDroneOn(false);
+    });
+    return () => { cancelled = true; };
+  }, [droneOn, dronePoints]);
 
   useEffect(() => {
     if (guideMode !== "studio") return;
@@ -957,6 +986,47 @@ export function ArchiveApp() {
     return { street, sat, earth };
   }
 
+  const droneFlights = useMemo(() => {
+    return (dronePoints?.features ?? []).flatMap((feature) => {
+      const flight = flightFromProps((feature.properties ?? {}) as Record<string, unknown>);
+      return flight ? [flight] : [];
+    });
+  }, [dronePoints]);
+  const droneOptions = useMemo(() => ({
+    regions: uniqueSorted(droneFlights.map((flight) => flight.region)),
+    years: uniqueSorted(droneFlights.map((flight) => String(flight.year))),
+    drones: uniqueSorted(droneFlights.map((flight) => flight.drone)),
+  }), [droneFlights]);
+  const visibleDroneIds = useMemo(() => {
+    return new Set(droneFlights.filter((flight) => flightMatches(flight, droneFilters, filters.yearStart, filters.yearEnd)).map((flight) => flight.id));
+  }, [droneFlights, droneFilters, filters.yearStart, filters.yearEnd]);
+  const filteredDronePoints = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!dronePoints) return null;
+    return { type: "FeatureCollection", features: dronePoints.features.filter((feature) => visibleDroneIds.has(String(feature.properties?.id ?? ""))) };
+  }, [dronePoints, visibleDroneIds]);
+  const filteredDroneTracks = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!droneTracks) return null;
+    return { type: "FeatureCollection", features: droneTracks.features.filter((feature) => visibleDroneIds.has(String(feature.properties?.id ?? ""))) };
+  }, [droneTracks, visibleDroneIds]);
+  const selectedDrone = droneFlights.find((flight) => flight.id === droneSelectedId) ?? null;
+
+  function zoomToDrone(id: string) {
+    const track = droneTracks?.features.find((feature) => feature.properties?.id === id);
+    const point = dronePoints?.features.find((feature) => feature.properties?.id === id);
+    const coords = track?.geometry && track.geometry.type === "LineString"
+      ? track.geometry.coordinates
+      : point?.geometry && point.geometry.type === "Point"
+        ? [point.geometry.coordinates]
+        : [];
+    if (!coords.length) return;
+    const lons = coords.map((coord) => Number(coord[0]));
+    const lats = coords.map((coord) => Number(coord[1]));
+    setFocus({
+      bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      nonce: Date.now(),
+    });
+  }
+
   const selected = detail?.item;
   const links = selected ? compareLinks(selected) : null;
   const relatedPlaces = songPins.length
@@ -1226,6 +1296,10 @@ export function ArchiveApp() {
         nlcdYearLeft={nlcdYearLeft}
         showRouteLines={showRouteLines}
         overlayData={vectorData}
+        dronePoints={droneOn ? filteredDronePoints : null}
+        droneTracks={droneOn ? filteredDroneTracks : null}
+        droneSelectedId={droneSelectedId}
+        onDroneSelect={(id) => setDroneSelectedId(id)}
         osmOverlay={vectorOn.includes("osm-overlays")}
         eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon, color: EVENT_COLORS[event.type] })) : []}
         selectedEventId={selectedEventId}
@@ -1442,6 +1516,12 @@ export function ArchiveApp() {
           lidarOpacity={lidarOpacity}
           onLidarOpacity={setLidarOpacity}
           roadsNote={roadsNote}
+          droneOn={droneOn}
+          onToggleDrone={() => setDroneOn((value) => !value)}
+          droneFilters={droneFilters}
+          onDroneFilters={setDroneFilters}
+          droneOptions={droneOptions}
+          droneCount={filteredDronePoints?.features.length ?? 0}
           onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
           rasters={{
             ortho: ortho !== "none",
@@ -1602,6 +1682,14 @@ export function ArchiveApp() {
           />
         );
       })()}
+      {selectedDrone && (
+        <DroneFlightCard
+          flight={selectedDrone}
+          onZoom={() => zoomToDrone(selectedDrone.id)}
+          onClose={() => setDroneSelectedId(null)}
+        />
+      )}
+
       {vectorPopup && (
         <div className="vector-popup">
           <button type="button" className="panel-collapse" onClick={() => setVectorPopup(null)}>Close</button>
@@ -1750,6 +1838,7 @@ export function ArchiveApp() {
             {guideMode && guideMode !== "all" && <span className="mode-badge" style={{ background: modeAccent }}>{guideMode}</span>}
             <button type="button" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen(true); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); }}>Switch Mode</button>
             <button type="button" onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setGuidePreview(null); setPass4Panel("maps"); }}>GIS Analysis</button>
+            <button type="button" className={droneOn ? "active" : ""} onClick={() => { setDroneOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setGuidePreview(null); }}>Drone Flights</button>
             <button type="button" className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>{showRouteLines ? "Route lines on" : "Show Route Lines / Arcs"}</button>
             <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setGuidePreview(null); }}>Events</button>
             <button type="button" className={guideMode === "all" ? "active" : ""} onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}>All Tools</button>
@@ -1824,6 +1913,30 @@ export function ArchiveApp() {
             {world === "earth" && <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
             {world === "earth" && <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
             {world === "earth" && <button className={buildings ? "primary" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
+            {world === "earth" && <button className={droneOn ? "primary" : ""} onClick={() => setDroneOn((value) => !value)}>{droneOn ? "Drone Flights on" : "Drone Flights (2016–2021 · 587)"}</button>}
+            {droneOn && (
+              <div className="drone-controls">
+                <p className="help">{filteredDronePoints?.features.length ?? 0} flights · timeline {filters.yearStart}–{filters.yearEnd}</p>
+                <label>Region
+                  <select value={droneFilters.region} onChange={(event) => setDroneFilters((current) => ({ ...current, region: event.target.value }))}>
+                    <option value="">All regions</option>
+                    {droneOptions.regions.map((region) => <option key={region}>{region}</option>)}
+                  </select>
+                </label>
+                <label>Year
+                  <select value={droneFilters.year} onChange={(event) => setDroneFilters((current) => ({ ...current, year: event.target.value }))}>
+                    <option value="">All years</option>
+                    {droneOptions.years.map((year) => <option key={year}>{year}</option>)}
+                  </select>
+                </label>
+                <label>Drone
+                  <select value={droneFilters.drone} onChange={(event) => setDroneFilters((current) => ({ ...current, drone: event.target.value }))}>
+                    <option value="">All drones</option>
+                    {droneOptions.drones.map((drone) => <option key={drone}>{drone}</option>)}
+                  </select>
+                </label>
+              </div>
+            )}
             {world === "mars" && <button className={marsShade ? "primary" : ""} onClick={() => setMarsShade((value) => !value)}>MOLA hillshade</button>}
           </div>
           {world === "earth" && (
@@ -1914,6 +2027,13 @@ export function ArchiveApp() {
           onOpen={(item) => setSelectedId(item.id)}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); }}
           onBack={() => { setGuideMode(null); setGuideStepsOpen(false); setGuideOpen(true); }}
+          onDroneFlights={() => {
+            setDroneOn(true);
+            setGuideMode("gis");
+            setGuideOpen(true);
+            setGuideStepsOpen(true);
+            setPass4Panel(null);
+          }}
           moreFilters={<p className="help">Subject tags and alteration filters stay available from the Filters button.</p>}
         />
       )}
