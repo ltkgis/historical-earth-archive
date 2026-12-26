@@ -737,6 +737,18 @@ export function ArchiveApp() {
     });
   }, [items, filters, filterByView, mapBounds, world, guideMode, exploreCategory, exploreMediaTab]);
 
+  const hiddenByYear = useMemo(() => {
+    if (filters.yearStart <= 1826 && filters.yearEnd >= NOW) return { total: 0, newer: 0 };
+    const hidden = items.filter((item) => {
+      if ((item.world || "earth") !== world) return false;
+      if (item.capture_year === null) return false;
+      if (item.capture_year >= filters.yearStart && item.capture_year <= filters.yearEnd) return false;
+      if (world !== "earth") return item.lat !== null && item.lon !== null;
+      return !mapBounds || pinInBounds(item, mapBounds);
+    });
+    return { total: hidden.length, newer: hidden.filter((item) => (item.capture_year ?? 0) > filters.yearEnd).length };
+  }, [items, mapBounds, world, filters.yearStart, filters.yearEnd]);
+
   const inViewItems = useMemo(
     () => items.filter((item) => {
       if ((item.world || "earth") !== world) return false;
@@ -2344,6 +2356,15 @@ export function ArchiveApp() {
         >
           {filters.yearStart} — {filters.yearEnd} · {inViewItems.length} {inViewItems.length === 1 ? "pin" : "pins"}
         </button>
+        {hiddenByYear.total > 0 && (
+          <button
+            type="button"
+            className="timeline-hidden-pill"
+            onClick={() => setFilters((current) => ({ ...current, yearStart: 1826, yearEnd: NOW }))}
+          >
+            {hiddenByYear.newer > 0 ? `${hiddenByYear.newer} newer pins hidden` : `${hiddenByYear.total} pins hidden`} · Reset to All Years
+          </button>
+        )}
       </div>
 
       {selected && drawerCollapsed && !phone && (

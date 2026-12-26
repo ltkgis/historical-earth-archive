@@ -694,8 +694,32 @@ export function MapView({
     markers.current = [];
     const clusteredOut = clusterRef.current && map.getZoom() <= CLUSTER_MAX_ZOOM;
     if (clusteredOut) return;
-    for (const item of itemsRef.current) {
-      if (item.lat === null || item.lon === null) continue;
+    const located = itemsRef.current.filter((item) => item.lat !== null && item.lon !== null);
+    const screen = located.map((item) => ({ item, point: map.project([item.lon as number, item.lat as number]) }));
+    const parent = screen.map((_, index) => index);
+    const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
+    for (let i = 0; i < screen.length; i += 1) {
+      for (let j = i + 1; j < screen.length; j += 1) {
+        if (Math.hypot(screen[i].point.x - screen[j].point.x, screen[i].point.y - screen[j].point.y) < 28) parent[find(j)] = find(i);
+      }
+    }
+    const groupOf = new globalThis.Map<string, number>();
+    screen.forEach((entry, index) => {
+      const root = find(index);
+      if (screen.some((other, otherIndex) => otherIndex !== index && find(otherIndex) === root)) groupOf.set(entry.item.id, root);
+    });
+    const spread = new globalThis.Map<string, [number, number]>();
+    for (const [id, root] of groupOf) {
+      const members = screen.filter((entry) => groupOf.get(entry.item.id) === root);
+      const slot = members.findIndex((entry) => entry.item.id === id);
+      const cx = members.reduce((sum, entry) => sum + entry.point.x, 0) / members.length;
+      const cy = members.reduce((sum, entry) => sum + entry.point.y, 0) / members.length;
+      const radius = 22 + members.length * 2.4;
+      const angle = (slot / members.length) * Math.PI * 2 - Math.PI / 2;
+      const next = map.unproject([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+      spread.set(id, [next.lng, next.lat]);
+    }
+    for (const item of located) {
       const el = document.createElement("button");
       const sourceKind = item.source_url?.includes("substack") ? "substack" : item.contributor_handle === "@LTKAK" || item.source_url?.includes("x.com/") ? "x" : item.culture_kind === "song" ? "song" : "";
       el.className = sourceKind ? `pin pin-${sourceKind}` : "pin";
@@ -739,7 +763,7 @@ export function MapView({
         rotationAlignment: "map",
         pitchAlignment: "map",
       })
-        .setLngLat([item.lon, item.lat])
+        .setLngLat(spread.get(item.id) ?? [item.lon as number, item.lat as number])
         .addTo(map);
       markers.current.push(marker);
     }
@@ -1345,15 +1369,54 @@ export function MapView({
         id: "pass6-vector-fill",
         type: "fill",
         source: "pass6-vectors",
-        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"]],
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"], ["!=", ["get", "_layer"], "us-states"]],
         paint: { "fill-color": "#f6f0e4", "fill-opacity": 0.18, "fill-outline-color": "#1b1712" },
       });
       map.addLayer({
         id: "pass6-vector-line",
         type: "line",
         source: "pass6-vectors",
-        filter: ["any", ["==", ["geometry-type"], "LineString"], ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"]]],
+        filter: ["any", ["==", ["geometry-type"], "LineString"], ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"], ["!=", ["get", "_layer"], "us-states"]]],
         paint: { "line-color": "#f6f0e4", "line-width": 1.4, "line-opacity": 0.9 },
+      });
+      map.addLayer({
+        id: "pass6-state-fill",
+        type: "fill",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-states"]],
+        paint: { "fill-color": "#f8fafc", "fill-opacity": 0.06 },
+      });
+      map.addLayer({
+        id: "pass6-state-casing",
+        type: "line",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-states"]],
+        paint: { "line-color": "#1b1712", "line-width": 3.1, "line-opacity": 0.35 },
+      });
+      map.addLayer({
+        id: "pass6-state-line",
+        type: "line",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-states"]],
+        paint: { "line-color": "#f8fafc", "line-width": 1.75, "line-opacity": 0.85 },
+      });
+      map.addLayer({
+        id: "pass6-state-label",
+        type: "symbol",
+        source: "pass6-vectors",
+        minzoom: 3.5,
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-states"]],
+        layout: {
+          "text-field": ["coalesce", ["get", "_label"], ["get", "STUSPS"], ["get", "_name"]],
+          "text-font": ["Open Sans Bold"],
+          "text-size": 12,
+          "text-padding": 4,
+        },
+        paint: {
+          "text-color": "#f8fafc",
+          "text-halo-color": "rgba(27, 23, 18, 0.8)",
+          "text-halo-width": 1.3,
+        },
       });
       map.addLayer({
         id: "pass6-county-fill",
@@ -1374,13 +1437,13 @@ export function MapView({
         type: "line",
         source: "pass6-vectors",
         filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
-        paint: { "line-color": "#f3e6c4", "line-width": 1.15, "line-opacity": 0.92 },
+        paint: { "line-color": "#f3e6c4", "line-width": 1, "line-opacity": 0.92 },
       });
       map.addLayer({
         id: "pass6-county-label",
         type: "symbol",
         source: "pass6-vectors",
-        minzoom: 7.5,
+        minzoom: 7,
         filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
         layout: {
           "text-field": ["get", "_name"],
@@ -1787,7 +1850,7 @@ export function MapView({
       map.setLayoutProperty("lidar-3dep", "visibility", historic.lidarOn ? "visible" : "none");
       map.setPaintProperty("lidar-3dep", "raster-opacity", historic.lidarOn && !historic.lidarSwipe ? historic.lidarOpacity : 0);
     }
-    const before = ["pass6-vector-fill", "pass6-county-fill", "pass6-vector-line", "archive-clusters", "archive-unclustered", "archive-pin-labels"].find((id) => map.getLayer(id));
+    const before = ["pass6-vector-fill", "pass6-state-fill", "pass6-county-fill", "pass6-vector-line", "archive-clusters", "archive-unclustered", "archive-pin-labels"].find((id) => map.getLayer(id));
     for (const id of ["htmc", "lidar-3dep", "nlcd"]) {
       if (before && map.getLayer(id)) map.moveLayer(id, before);
     }
@@ -1921,7 +1984,7 @@ export function MapView({
           return;
         }
       }
-      const vectorLayers = ["pass6-vector-fill", "pass6-county-fill", "pass6-vector-line", "pass6-county-line", "pass6-vector-point"].filter((id) => map.getLayer(id));
+      const vectorLayers = ["pass6-vector-fill", "pass6-state-fill", "pass6-county-fill", "pass6-vector-line", "pass6-state-line", "pass6-county-line", "pass6-vector-point"].filter((id) => map.getLayer(id));
       if (vectorLayers.length) {
         const vectorHits = map.queryRenderedFeatures(event.point, { layers: vectorLayers });
         const hit = vectorHits[0];
@@ -2587,7 +2650,7 @@ export function MapView({
               if (!map) return;
               map.easeTo({
                 center: clusterPopover.center,
-                zoom: Math.max(clusterPopover.expansionZoom, map.getZoom() + 1),
+                zoom: Math.max(clusterPopover.expansionZoom, map.getZoom() + 1, CLUSTER_MAX_ZOOM + 1.5),
                 duration: 700,
               });
               setClusterPopover(null);

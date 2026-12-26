@@ -42,15 +42,34 @@ function overlaps(a: Bbox, b: Bbox) {
   return a.west <= b.east && a.east >= b.west && a.south <= b.north && a.north >= b.south;
 }
 
+function asCollection(value: unknown): Collection | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Collection;
+  if (!Array.isArray(record.features) || !record.features.length) return null;
+  return { type: "FeatureCollection", features: record.features };
+}
+
 async function load(kind: keyof typeof FILES): Promise<Collection> {
   cache.censusBoundaries ??= {};
   const hit = cache.censusBoundaries[kind];
   if (hit) return hit;
-  const file = path.join(process.cwd(), "public", "data", FILES[kind]);
-  const parsed = JSON.parse(await readFile(file, "utf8")) as Collection;
-  const collection = { type: "FeatureCollection" as const, features: Array.isArray(parsed.features) ? parsed.features : [] };
-  cache.censusBoundaries[kind] = collection;
-  return collection;
+  const candidates = [
+    path.join(process.cwd(), "public", "data", FILES[kind]),
+    path.join(process.cwd(), ".next", "standalone", "public", "data", FILES[kind]),
+    path.join(process.cwd(), "data", FILES[kind]),
+  ];
+  for (const file of candidates) {
+    try {
+      const parsed = asCollection(JSON.parse(await readFile(file, "utf8")));
+      if (parsed) {
+        cache.censusBoundaries[kind] = parsed;
+        return parsed;
+      }
+    } catch {
+      // Try the next deployed location.
+    }
+  }
+  throw new Error("Census boundary file is missing.");
 }
 
 export async function censusBoundaries(kind: keyof typeof FILES, bbox: Bbox | null): Promise<Collection> {

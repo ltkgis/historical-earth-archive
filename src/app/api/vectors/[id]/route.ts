@@ -68,9 +68,10 @@ function tag(collection: FeatureCollection, layer: VectorLayerId, nameKeys: stri
     features: collection.features.map((feature, index) => {
       const props = (feature.properties ?? {}) as Record<string, unknown>;
       const name = nameKeys.map((key) => props[key]).find((value) => typeof value === "string" && value.trim()) ?? layer;
+      const label = typeof props.STUSPS === "string" && props.STUSPS.trim() ? props.STUSPS : String(name);
       return {
         ...feature,
-        properties: { ...props, _layer: layer, _name: String(name), _fid: String(props.GEOID ?? props.OBJECTID ?? props.id ?? index) },
+        properties: { ...props, _layer: layer, _name: String(name), _label: label, _fid: String(props.GEOID ?? props.OBJECTID ?? props.id ?? index) },
       };
     }),
   };

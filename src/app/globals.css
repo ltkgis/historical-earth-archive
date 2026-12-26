@@ -361,8 +361,8 @@ a { color: var(--copper-dark); }
 
 .timeline {
   position: absolute; left: 220px; right: 220px; bottom: 30px; z-index: 4;
-  height: 40px; padding: 4px 12px; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
-  overflow: hidden;
+  min-height: 40px; height: auto; padding: 4px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  overflow: visible;
 }
 .app-shell.guide-open .timeline { left: 348px; }
 .timeline .year-readout { display: none; }
@@ -387,6 +387,7 @@ a { color: var(--copper-dark); }
   padding: 6px 10px; border-radius: 999px; font-size: 0.78rem;
 }
 .timeline-handle { align-self: center; white-space: nowrap; }
+.timeline-hidden-pill { align-self: center; border: 1px solid #b45309; background: #fff7ed; color: #9a3412; padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
 .timeline.is-collapsed {
   display: flex; justify-content: flex-end; padding: 6px 10px;
   left: 220px; right: 220px; width: auto; transform: none;
