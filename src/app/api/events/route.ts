@@ -39,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "events", 8, 60_000);
+  const limited = rateLimit(request, "events", 4, 60_000);
   if (limited) return limited;
   await ensureDb();
   try {

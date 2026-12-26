@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { rateLimit } from "./rate-limit";
 
 export type PlaceCandidate = {
@@ -61,11 +62,37 @@ export function detectRegion(text: string) {
   return city?.[1] ?? "";
 }
 
+function isPrivateAddress(address: string) {
+  const ip = address.toLowerCase();
+  if (ip === "::1" || ip === "0.0.0.0" || ip.startsWith("127.") || ip.startsWith("10.") || ip.startsWith("192.168.") || ip.startsWith("169.254.") || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:")) return true;
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return isPrivateAddress(mapped[1]);
+  const parts = ip.split(".").map(Number);
+  if (parts.length === 4 && parts.every((part) => Number.isInteger(part))) {
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+    if (parts[0] === 0 || parts[0] >= 224) return true;
+  }
+  return false;
+}
+
 export async function fetchPublicText(url: string): Promise<string> {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:") throw new Error("Only https article URLs can be scanned.");
-  const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".local") || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".localhost") ||
+    host.includes(":") ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+    host === "metadata.google.internal"
+  ) {
+    throw new Error("That article URL is not a public page.");
+  }
+  const addresses = await lookup(host, { all: true });
+  if (!addresses.length || addresses.some((entry) => isPrivateAddress(entry.address))) {
     throw new Error("That article URL is not a public page.");
   }
   const response = await fetch(parsed, {

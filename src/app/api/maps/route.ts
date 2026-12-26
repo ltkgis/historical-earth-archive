@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "maps", 10, 60_000);
+  const limited = rateLimit(request, "maps", 5, 60_000);
   if (limited) return limited;
   await ensureDb();
   try {

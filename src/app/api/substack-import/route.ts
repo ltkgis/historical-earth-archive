@@ -7,7 +7,7 @@ import { parseRelatedPlaces } from "@/lib/places";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "substack-import", 6, 60_000);
+  const limited = rateLimit(request, "substack-import", 3, 60_000);
   if (limited) return limited;
   await ensureDb();
   try {
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       ) values (
         $1,$2,'story',$3,'year',$4,$5,
         $6,$7,'candidate','external_embed_only',true,$8,$9,
-        $10,$11,$12,'approved',
+        $10,$11,$12,'pending',
         'urban_architecture',$13,$14::jsonb,'earth','story',$15,$16::jsonb
       )`,
       [
@@ -61,7 +61,12 @@ export async function POST(request: Request) {
         JSON.stringify(Array.isArray(body.article_photos) ? body.article_photos : []),
       ],
     );
-    return Response.json({ ok: true, id, href: `/stories/${id}` });
+    await sql(
+      `insert into moderation_queue (id, media_item_id, kind, status, reason)
+       values ($1, $2, 'submission', 'pending', $3)`,
+      [randomUUID(), id, "Imported Substack story awaiting review"],
+    );
+    return Response.json({ ok: true, id, moderation_status: "pending" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not import that Substack story";
     return Response.json({ error: message }, { status: 400 });

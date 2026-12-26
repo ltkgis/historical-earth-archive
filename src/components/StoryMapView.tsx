@@ -19,7 +19,7 @@ import {
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup, grokHref, grokQuestion } from "./GrokLookup";
 import { annotateArticleStops, type SubstackArticle } from "@/lib/substack";
-import { articlePhotoKey } from "@/lib/article-photos";
+import { articlePhotoKey } from "@/lib/article-photo-key";
 
 type StoryPhoto = { url: string; caption: string; alt?: string; paragraph?: string; lat: number | null; lng: number | null; keep?: boolean };
 
@@ -219,7 +219,14 @@ export function StoryMapView({ slug }: { slug: string }) {
       const node = document.createElement("button");
       node.type = "button";
       node.className = `story-pin ${index === active ? "is-active" : ""} ${index < active ? "is-done" : ""}`;
-      node.innerHTML = `<span>${index + 1}</span>${index === active ? `<em>${stops[index]?.name ?? stop.name}</em>` : ""}`;
+      const number = document.createElement("span");
+      number.textContent = String(index + 1);
+      node.appendChild(number);
+      if (index === active) {
+        const label = document.createElement("em");
+        label.textContent = stops[index]?.name ?? stop.name;
+        node.appendChild(label);
+      }
       node.style.zIndex = index === active ? "4" : "1";
       node.setAttribute("aria-label", `Stop ${index + 1}: ${stops[index]?.name ?? stop.name}`);
       node.addEventListener("click", () => jumpTo(index));

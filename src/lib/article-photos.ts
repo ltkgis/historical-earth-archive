@@ -1,3 +1,4 @@
+import { articlePhotoKey } from "./article-photo-key";
 import { readJpegExif } from "./exif";
 import { detectRegion, extractPlaceNames, geocodeName } from "./geoparse";
 import { loadSubstackArticle } from "./substack";
@@ -30,14 +31,7 @@ const KNOWN_PHOTO_PLACES: { keys: string[]; name: string; lat: number; lng: numb
   },
 ];
 
-export function articlePhotoKey(url: string) {
-  try {
-    const decoded = decodeURIComponent(url);
-    return decoded.match(/\/images\/([a-z0-9-]+)_/i)?.[1] ?? decoded;
-  } catch {
-    return url;
-  }
-}
+export { articlePhotoKey } from "./article-photo-key";
 
 function knownPhotoPlace(photo: Pick<ArticlePhoto, "url" | "caption" | "alt" | "paragraph">) {
   const haystack = `${photo.url} ${photo.caption} ${photo.alt} ${photo.paragraph}`.toLowerCase();

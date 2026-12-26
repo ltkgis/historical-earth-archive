@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "contribute", 12, 60_000);
+  const limited = rateLimit(request, "contribute", 6, 60_000);
   if (limited) return limited;
   await ensureDb();
   try {

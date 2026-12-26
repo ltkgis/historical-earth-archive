@@ -756,7 +756,8 @@ export function UploadWizard({
       setNote(data.error || "Could not publish the StoryMap.");
       return;
     }
-    window.location.href = data.href;
+    onSaved("Saved to the moderation queue. It appears on the map after approval.");
+    onClose();
   }
 
   async function submit() {
