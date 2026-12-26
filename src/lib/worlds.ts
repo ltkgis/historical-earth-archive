@@ -11,6 +11,11 @@ export const WORLDS = [
   "neptune",
   "pluto",
   "ceres",
+  "titan",
+  "europa",
+  "vesta",
+  "bennu",
+  "ryugu",
 ] as const;
 
 export type WorldId = (typeof WORLDS)[number];
@@ -33,6 +38,11 @@ export const MORE_WORLDS: { id: WorldId; label: string }[] = [
   { id: "neptune", label: "Neptune" },
   { id: "pluto", label: "Pluto" },
   { id: "ceres", label: "Ceres" },
+  { id: "titan", label: "Titan" },
+  { id: "europa", label: "Europa" },
+  { id: "vesta", label: "Vesta" },
+  { id: "bennu", label: "Bennu" },
+  { id: "ryugu", label: "Ryugu" },
 ];
 
 export const WORLD_LABELS: Record<WorldId, string> = Object.fromEntries(
@@ -52,6 +62,11 @@ export const WORLD_CAMERAS: Record<WorldId, { center: [number, number]; zoom: nu
   neptune: { center: [0, -22], zoom: 1.2 },
   pluto: { center: [180, 24], zoom: 1.2 },
   ceres: { center: [-120.7, 19.82], zoom: 1.2 },
+  titan: { center: [167.66, -10.57], zoom: 1.2 },
+  europa: { center: [-87, 9], zoom: 1.2 },
+  vesta: { center: [0, -42], zoom: 1.2 },
+  bennu: { center: [0, 56], zoom: 1.2 },
+  ryugu: { center: [0, 0], zoom: 1.2 },
 };
 
 export const SUNSPOT_BYWAY = {

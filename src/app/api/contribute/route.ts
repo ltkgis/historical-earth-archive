@@ -59,6 +59,7 @@ export async function POST(request: Request) {
         youtube_id: form.get("youtube_id"),
         gutenberg_url: form.get("gutenberg_url"),
         supply_json: form.get("supply_json"),
+        matterport_url: form.get("matterport_url"),
       },
       imageUrl,
     );

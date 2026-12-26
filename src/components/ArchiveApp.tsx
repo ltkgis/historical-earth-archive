@@ -18,6 +18,7 @@ import { archiveCredit, itemLocation, mediaTypeLabel, pinCreditLine } from "@/li
 import { parseRouteCoords, type RouteCoord } from "@/lib/route";
 import { SUMMIT_COLLECTION_NAME } from "@/lib/summit-seed";
 import { GROK_BOT_PROMPT } from "@/lib/grok-prompt";
+import { isArticleStory, isStoryMapItem, isSubstackStory, storySourceLabel, storyText } from "@/lib/stories";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -36,6 +37,8 @@ import {
   PrintModal,
   ShareModal,
   SongPlayer,
+  type NowPlaying,
+  type SongPlayerHandle,
   SupplyStepper,
   ThenNowSlider,
   TourPicker,
@@ -73,6 +76,7 @@ type Filters = {
   categories: string[];
   contributor: string | null;
   collection: string | null;
+  sources: string[];
 };
 
 const emptyContribute = {
@@ -95,6 +99,7 @@ const emptyContribute = {
   embed_url: "",
   route_coords: "",
   excerpt: "",
+  matterport_url: "",
   related_places: "",
   youtube_id: "",
   gutenberg_url: "",
@@ -108,6 +113,28 @@ const emptyContribute = {
   tags: [] as string[],
   attested: false,
 };
+
+function formatCueLabel(seconds: number) {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function spotifyEmbed(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.hostname !== "open.spotify.com") return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    const kind = parts[0] === "embed" ? parts[1] : parts[0];
+    const id = parts[0] === "embed" ? parts[2] : parts[1];
+    if (!kind || !id || !/^[A-Za-z0-9]+$/.test(id)) return null;
+    if (!["track", "album", "playlist", "episode"].includes(kind)) return null;
+    return `https://open.spotify.com/embed/${kind}/${id}`;
+  } catch {
+    return null;
+  }
+}
 
 export function ArchiveApp() {
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -137,6 +164,8 @@ export function ArchiveApp() {
   const [shareOpen, setShareOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [songsMode, setSongsMode] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
+  const songPlayerRef = useRef<SongPlayerHandle | null>(null);
   const urlReady = useRef(false);
   const cleanSnapshot = useRef<{
     toolbarCollapsed: boolean;
@@ -155,7 +184,12 @@ export function ArchiveApp() {
   const [measureOn, setMeasureOn] = useState(false);
   const [measureMode, setMeasureMode] = useState<"distance" | "area">("distance");
   const [measurePoints, setMeasurePoints] = useState<MeasurePoint[]>([]);
-  const [basemap, setBasemap] = useState<Basemap>("us-aerial");
+  const [basemap, setBasemap] = useState<Basemap>("esri-imagery");
+  const [landmarkLabels, setLandmarkLabels] = useState(true);
+  const [marsShade, setMarsShade] = useState(false);
+  const [toolbarMenu, setToolbarMenu] = useState<"basemaps" | "orthos" | "collections" | "tools" | null>(null);
+  const [detailTab, setDetailTab] = useState<"info" | "walkthrough">("info");
+  const [matterportFull, setMatterportFull] = useState(false);
   const [ortho, setOrtho] = useState<OrthoLayer>("none");
   const [buildings, setBuildings] = useState(false);
   const [mapView, setMapView] = useState<MapViewState | null>(null);
@@ -200,6 +234,7 @@ export function ArchiveApp() {
     categories: [],
     contributor: null,
     collection: null,
+    sources: [],
   });
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [modal, setModal] = useState<"contribute" | "guide" | "contributors" | "gis" | null>(null);
@@ -224,6 +259,9 @@ export function ArchiveApp() {
   const [fileInputKey, setFileInputKey] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [photoZoom, setPhotoZoom] = useState(1);
+  const [photoPan, setPhotoPan] = useState({ x: 0, y: 0 });
+  const photoDrag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const pinchStart = useRef<{ distance: number; zoom: number } | null>(null);
   const [drawingRoute, setDrawingRoute] = useState(false);
   const [routePlayback, setRoutePlayback] = useState<{ id: string; progress: number } | null>(null);
 
@@ -240,11 +278,17 @@ export function ArchiveApp() {
   useEffect(() => {
     setLightboxOpen(false);
     setPhotoZoom(1);
+    setPhotoPan({ x: 0, y: 0 });
+    setDetailTab("info");
+    setMatterportFull(false);
     setRoutePlayback(null);
   }, [selectedId]);
 
   useEffect(() => {
-    if (!lightboxOpen) setPhotoZoom(1);
+    if (!lightboxOpen) {
+      setPhotoZoom(1);
+      setPhotoPan({ x: 0, y: 0 });
+    }
   }, [lightboxOpen]);
 
   useEffect(() => {
@@ -422,8 +466,22 @@ export function ArchiveApp() {
       .catch(() => setDetail(null));
   }, [selectedId]);
 
+  useEffect(() => {
+    const item = detail?.item;
+    if (!item?.youtube_id && !item?.spotify_url) return;
+    setNowPlaying({
+      videoId: item.youtube_id,
+      start: item.youtube_start ?? 0,
+      title: item.title,
+      spotifyUrl: spotifyEmbed(item.spotify_url),
+      cues: item.place_cues,
+    });
+  }, [detail]);
+
   const visible = useMemo(() => {
     return items.filter((item) => {
+      if ((item.world || "earth") !== world) return false;
+      if (filters.sources.length) return sourceEnabled(item, filters.sources);
       if (
         item.capture_year !== null &&
         (item.capture_year < filters.yearStart || item.capture_year > filters.yearEnd)
@@ -437,7 +495,6 @@ export function ArchiveApp() {
       if (filters.categories.length && (!item.category || !filters.categories.includes(item.category))) return false;
       if (filters.contributor && item.contributor_name !== filters.contributor) return false;
       if (filters.collection && item.collection_name !== filters.collection) return false;
-      if ((item.world || "earth") !== world) return false;
       if (filterByView && mapBounds && !pinInBounds(item, mapBounds) && !storyInBounds(item, mapBounds)) return false;
       return true;
     });
@@ -450,6 +507,25 @@ export function ArchiveApp() {
 
   function toggle(list: string[], value: string) {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  function toggleStorySource(source: "substack" | "articles") {
+    const turningOn = !filters.sources.includes(source);
+    setFilters((current) => ({ ...current, sources: toggle(current.sources, source) }));
+    if (!turningOn) return;
+    setWorld("earth");
+    setFilterByView(false);
+    setFiltersOpen(true);
+    setFiltersCollapsed(false);
+    const pins = items.filter((item) => source === "substack" ? isSubstackStory(item) : isArticleStory(item));
+    const located = pins.filter((item) => item.lat !== null && item.lon !== null);
+    if (!located.length) return;
+    const lons = located.map((item) => item.lon as number);
+    const lats = located.map((item) => item.lat as number);
+    setFocus({
+      bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      nonce: Date.now(),
+    });
   }
 
   async function openContributors() {
@@ -654,7 +730,7 @@ export function ArchiveApp() {
     );
     setWorld("earth");
     setGlobe(false);
-    setBasemap("us-aerial");
+    setBasemap("esri-imagery");
     setSelectedId(null);
     setFiltersOpen(false);
     setMenuOpen(false);
@@ -669,6 +745,7 @@ export function ArchiveApp() {
       categories: [],
       contributor: null,
       collection: SUMMIT_COLLECTION_NAME,
+      sources: [],
     });
     if (!summit.length) return;
     const lons = summit.map((item) => item.lon as number);
@@ -860,7 +937,7 @@ export function ArchiveApp() {
     const zoom = Number(view.zoom);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return;
     const nextBasemap = view.basemap;
-    if (nextBasemap === "us-aerial" || nextBasemap === "usgs-imagery-topo" || nextBasemap === "usgs-topo" || nextBasemap === "satellite" || nextBasemap === "osm") {
+    if (nextBasemap === "esri-imagery" || nextBasemap === "us-aerial" || nextBasemap === "usgs-imagery-topo" || nextBasemap === "usgs-topo" || nextBasemap === "satellite" || nextBasemap === "osm") {
       setBasemap(nextBasemap);
     }
     const layers = view.active_layers as Record<string, unknown> | undefined;
@@ -930,6 +1007,8 @@ export function ArchiveApp() {
         buildings={world === "earth" ? buildings : false}
         world={world}
         skySurvey={skySurvey}
+        marsShade={marsShade && world === "mars"}
+        landmarkLabels={landmarkLabels}
         chromeHidden={cleanMap}
         relatedPlaces={relatedPlaces}
         storyStops={storyStops}
@@ -1017,37 +1096,86 @@ export function ArchiveApp() {
         </div>
         {!toolbarCollapsed && (
           <div className="toolbar-actions">
-            {world === "earth" && BASEMAPS.map((option) => (
-              <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => setBasemap(option.id)}>{option.label}</button>
-            ))}
+            {world === "earth" && (
+              <div className="toolbar-menu">
+                <button type="button" className={toolbarMenu === "basemaps" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "basemaps" ? null : "basemaps")}>Basemaps ▾</button>
+                {toolbarMenu === "basemaps" && (
+                  <div className="toolbar-menu-panel">
+                    {BASEMAPS.map((option) => (
+                      <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => { setBasemap(option.id); setToolbarMenu(null); }}>{option.label}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {world === "earth" && (
+              <div className="toolbar-menu">
+                <button type="button" className={toolbarMenu === "orthos" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "orthos" ? null : "orthos")}>Regional Orthos ▾</button>
+                {toolbarMenu === "orthos" && (
+                  <div className="toolbar-menu-panel">
+                    {ORTHO_LAYERS.map((option) => (
+                      <button key={option.id} className={ortho === option.id ? "active" : ""} onClick={() => { chooseOrtho(option.id); setToolbarMenu(null); }}>{option.label}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {world === "sky" && (
               <>
                 <button className={skySurvey === "mellinger" ? "active" : ""} onClick={() => setSkySurvey("mellinger")}>Optical sky</button>
-                <button className={skySurvey === "dss2" ? "active" : ""} onClick={() => setSkySurvey("dss2")}>DSS2 Optical</button>
-                <button className={skySurvey === "2mass" ? "active" : ""} onClick={() => setSkySurvey("2mass")}>2MASS Infrared</button>
+                <button className={skySurvey === "dss2" ? "active" : ""} onClick={() => setSkySurvey("dss2")}>DSS2</button>
+                <button className={skySurvey === "2mass" ? "active" : ""} onClick={() => setSkySurvey("2mass")}>2MASS</button>
               </>
             )}
-            {world !== "earth" && (
-              <button type="button" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>Return to Earth / Sunspot Byway</button>
+            {world === "mars" && (
+              <button type="button" className={marsShade ? "active" : ""} onClick={() => setMarsShade((value) => !value)}>{marsShade ? "MOLA hillshade on" : "MOLA hillshade"}</button>
             )}
-            <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-            {world === "earth" && <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
-            {world === "earth" && <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
-            {world === "earth" && <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
-            <select className="ortho-select" value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)} aria-label="Regional high-res imagery">
-              {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
-            <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}>Measure</button>
-            <button className={savedOpen ? "active" : ""} onClick={() => setSavedOpen((value) => !value)}>Saved</button>
-            <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
-            <button type="button" onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); }}>Sunspot Scale-Model Solar System</button>
+            {world !== "earth" && (
+              <button type="button" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>Return to Earth</button>
+            )}
+            <div className="toolbar-menu">
+              <button type="button" className={toolbarMenu === "collections" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "collections" ? null : "collections")}>Collections ▾</button>
+              {toolbarMenu === "collections" && (
+                <div className="toolbar-menu-panel">
+                  <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={() => { jumpToSummitCollection(); setToolbarMenu(null); }}>Summit Inn / Cloudcroft</button>
+                  <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
+                  <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
+                  <button className={savedOpen ? "active" : ""} onClick={() => { setSavedOpen((value) => !value); setToolbarMenu(null); }}>Saved</button>
+                </div>
+              )}
+            </div>
+            <div className="toolbar-menu">
+              <button type="button" className={toolbarMenu === "tools" ? "active" : ""} onClick={() => setToolbarMenu((value) => value === "tools" ? null : "tools")}>GIS Tools ▾</button>
+              {toolbarMenu === "tools" && (
+                <div className="toolbar-menu-panel">
+                  <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
+                  <button className={landmarkLabels ? "active" : ""} onClick={() => setLandmarkLabels((value) => !value)}>Landmark Labels</button>
+                  {world === "earth" && <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
+                  {world === "earth" && <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
+                  {world === "earth" && <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
+                  <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); setToolbarMenu(null); }}>Measure</button>
+                  <button onClick={() => { setPrintOpen(true); setToolbarMenu(null); }}>Print PDF</button>
+                  <button onClick={() => { setShareOpen(true); setToolbarMenu(null); }}>Share</button>
+                  <button onClick={() => { setModal("gis"); setToolbarMenu(null); }}>Use in GIS</button>
+                  <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
+                  <label className="ghost file-pick">
+                    Overlay Local GeoJSON (Private)
+                    <input type="file" accept=".geojson,application/geo+json,application/json" hidden onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      const text = await file.text();
+                      setLocalGeojson(JSON.parse(text) as { type: string; features?: unknown[] });
+                      setToolbarMenu(null);
+                    }} />
+                  </label>
+                </div>
+              )}
+            </div>
             <button type="button" onClick={enterCleanMap}>Clean Map</button>
-            <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture & Media</button>
-            <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Where Things Are Made</button>
-            <button type="button" className={pass4Panel === "maps" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "maps" ? null : "maps")}>Historic Maps</button>
+            <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture</button>
+            <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Made</button>
+            {world === "earth" && <button type="button" className={pass4Panel === "maps" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "maps" ? null : "maps")}>Historic Maps</button>}
             <button type="button" className={pass4Panel === "tours" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "tours" ? null : "tours")}>3D Tours</button>
-            <button type="button" onClick={() => setPrintOpen(true)}>Print PDF</button>
-            <button type="button" onClick={() => setShareOpen(true)}>Share</button>
             <button onClick={() => {
               if (!filtersOpen || filtersCollapsed) {
                 setFiltersOpen(true);
@@ -1057,25 +1185,8 @@ export function ArchiveApp() {
               }
             }}>Filters</button>
             <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); }}>Contribute</button>
-            <button onClick={() => setModal("guide")}>Digitize Guide</button>
-            <button onClick={() => setModal("gis")}>Use in GIS</button>
+            <button onClick={() => setModal("guide")}>Guide</button>
             <button onClick={openContributors}>Contributors</button>
-            <a className="ghost" href="/api/items.geojson?download=1">Download GeoJSON</a>
-            <label className="ghost" style={{ padding: "7px 10px", border: "1px solid var(--line)", background: "white" }}>
-              Overlay Local GeoJSON (Private)
-              <input
-                type="file"
-                accept=".geojson,application/geo+json,application/json"
-                hidden
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  const text = await file.text();
-                  const parsed = JSON.parse(text) as { type: string; features?: unknown[] };
-                  setLocalGeojson(parsed);
-                }}
-              />
-            </label>
             <a className="ghost" href="/admin">Admin</a>
           </div>
         )}
@@ -1126,14 +1237,20 @@ export function ArchiveApp() {
           </div>}
           <div className="row">
             <button className={clusterPins ? "primary" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-            <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
-            <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
-            <button className={buildings ? "primary" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>
+            <button className={landmarkLabels ? "primary" : ""} onClick={() => setLandmarkLabels((value) => !value)}>Landmark Labels</button>
+            {world === "earth" && <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
+            {world === "earth" && <button className={terrain ? "primary" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
+            {world === "earth" && <button className={buildings ? "primary" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
+            {world === "mars" && <button className={marsShade ? "primary" : ""} onClick={() => setMarsShade((value) => !value)}>MOLA hillshade</button>}
           </div>
-          <label>Regional high-res imagery</label>
-          <select value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)}>
-            {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          {world === "earth" && (
+            <>
+              <label>Regional high-res imagery</label>
+              <select value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)}>
+                {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+            </>
+          )}
           {world === "earth" && nlcdAvailable && (
             <NlcdControls
               enabled={nlcdEnabled}
@@ -1176,7 +1293,7 @@ export function ArchiveApp() {
             <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
             <button onClick={() => { setPass4Panel("culture"); setMenuOpen(false); }}>Culture & Media</button>
             <button onClick={() => { openSupplyChain(); setMenuOpen(false); }}>Where Things Are Made</button>
-            <button onClick={() => { setPass4Panel("maps"); setMenuOpen(false); }}>Historic Maps</button>
+            {world === "earth" && <button onClick={() => { setPass4Panel("maps"); setMenuOpen(false); }}>Historic Maps</button>}
             <button onClick={() => { setPass4Panel("tours"); setMenuOpen(false); }}>3D Tours</button>
             <button onClick={() => { setPrintOpen(true); setMenuOpen(false); }}>Print PDF</button>
             <button onClick={() => { setShareOpen(true); setMenuOpen(false); }}>Share</button>
@@ -1239,6 +1356,15 @@ export function ArchiveApp() {
               <button key={tag} className={pillClass(filters.tags.includes(tag), countInView(inViewItems, (item) => item.subject_tags.includes(tag)))} onClick={() => setFilters((f) => ({ ...f, tags: toggle(f.tags, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.subject_tags.includes(tag))})</button>
             ))}
           </div>
+          <label>Stories</label>
+          <div className="chip-row">
+            <button type="button" className={`chip ${filters.sources.includes("substack") ? "on" : ""}`} onClick={() => toggleStorySource("substack")}>
+              Substack ({items.filter(isSubstackStory).length})
+            </button>
+            <button type="button" className={`chip ${filters.sources.includes("articles") ? "on" : ""}`} onClick={() => toggleStorySource("articles")}>
+              Articles ({items.filter(isArticleStory).length})
+            </button>
+          </div>
           <label>Media type</label>
           <div className="chip-row">
             {["photo", "film_clip", "film_still", "story"].map((tag) => (
@@ -1262,6 +1388,7 @@ export function ArchiveApp() {
             {visible.map((item) => (
               <li key={item.id}>
                 <button type="button" onClick={() => setSelectedId(item.id)}>{item.title}</button>
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Story</a>}
               </li>
             ))}
           </ul>
@@ -1364,25 +1491,80 @@ export function ArchiveApp() {
             <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
             {!phone && <button className="ghost" onClick={() => setDrawerCollapsed(true)}>Collapse</button>}
             <button className="ghost" onClick={() => toggleItemBookmark(selected)}>{savedItems.some((row) => row.item_id === selected.id) ? "Saved" : "Bookmark"}</button>
+            {isStoryMapItem(selected) && <a className="primary" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Story</a>}
             {selected.lat !== null && selected.lon !== null && (
-              <button className="primary" onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
+              <button className={isStoryMapItem(selected) ? "ghost" : "primary"} onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
             )}
           </div>
           <h2>{selected.title}</h2>
+          {(selected.media_type === "story" || selected.culture_kind === "story") && (
+            <article className="story-reader">
+              <p className="help">Story Reader</p>
+              {isStoryMapItem(selected) && <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Story</a></p>}
+              {selected.source_url && <p><a href={selected.source_url} target="_blank" rel="noreferrer">{storySourceLabel(selected)}</a></p>}
+              <p><strong>{selected.contributor_name}</strong>{selected.contributor_handle ? ` · ${selected.contributor_handle}` : ""}</p>
+              <p className="help">{selected.date_label || selected.capture_date || "Date unknown"}</p>
+              {storyText(selected).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              {selected.related_places.length > 0 && (
+                <ul className="place-list">
+                  {selected.related_places.map((place) => (
+                    <li key={`${place.name}-${place.lat}-${place.lng}`}>
+                      <button type="button" className="ghost" onClick={() => { setLinkedPlace(place); setFocus({ center: [place.lng, place.lat], zoom: 14, nonce: Date.now() }); }}>
+                        {place.name}{confidenceLabel(place) ? ` · ${confidenceLabel(place)}` : ""}
+                      </button>
+                      {place.note && <p className="help">{place.note}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {selected.source_url && <p><a href={selected.source_url} target="_blank" rel="noreferrer">{storySourceLabel(selected)}</a></p>}
+            </article>
+          )}
           {selected.gutenberg_url && <p><a href={selected.gutenberg_url} target="_blank" rel="noreferrer">Read on Project Gutenberg</a></p>}
-          {(selected.culture_kind === "song" || selected.youtube_id) && (
-            <SongPlayer item={selected} onCue={(cue) => setFocus({ center: [cue.lng, cue.lat], zoom: 8, pitch: 35, bearing: 12, nonce: Date.now() })} />
+          {(selected.culture_kind === "song" || selected.youtube_id) && selected.place_cues.length > 0 && (
+            <ul className="place-list">
+              {selected.place_cues.map((cue) => (
+                <li key={`${cue.at}-${cue.label}`}>
+                  <button type="button" className="ghost" onClick={() => {
+                    songPlayerRef.current?.playClip(cue);
+                    setFocus({ center: [cue.lng, cue.lat], zoom: 8, pitch: 35, bearing: 12, nonce: Date.now() });
+                  }}>
+                    {formatCueLabel(cue.at)} — {cue.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           {selected.then_image_url && selected.now_image_url && (
             <button type="button" className="primary" onClick={() => setLightboxOpen(true)}>Then & Now</button>
           )}
-          {selected.portal_world && selected.portal_world !== selected.world && selected.portal_world !== "earth" && (
+          <div className="drawer-actions">
+            <button type="button" className={detailTab === "info" ? "primary" : "ghost"} onClick={() => setDetailTab("info")}>Pin info</button>
+            {selected.matterport_url && (
+              <button type="button" className={detailTab === "walkthrough" ? "primary" : "ghost"} onClick={() => setDetailTab("walkthrough")}>3D Walkthrough</button>
+            )}
+          </div>
+          {detailTab === "walkthrough" && selected.matterport_url && (
+            <div className="matterport-panel">
+              <iframe
+                src={selected.matterport_url}
+                title={`${selected.title} 3D walkthrough`}
+                allow="xr-spatial-tracking; fullscreen"
+                allowFullScreen
+              />
+              <div className="drawer-actions">
+                <button type="button" className="primary" onClick={() => setMatterportFull(true)}>Fullscreen</button>
+                <a className="ghost" href={selected.matterport_url} target="_blank" rel="noreferrer">Open in new tab</a>
+              </div>
+            </div>
+          )}
+          {selected.portal_world && selected.portal_world !== selected.world && (
             <button
               type="button"
               className="primary portal-launch"
-              onClick={() => switchWorld(parseWorld(selected.portal_world, "earth"))}
+              onClick={() => switchWorld(parseWorld(selected.portal_world, "earth"), selected.portal_lat !== null && selected.portal_lon !== null ? { center: [selected.portal_lon, selected.portal_lat], zoom: selected.portal_world === "earth" ? 16.2 : 4 } : undefined)}
             >
-              Launch to {worldLabel(selected.portal_world)} Globe →
+              {selected.portal_world === "earth" ? "View on Earth →" : `Launch to ${worldLabel(selected.portal_world)} →`}
             </button>
           )}
           {selected.world !== "earth" && (
@@ -1390,9 +1572,9 @@ export function ArchiveApp() {
               Return to Earth / Sunspot Byway
             </button>
           )}
-          {selected.description && <p className="help">{selected.description}</p>}
-          {selected.excerpt && <p className="help">{selected.excerpt}</p>}
-          {selected.related_places.length > 0 && (
+          {selected.media_type !== "story" && selected.culture_kind !== "story" && selected.description && <p className="help">{selected.description}</p>}
+          {selected.media_type !== "story" && selected.culture_kind !== "story" && selected.excerpt && <p className="help">{selected.excerpt}</p>}
+          {selected.media_type !== "story" && selected.culture_kind !== "story" && selected.related_places.length > 0 && (
             <ul className="place-list">
               {selected.related_places.map((place) => (
                 <li key={`${place.name}-${place.lat}-${place.lng}`}>
@@ -1477,6 +1659,13 @@ export function ArchiveApp() {
         </aside>
       )}
 
+      {matterportFull && selected?.matterport_url && (
+        <div className="lightbox matterport-full" role="dialog" aria-modal="true" aria-label="Matterport walkthrough">
+          <button type="button" className="lightbox-close" aria-label="Close walkthrough" onClick={() => setMatterportFull(false)}>×</button>
+          <iframe src={selected.matterport_url} title={`${selected.title} fullscreen walkthrough`} allow="xr-spatial-tracking; fullscreen" allowFullScreen />
+        </div>
+      )}
+
       {lightboxOpen && (selected?.image_url || selected?.video_url || (selected?.then_image_url && selected?.now_image_url)) && (
         <div
           className="lightbox"
@@ -1497,12 +1686,54 @@ export function ArchiveApp() {
             {!selected.video_url && (
               <div className="lightbox-zoom" onClick={(event) => event.stopPropagation()}>
                 <button type="button" onClick={() => setPhotoZoom((zoom) => Math.max(1, Number((zoom - 0.5).toFixed(1))))} aria-label="Zoom photo out">−</button>
-                <button type="button" onClick={() => setPhotoZoom((zoom) => Math.min(4, Number((zoom + 0.5).toFixed(1))))} aria-label="Zoom photo in">+</button>
-                <button type="button" onClick={() => setPhotoZoom(1)}>Reset</button>
+                <button type="button" onClick={() => setPhotoZoom((zoom) => Math.min(6, Number((zoom + 0.5).toFixed(1))))} aria-label="Zoom photo in">+</button>
+                <button type="button" onClick={() => { setPhotoZoom(1); setPhotoPan({ x: 0, y: 0 }); }}>Reset</button>
                 <span>{photoZoom.toFixed(1)}×</span>
               </div>
             )}
-            <div className="lightbox-stage">
+            <div
+              className="lightbox-stage"
+              onWheel={(event) => {
+                if (selected.video_url) return;
+                event.preventDefault();
+                const next = Math.min(6, Math.max(1, Number((photoZoom + (event.deltaY < 0 ? 0.25 : -0.25)).toFixed(2))));
+                setPhotoZoom(next);
+                if (next === 1) setPhotoPan({ x: 0, y: 0 });
+              }}
+              onDoubleClick={() => {
+                if (selected.video_url) return;
+                setPhotoZoom((zoom) => (zoom === 1 ? 2.5 : 1));
+                setPhotoPan({ x: 0, y: 0 });
+              }}
+              onPointerDown={(event) => {
+                if (photoZoom <= 1 || selected.video_url) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                photoDrag.current = { x: event.clientX, y: event.clientY, panX: photoPan.x, panY: photoPan.y };
+              }}
+              onPointerMove={(event) => {
+                if (!photoDrag.current) return;
+                setPhotoPan({
+                  x: photoDrag.current.panX + (event.clientX - photoDrag.current.x),
+                  y: photoDrag.current.panY + (event.clientY - photoDrag.current.y),
+                });
+              }}
+              onPointerUp={() => { photoDrag.current = null; }}
+              onTouchStart={(event) => {
+                if (event.touches.length === 2) {
+                  const dx = event.touches[0].clientX - event.touches[1].clientX;
+                  const dy = event.touches[0].clientY - event.touches[1].clientY;
+                  pinchStart.current = { distance: Math.hypot(dx, dy), zoom: photoZoom };
+                }
+              }}
+              onTouchMove={(event) => {
+                if (event.touches.length !== 2 || !pinchStart.current) return;
+                const dx = event.touches[0].clientX - event.touches[1].clientX;
+                const dy = event.touches[0].clientY - event.touches[1].clientY;
+                const next = Math.min(6, Math.max(1, pinchStart.current.zoom * (Math.hypot(dx, dy) / pinchStart.current.distance)));
+                setPhotoZoom(Number(next.toFixed(2)));
+              }}
+              onTouchEnd={() => { pinchStart.current = null; }}
+            >
               {selected.video_url ? (
                 <ArchiveVideo
                   item={selected}
@@ -1517,8 +1748,11 @@ export function ArchiveApp() {
                 <img
                   src={selected.image_url}
                   alt={selected.title}
-                  style={{ width: photoZoom === 1 ? undefined : `${photoZoom * 100}%`, maxWidth: photoZoom === 1 ? "100%" : "none", maxHeight: photoZoom === 1 ? undefined : "none", cursor: photoZoom === 1 ? "zoom-in" : "zoom-out" }}
-                  onClick={() => setPhotoZoom((zoom) => (zoom === 1 ? 2 : 1))}
+                  draggable={false}
+                  style={{
+                    transform: `translate(${photoPan.x}px, ${photoPan.y}px) scale(${photoZoom})`,
+                    cursor: photoZoom > 1 ? "grab" : "zoom-in",
+                  }}
                 />
               ) : null}
             </div>
@@ -1537,6 +1771,15 @@ export function ArchiveApp() {
             </figcaption>
           </figure>
         </div>
+      )}
+
+      {nowPlaying && (
+        <SongPlayer
+          ref={songPlayerRef}
+          track={nowPlaying}
+          onCue={(cue) => setFocus({ center: [cue.lng, cue.lat], zoom: 8, pitch: 35, bearing: 12, nonce: Date.now() })}
+          onClose={() => setNowPlaying(null)}
+        />
       )}
 
       {!cleanMap && pass4Panel === "culture" && (
@@ -1741,6 +1984,7 @@ export function ArchiveApp() {
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
                     <div className="field"><label>Or public image URL</label><input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></div>
                     <div className="field"><label>Internet Archive or YouTube URL</label><input value={form.embed_url} onChange={(e) => setForm({ ...form, embed_url: e.target.value })} /></div>
+                    <div className="field"><label>Matterport 3D walkthrough</label><input value={form.matterport_url} onChange={(e) => setForm({ ...form, matterport_url: e.target.value })} placeholder="https://my.matterport.com/show/?m=… or space id" /></div>
                     {(form.media_type === "song" || form.media_type === "screen") && (
                       <div className="field"><label>Official YouTube video ID</label><input value={form.youtube_id} onChange={(e) => setForm({ ...form, youtube_id: e.target.value })} placeholder="w038TQyWRN8" /></div>
                     )}
@@ -1943,6 +2187,7 @@ export function ArchiveApp() {
             {linkedStories.map((item) => (
               <li key={item.id}>
                 <button type="button" className="ghost" onClick={() => { setSelectedId(item.id); setLinkedPlace(null); }}>{item.title}</button>
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Story</a>}
               </li>
             ))}
           </ul>
@@ -2194,6 +2439,10 @@ function pinInBounds(item: MediaItem, bounds: MapBounds) {
   if (item.lat < bounds.south || item.lat > bounds.north) return false;
   if (bounds.west <= bounds.east) return item.lon >= bounds.west && item.lon <= bounds.east;
   return item.lon >= bounds.west || item.lon <= bounds.east;
+}
+
+function sourceEnabled(item: MediaItem, sources: string[]) {
+  return (sources.includes("substack") && isSubstackStory(item)) || (sources.includes("articles") && isArticleStory(item));
 }
 
 function storyInBounds(item: MediaItem, bounds: MapBounds) {

@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { parseRelatedPlaces } from "./places";
+import { parseMatterport } from "./matterport";
 import { parseRouteCoords } from "./route";
 import type { MediaItem, PlaceCue, SupplyChain, Verification } from "./types";
 
@@ -76,6 +77,9 @@ export function mapItem(row: Record<string, unknown>): MediaItem {
     now_image_url: row.now_image_url ? String(row.now_image_url) : null,
     then_label: row.then_label ? String(row.then_label) : null,
     now_label: row.now_label ? String(row.now_label) : null,
+    matterport_url: parseMatterport(row.matterport_url),
+    portal_lat: row.portal_lat === null || row.portal_lat === undefined ? null : Number(row.portal_lat),
+    portal_lon: row.portal_lon === null || row.portal_lon === undefined ? null : Number(row.portal_lon),
   };
 }
 
@@ -94,12 +98,13 @@ export function parsePlaceCues(value: unknown): PlaceCue[] {
   return raw.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
     const row = entry as Record<string, unknown>;
-    const at = Number(row.at);
+    const at = Number(row.at ?? row.startSec ?? row.start);
+    const endRaw = Number(row.end ?? row.endSec);
     const lat = Number(row.lat);
     const lng = Number(row.lng ?? row.lon);
     const label = typeof row.label === "string" ? row.label.trim() : "";
     if (!label || !Number.isFinite(at) || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
-    return [{ at, label, lat, lng }];
+    return [{ at, ...(Number.isFinite(endRaw) && endRaw > at ? { end: endRaw } : {}), label, lat, lng }];
   });
 }
 

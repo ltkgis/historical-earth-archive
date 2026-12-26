@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { MediaItem, RelatedPlace } from "@/lib/types";
 import { HTMC_ERAS, LIDAR_FUNCTIONS, STARTER_SANBORN, type LidarFunction } from "@/lib/historic-maps";
 import { jpegPdf, sheetPixels, type SheetOrientation, type SheetSize } from "@/lib/map-sheet";
@@ -20,38 +20,96 @@ export function ThenNowSlider({ thenSrc, nowSrc, thenLabel, nowLabel }: { thenSr
   );
 }
 
-export function SongPlayer({ item, onCue }: { item: MediaItem; onCue: (cue: { lat: number; lng: number; label: string }) => void }) {
+export type NowPlaying = {
+  videoId: string | null;
+  start: number;
+  title: string;
+  spotifyUrl: string | null;
+  cues: { at: number; end?: number; label: string; lat: number; lng: number }[];
+};
+
+export type SongPlayerHandle = {
+  playClip: (cue: { at: number; end?: number; label: string; lat: number; lng: number }) => void;
+};
+
+function clipEnd(cue: { at: number; end?: number }) {
+  return cue.end && cue.end > cue.at ? cue.end : cue.at + 15;
+}
+
+export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
+  track: NowPlaying;
+  onCue: (cue: { lat: number; lng: number; label: string }) => void;
+  onClose: () => void;
+}>(function SongPlayer({ track, onCue, onClose }, ref) {
   const host = useRef<HTMLDivElement | null>(null);
+  const cueRef = useRef(onCue);
+  const cuesRef = useRef(track.cues);
+  const playerRef = useRef<{ getCurrentTime?: () => number; seekTo?: (seconds: number, allow: boolean) => void; playVideo?: () => void; destroy?: () => void } | null>(null);
+  const clipRef = useRef<{ start: number; end: number } | null>(null);
+  const loopRef = useRef(false);
   const [active, setActive] = useState("");
+  const [minimized, setMinimized] = useState(false);
+  const [loopClip, setLoopClip] = useState(false);
+  const [clipLabel, setClipLabel] = useState("");
+  const [playhead, setPlayhead] = useState(0);
+  const lastCue = useRef("");
+  cueRef.current = onCue;
+  cuesRef.current = track.cues;
+  const mountKey = track.videoId || track.spotifyUrl || "";
+
+  const startClip = (cue: { at: number; end?: number; label: string; lat: number; lng: number }) => {
+    const end = clipEnd(cue);
+    clipRef.current = { start: cue.at, end };
+    loopRef.current = true;
+    setLoopClip(true);
+    setClipLabel(cue.label);
+    setActive(`${formatCue(cue.at)} — ${cue.label}`);
+    lastCue.current = `${cue.at}-${cue.label}`;
+    playerRef.current?.seekTo?.(cue.at, true);
+    playerRef.current?.playVideo?.();
+    cueRef.current(cue);
+  };
+
+  useImperativeHandle(ref, () => ({ playClip: startClip }));
   useEffect(() => {
-    if (!item.youtube_id || !host.current) return;
+    if (!track.videoId || !host.current) return;
     const node = host.current;
     node.innerHTML = "";
     const mount = document.createElement("div");
     node.appendChild(mount);
-    let player: { getCurrentTime?: () => number; destroy?: () => void } | null = null;
     let timer = 0;
-    const start = () => {
-      const YT = (window as unknown as { YT?: { Player: new (el: HTMLElement, opts: unknown) => typeof player } }).YT;
+    const startPlayer = () => {
+      const YT = (window as unknown as { YT?: { Player: new (el: HTMLElement, opts: unknown) => typeof playerRef.current } }).YT;
       if (!YT?.Player) return;
-      player = new YT.Player(mount, {
-        videoId: item.youtube_id,
-        playerVars: { start: item.youtube_start ?? 0, rel: 0 },
+      playerRef.current = new YT.Player(mount, {
+        videoId: track.videoId,
+        playerVars: { start: track.start, rel: 0 },
         events: {
           onReady: () => {
             timer = window.setInterval(() => {
+              const player = playerRef.current;
               const time = player?.getCurrentTime?.() ?? 0;
-              const cue = [...item.place_cues].reverse().find((entry) => time >= entry.at);
+              setPlayhead(time);
+              const clip = clipRef.current;
+              if (loopRef.current && clip && (time >= clip.end - 0.15 || time < clip.start - 0.35)) {
+                player?.seekTo?.(clip.start, true);
+                player?.playVideo?.();
+                return;
+              }
+              if (loopRef.current) return;
+              const cue = [...cuesRef.current].reverse().find((entry) => time >= entry.at);
               if (!cue) return;
+              const key = `${cue.at}-${cue.label}`;
+              if (lastCue.current === key) return;
+              lastCue.current = key;
               setActive(`${formatCue(cue.at)} — ${cue.label}`);
-              onCue(cue);
-            }, 900);
+            }, 400);
           },
         },
       });
     };
     const existing = document.querySelector("script[data-youtube-api]");
-    if ((window as unknown as { YT?: { Player?: unknown } }).YT?.Player) start();
+    if ((window as unknown as { YT?: { Player?: unknown } }).YT?.Player) startPlayer();
     else {
       if (!existing) {
         const script = document.createElement("script");
@@ -62,30 +120,82 @@ export function SongPlayer({ item, onCue }: { item: MediaItem; onCue: (cue: { la
       const previous = (window as unknown as { onYouTubeIframeAPIReady?: () => void }).onYouTubeIframeAPIReady;
       (window as unknown as { onYouTubeIframeAPIReady?: () => void }).onYouTubeIframeAPIReady = () => {
         previous?.();
-        start();
+        startPlayer();
       };
     }
+    lastCue.current = "";
     return () => {
       window.clearInterval(timer);
-      player?.destroy?.();
+      playerRef.current?.destroy?.();
+      playerRef.current = null;
       node.innerHTML = "";
     };
-  }, [item, onCue]);
-  if (!item.youtube_id) return null;
+  }, [mountKey, track.videoId, track.start]);
+  if (!mountKey) return null;
   return (
-    <div className="song-player">
-      <div ref={host} />
-      <ul className="place-list">
-        {item.place_cues.map((cue) => (
-          <li key={`${cue.at}-${cue.label}`}>
-            <button type="button" className="ghost" onClick={() => onCue(cue)}>{formatCue(cue.at)} — {cue.label}</button>
-          </li>
-        ))}
-      </ul>
-      {active && <p className="help">Now at {active}</p>}
+    <div
+      className={`song-miniplayer ${minimized ? "is-minimized" : ""}`}
+      role="region"
+      aria-label="Song player"
+      data-loop={loopClip ? "on" : "off"}
+      data-clip={clipLabel}
+      data-time={playhead.toFixed(1)}
+    >
+      <div className="song-miniplayer-bar">
+        <strong>{track.title}</strong>
+        <button type="button" onClick={() => setMinimized((value) => !value)}>{minimized ? "Expand" : "Minimize"}</button>
+        <button type="button" onClick={onClose}>Close</button>
+      </div>
+      <div className="song-miniplayer-actions">
+        <button
+          type="button"
+          onClick={() => {
+            loopRef.current = false;
+            clipRef.current = null;
+            setLoopClip(false);
+            setClipLabel("");
+            playerRef.current?.playVideo?.();
+          }}
+        >
+          Play Full Song
+        </button>
+        <button
+          type="button"
+          className={loopClip ? "active" : ""}
+          aria-pressed={loopClip}
+          onClick={() => {
+            if (loopRef.current) {
+              loopRef.current = false;
+              setLoopClip(false);
+              return;
+            }
+            const cue = cuesRef.current.find((entry) => entry.label === clipLabel) ?? cuesRef.current[0];
+            if (cue) startClip(cue);
+          }}
+        >
+          Loop Clip
+        </button>
+      </div>
+      <div className="song-player" hidden={minimized}>
+        {track.videoId ? <div ref={host} /> : null}
+        {track.spotifyUrl ? <iframe title={`${track.title} on Spotify`} src={track.spotifyUrl} allow="encrypted-media" /> : null}
+        {!minimized && (
+          <ul className="place-list">
+            {track.cues.map((cue) => (
+              <li key={`${cue.at}-${cue.label}`}>
+                <button type="button" className="ghost" onClick={() => startClip(cue)}>{formatCue(cue.at)} — {cue.label}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {active && !minimized && <p className="help">{loopClip ? "Looping" : "Now at"} {active}</p>}
+      </div>
     </div>
   );
-}
+}), (prev, next) => (
+  (prev.track.videoId || prev.track.spotifyUrl) === (next.track.videoId || next.track.spotifyUrl)
+  && prev.track.start === next.track.start
+));
 
 function formatCue(seconds: number) {
   const mins = Math.floor(seconds / 60);

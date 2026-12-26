@@ -17,6 +17,11 @@ const USGS: Partial<Record<WorldId, { map: string; layer: string; format: string
   neptune: { map: "/maps/neptune/neptune_simp_cyl.map", layer: "JHT_VOYAGER", format: "image/png" },
   pluto: { map: "/maps/pluto/pluto_simp_cyl.map", layer: "NEWHORIZONS_PLUTO_MOSAIC", format: "image/png" },
   ceres: { map: "/maps/asteroid_belt/ceres_simp_cyl.map", layer: "Ceres_FC_global", format: "image/png" },
+  titan: { map: "/maps/saturn/titan_simp_cyl.map", layer: "Titan_ISS_Controlled_Mosaic", format: "image/jpeg" },
+  europa: { map: "/maps/jupiter/europa_simp_cyl.map", layer: "GALILEO_VOYAGER", format: "image/jpeg" },
+  vesta: { map: "/maps/asteroid_belt/vesta_simp_cyl.map", layer: "Dawn_HAMO_global", format: "image/jpeg" },
+  bennu: { map: "/maps/asteroid_belt/bennu_simp_cyl.map", layer: "Bennu_Global_Mosaic", format: "image/png" },
+  ryugu: { map: "/maps/asteroid_belt/ryugu_simp_cyl.map", layer: "Ryugu_tvf_mosaic", format: "image/png" },
 };
 
 const HIPS: Record<SkySurvey, string> = {
@@ -28,7 +33,7 @@ const HIPS: Record<SkySurvey, string> = {
 export const WORLD_ATTRIBUTION: Record<WorldId, string> = {
   earth: "",
   moon: "NASA LRO WAC / NASA Trek, USGS LROC",
-  mars: "NASA Viking MDIM / NASA Trek, USGS",
+  mars: "NASA MRO CTX / NASA Trek, USGS Viking MDIM",
   sky: "CDS HiPS: Mellinger optical, DSS2, 2MASS",
   mercury: "NASA MESSENGER / NASA Trek, USGS",
   venus: "NASA Magellan / USGS Astrogeology",
@@ -38,6 +43,31 @@ export const WORLD_ATTRIBUTION: Record<WorldId, string> = {
   neptune: "NASA Voyager 2 / USGS Astrogeology",
   pluto: "NASA New Horizons / USGS Astrogeology",
   ceres: "NASA Dawn / USGS Astrogeology",
+  titan: "NASA Cassini ISS / USGS Astrogeology",
+  europa: "NASA Galileo / Voyager / USGS Astrogeology",
+  vesta: "NASA Dawn HAMO / USGS Astrogeology",
+  bennu: "NASA OSIRIS-REx / USGS Astrogeology",
+  ryugu: "JAXA Hayabusa2 / USGS Astrogeology",
+};
+
+export const WORLD_MAXZOOM: Record<WorldId, number> = {
+  earth: 19,
+  moon: 8,
+  mars: 12,
+  sky: 12,
+  mercury: 8,
+  venus: 8,
+  jupiter: 7,
+  saturn: 7,
+  uranus: 6,
+  neptune: 6,
+  pluto: 7,
+  ceres: 8,
+  titan: 7,
+  europa: 7,
+  vesta: 8,
+  bennu: 7,
+  ryugu: 7,
 };
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
@@ -164,16 +194,24 @@ async function warpEquirectPatch(
     for (let py = 0; py < 256; py += 1) {
       const lat = mercatorYToLat((y + (py + 0.5) / 256) / n);
       const v = (patch.north - lat) / latSpan;
-      const sy = Math.max(0, Math.min(source.height - 1, Math.floor(v * source.height)));
       for (let px = 0; px < 256; px += 1) {
         const lon = tile.west + ((px + 0.5) / 256) * (tile.east - tile.west);
         const u = (lon - patch.west) / lonSpan;
-        const sx = Math.max(0, Math.min(source.width - 1, Math.floor(u * source.width)));
-        const si = (sy * source.width + sx) * 4;
+        const sx = Math.max(0, Math.min(source.width - 1, u * source.width - 0.5));
+        const syy = Math.max(0, Math.min(source.height - 1, v * source.height - 0.5));
+        const x0 = Math.floor(sx);
+        const y0 = Math.floor(syy);
+        const x1 = Math.min(source.width - 1, x0 + 1);
+        const y1 = Math.min(source.height - 1, y0 + 1);
+        const tx = sx - x0;
+        const ty = syy - y0;
+        const sample = (x: number, y: number, channel: number) => source.data[(y * source.width + x) * 4 + channel];
         const di = (py * 256 + px) * 4;
-        out.data[di] = source.data[si];
-        out.data[di + 1] = source.data[si + 1];
-        out.data[di + 2] = source.data[si + 2];
+        for (let channel = 0; channel < 3; channel += 1) {
+          const top = sample(x0, y0, channel) * (1 - tx) + sample(x1, y0, channel) * tx;
+          const bottom = sample(x0, y1, channel) * (1 - tx) + sample(x1, y1, channel) * tx;
+          out.data[di + channel] = Math.round(top * (1 - ty) + bottom * ty);
+        }
         out.data[di + 3] = 255;
       }
     }
@@ -183,7 +221,7 @@ async function warpEquirectPatch(
 
 async function trekMercatorTile(world: WorldId, z: number, x: number, y: number): Promise<ArrayBuffer> {
   const tile = tileBounds(z, x, y);
-  const eqZoom = Math.max(0, Math.min(7, z));
+  const eqZoom = Math.max(0, Math.min(world === "moon" ? 8 : 7, z));
   const cols = 2 ** (eqZoom + 1);
   const rows = 2 ** eqZoom;
   const col0 = Math.max(0, Math.floor(((tile.west + 180) / 360) * cols));
@@ -219,6 +257,75 @@ async function trekMercatorTile(world: WorldId, z: number, x: number, y: number)
   };
   const image = await loadImage(mosaic.toDataURL("image/jpeg", 0.9));
   return warpEquirectPatch(image, patch, tile, z, x, y);
+}
+
+async function equirectTile(
+  urlFor: (eqZoom: number, row: number, col: number) => string,
+  tileSize: number,
+  maxEqZoom: number,
+  z: number,
+  x: number,
+  y: number,
+): Promise<ArrayBuffer> {
+  const tile = tileBounds(z, x, y);
+  const eqZoom = Math.max(0, Math.min(maxEqZoom, z + 1));
+  const cols = 2 ** (eqZoom + 1);
+  const rows = 2 ** eqZoom;
+  const col0 = Math.max(0, Math.floor(((tile.west + 180) / 360) * cols));
+  const col1 = Math.min(cols - 1, Math.floor(((tile.east + 180 - 1e-9) / 360) * cols));
+  const row0 = Math.max(0, Math.floor(((90 - tile.north) / 180) * rows));
+  const row1 = Math.min(rows - 1, Math.floor(((90 - tile.south - 1e-9) / 180) * rows));
+  const mosaic = document.createElement("canvas");
+  mosaic.width = (col1 - col0 + 1) * tileSize;
+  mosaic.height = (row1 - row0 + 1) * tileSize;
+  const mctx = mosaic.getContext("2d");
+  if (!mctx) throw new Error("Canvas unavailable");
+  mctx.imageSmoothingEnabled = true;
+  mctx.imageSmoothingQuality = "high";
+  let loaded = 0;
+  const needed = (row1 - row0 + 1) * (col1 - col0 + 1);
+  for (let row = row0; row <= row1; row += 1) {
+    for (let col = col0; col <= col1; col += 1) {
+      try {
+        const image = await loadImage(urlFor(eqZoom, row, col));
+        mctx.drawImage(image, (col - col0) * tileSize, (row - row0) * tileSize, tileSize, tileSize);
+        loaded += 1;
+      } catch {
+        // missing coverage falls through to the coarser mosaic
+      }
+    }
+  }
+  if (loaded < needed) throw new Error("Incomplete equirectangular coverage");
+  const patch = {
+    west: (col0 / cols) * 360 - 180,
+    east: ((col1 + 1) / cols) * 360 - 180,
+    north: 90 - (row0 / rows) * 180,
+    south: 90 - ((row1 + 1) / rows) * 180,
+  };
+  const image = await loadImage(mosaic.toDataURL("image/jpeg", 0.9));
+  return warpEquirectPatch(image, patch, tile, z, x, y);
+}
+
+async function marsCtxTile(z: number, x: number, y: number): Promise<ArrayBuffer> {
+  return equirectTile(
+    (eqZoom, row, col) => `https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX/MapServer/tile/${eqZoom}/${row}/${col}`,
+    512,
+    12,
+    z,
+    x,
+    y,
+  );
+}
+
+async function marsMolaTile(z: number, x: number, y: number): Promise<ArrayBuffer> {
+  return equirectTile(
+    (eqZoom, row, col) => `https://trek.nasa.gov/tiles/Mars/EQ/Mars_MGS_MOLA_ClrShade_merge_global_463m/1.0.0/default/default028mm/${eqZoom}/${row}/${col}.jpg`,
+    256,
+    7,
+    z,
+    x,
+    y,
+  );
 }
 
 async function usgsMercatorTile(world: WorldId, z: number, x: number, y: number): Promise<ArrayBuffer> {
@@ -276,8 +383,20 @@ export async function loadWorldTile(
   z: number,
   x: number,
   y: number,
+  shade = false,
 ): Promise<ArrayBuffer> {
   if (world === "sky") return skyMercatorTile(survey, z, x, y);
+  if (world === "mars") {
+    try {
+      return shade ? await marsMolaTile(z, x, y) : await marsCtxTile(z, x, y);
+    } catch {
+      try {
+        return await trekMercatorTile(world, z, x, y);
+      } catch {
+        return usgsMercatorTile(world, z, x, y);
+      }
+    }
+  }
   if (TREK[world]) {
     try {
       return await trekMercatorTile(world, z, x, y);
@@ -288,14 +407,15 @@ export async function loadWorldTile(
   return usgsMercatorTile(world, z, x, y);
 }
 
-export function parseWorldTileUrl(url: string): { world: WorldId; survey: SkySurvey; z: number; x: number; y: number } | null {
-  const match = url.match(/^worldtile:\/\/([a-z0-9]+)\/(mellinger|dss2|2mass)\/(\d+)\/(\d+)\/(\d+)/);
+export function parseWorldTileUrl(url: string): { world: WorldId; survey: SkySurvey; shade: boolean; z: number; x: number; y: number } | null {
+  const match = url.match(/^worldtile:\/\/([a-z0-9]+)\/(mellinger|dss2|2mass)\/(color|mola)\/(\d+)\/(\d+)\/(\d+)/);
   if (!match) return null;
   return {
     world: match[1] as WorldId,
     survey: match[2] as SkySurvey,
-    z: Number(match[3]),
-    x: Number(match[4]),
-    y: Number(match[5]),
+    shade: match[3] === "mola",
+    z: Number(match[4]),
+    x: Number(match[5]),
+    y: Number(match[6]),
   };
 }

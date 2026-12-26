@@ -9,15 +9,17 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 - Interactive map, filters, time slider, then-versus-now drawer, click-to-enlarge photo lightbox, and a Filter by map view control whose pills turn green, yellow, or red from the in-view pin count
 - Full-bleed map canvas with semi-transparent frosted panels for the filter list, photo detail, toolbar, timeline, and map controls
 - Phone screens under 768px keep a compact header and a collapsed Filters & Timeline handle so most of the map stays visible; desktop panels can be collapsed out of the way
-- Free basemaps: US High-Res Aerial (USGS imagery over global satellite), USGS Imagery + Topo, USGS Topo, Global Satellite, and OpenStreetMap
+- Free basemaps: High-Res Aerial (Esri z19), USGS Imagery Only (z16), USGS Imagery + Topo, USGS Topo, Global Satellite, and OpenStreetMap. The desktop toolbar stays on one row with Basemaps, Regional Orthos, Collections, and GIS Tools menus
 - Optional Annual NLCD land cover overlay for regional zooms, with a year swipe and A/B toggle while zoomed to 13.5 or closer, plus a scale bar, north arrow, pin clustering, pin labels from zoom 8, and a cluster list
 - Film / Video pins play inline with an HTML5 player, and moving clips can carry a route track with a live marker synced to playback
 - Measure tool for geodesic distance and area, with imperial units shown first and metric units alongside
 - 3D Terrain relief from free AWS Terrarium / USGS 3DEP elevation tiles, with the compass following bearing and pitch
-- World Switcher for Earth, Moon, Mars, Sky, and more worlds, using free NASA Trek, USGS Astrogeology, and CDS HiPS imagery on the same frosted map UI
+- World Switcher for Earth, Moon, Mars, Sky, and more worlds, including Venus landers, Titan, Europa, Vesta, Bennu, and Ryugu, using NASA Trek CTX and MOLA, USGS Astrogeology, and CDS HiPS imagery
+- Timothy King's Mexican Canyon Trestle Milky Way photographs on Earth and in Sky, plus optional Matterport 3D walkthroughs on pins
 - Sunspot Scenic Byway scale-model solar system pins on Earth, with Launch buttons that open the matching planet globe
 - Clean Map hides the chrome so the map or globe fills the screen, with a small strip to bring tools back
-- Struthers and LTKAK story pins, Where Things Are Made supply-chain arcs, Culture & Media, USGS historical topos, OpenHistoricalMap, Allmaps overlays, USGS 3DEP bare-earth LiDAR with an aerial swipe, Then & Now, 3D tours, cartographic PDF, exact-angle share links, and GPX export
+- Struthers and LTKAK story pins, with a Read Story button that opens a Scrollytelling StoryMap: the article on the left, a live 3D map on the right that flies from stop to stop as you scroll
+- Where Things Are Made supply-chain arcs, Culture & Media, USGS historical topos, OpenHistoricalMap, Allmaps overlays, USGS 3DEP bare-earth LiDAR with an aerial swipe, Then & Now, 3D tours, cartographic PDF, exact-angle share links, and GPX export
 - Black-and-white LTK GIS Consulting attribution. The archive stays free.
 - Contributor credit and honor roll
 - Digitize guide and batch GeoJSON contribution

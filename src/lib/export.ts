@@ -32,6 +32,7 @@ export function flatProperties(item: MediaItem, origin: string) {
     bearing_deg: item.camera_heading_deg,
     media_url: absoluteUrl(origin, item.image_url),
     video_url: absoluteUrl(origin, item.video_url),
+    matterport_url: item.matterport_url,
     route_coords: item.route_coords,
     excerpt: item.excerpt,
     related_places: item.related_places,
