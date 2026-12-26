@@ -50,6 +50,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   onAtlasMap,
   onAtlasFocus,
   onBufferClear,
+  tabRequest = null,
+  atlasRequest = null,
 }: {
   birthYear: number;
   onBirthYear: (year: number) => void;
@@ -62,6 +64,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   onAtlasMap?: (state: { pins: AtlasPin[]; buffer: { lat: number; lng: number; miles: number } | null; pickMode: boolean }) => void;
   onAtlasFocus?: (pin: AtlasPin) => void;
   onBufferClear?: () => void;
+  tabRequest?: (typeof TABS)[number]["id"] | null;
+  atlasRequest?: "places" | "birthplaces" | "both" | null;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(generationFor(birthYear));
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
@@ -74,6 +78,12 @@ export const ListeningRoom = memo(function ListeningRoom({
   onAtlasMapRef.current = onAtlasMap;
   const [autoScroll, setAutoScroll] = useState(true);
   const [atlasMode, setAtlasMode] = useState<"places" | "birthplaces" | "both">("places");
+  useEffect(() => {
+    if (tabRequest) setTab(tabRequest);
+  }, [tabRequest]);
+  useEffect(() => {
+    if (atlasRequest) setAtlasMode(atlasRequest);
+  }, [atlasRequest]);
   const [atlasReady, setAtlasReady] = useState(PLACE_SONGS.length > 0);
   const [genre, setGenre] = useState("All");
   const [region, setRegion] = useState("All");

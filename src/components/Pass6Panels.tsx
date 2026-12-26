@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
@@ -439,6 +440,7 @@ export function EventsCalendar({
   phone,
   onBack,
   onShowOnMap,
+  onSeeOnMap,
 }: {
   events: CommunityEvent[];
   selectedId: string | null;
@@ -455,10 +457,19 @@ export function EventsCalendar({
   phone?: boolean;
   onBack?: () => void;
   onShowOnMap: () => void;
+  onSeeOnMap: (event: CommunityEvent) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedDay) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedDay(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedDay]);
   const [addOpen, setAddOpen] = useState(false);
   const days = useMemo(() => {
     const [year, mon] = month.split("-").map(Number);
@@ -550,21 +561,6 @@ export function EventsCalendar({
               </div>
             )}
           </div>
-          <div className="events-agenda">
-            <div className="events-agenda-head">
-              <h3>{selectedDay ? formatAgendaDate(selectedDay) : "Next few weeks"}</h3>
-              {selectedDay && <button type="button" className="ghost" onClick={() => setSelectedDay(null)}>Next few weeks</button>}
-            </div>
-            {agendaGroups.length === 0 && <p className="help">No events in this window.</p>}
-            {agendaGroups.map(([day, rows]) => (
-              <div key={day} className="events-agenda-group">
-                <h4>{formatAgendaDate(day)}</h4>
-                <ul>
-                  {rows.map((event) => <EventAgendaRow key={`${day}-${event.id}`} event={event} onSelect={onSelect} />)}
-                </ul>
-              </div>
-            ))}
-          </div>
         </div>
       ) : (
         <ul className="events-list">
@@ -592,6 +588,28 @@ export function EventsCalendar({
         </div>
       )}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
+      {selectedDay && typeof document !== "undefined" && createPortal(
+        <div className="event-day-dialog" role="dialog" aria-modal="true" aria-label={`Events on ${formatAgendaDate(selectedDay)}`}>
+          <header>
+            <h3>{formatAgendaDate(selectedDay)}</h3>
+            <button type="button" className="ghost" aria-label="Close" onClick={() => setSelectedDay(null)}>×</button>
+          </header>
+          {events.filter((event) => eventCoversDay(event, selectedDay)).length === 0 && <p className="help">No events on this date.</p>}
+          {events.filter((event) => eventCoversDay(event, selectedDay)).map((event) => {
+            const detail = usefulEventDetail(event);
+            return (
+              <article key={event.id} className="event-day-card">
+                <h3>{event.title}</h3>
+                <p className="help">{[event.time, event.place || event.venue].filter(Boolean).join(" · ")}</p>
+                {detail && <p>{detail}</p>}
+                {event.url && <p><a href={event.url} target="_blank" rel="noreferrer">Source</a></p>}
+                <button type="button" className="primary" onClick={() => { setSelectedDay(null); onSeeOnMap(event); }}>See on Map</button>
+              </article>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
     </section>
   );
 }
@@ -616,6 +634,13 @@ export function EventPreview({
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
+}
+
+function usefulEventDetail(event: CommunityEvent) {
+  const text = event.description?.trim();
+  if (!text) return null;
+  if (/\b(confirmed|annual-estimated)\b/.test(text) && text.length < 90) return null;
+  return text;
 }
 
 function shiftMonth(month: string, delta: number) {

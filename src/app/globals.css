@@ -95,8 +95,8 @@ a { color: var(--copper-dark); }
   padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; white-space: nowrap;
 }
 .toolbar-actions {
-  display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 6px 10px 8px; align-items: center;
-  width: 100%; max-width: none; overflow-x: auto;
+  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 6px 10px 8px; align-items: center;
+  width: 100%; max-width: none; overflow: visible;
 }
 .toolbar-menu { position: relative; flex: 0 0 auto; }
 .toolbar-menu-panel {
@@ -108,6 +108,22 @@ a { color: var(--copper-dark); }
   position: fixed; right: auto; z-index: 9999;
 }
 .toolbar-menu-panel button, .toolbar-menu-panel a, .toolbar-menu-panel label { width: 100%; text-align: left; }
+.menu-section { margin: 6px 0 2px; color: #6b6258; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.toolbar-menu-panel button.active { background: #efe6d6; color: var(--ink); border-color: #c4b49a; }
+.toolbar-menu > button.context-accent {
+  border-color: var(--mode-accent, #1b1712);
+  background: color-mix(in srgb, var(--mode-accent, #1b1712) 18%, white);
+  color: var(--ink);
+}
+.event-day-dialog {
+  position: fixed; z-index: 80; left: 50%; top: 22%; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto;
+  padding: 14px 16px; background: rgba(255, 252, 246, 0.98); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.event-day-dialog header { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.event-map-popup { top: auto; bottom: 96px; left: auto; right: 18px; transform: none; width: min(320px, calc(100vw - 24px)); }
+.event-day-card { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.event-day-card h3 { margin: 0; font-size: 1rem; }
 .more-worlds-menu.is-portal { min-width: 140px; }
 .toolbar-actions button, .ghost, .primary, .danger {
   border: 1px solid var(--line); background: white; color: var(--ink); padding: 7px 10px; border-radius: 4px;

@@ -105,6 +105,7 @@ export function ToolbarDropdown({
   open,
   label,
   active,
+  accent,
   onToggle,
   onClose,
   align = "start",
@@ -113,6 +114,7 @@ export function ToolbarDropdown({
   open: boolean;
   label: string;
   active?: boolean;
+  accent?: boolean;
   onToggle: () => void;
   onClose: () => void;
   align?: "start" | "end";
@@ -124,7 +126,7 @@ export function ToolbarDropdown({
       <button
         ref={anchorRef}
         type="button"
-        className={open || active ? "active" : ""}
+        className={`${open || active ? "active" : ""} ${accent ? "context-accent" : ""}`.trim()}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={onToggle}

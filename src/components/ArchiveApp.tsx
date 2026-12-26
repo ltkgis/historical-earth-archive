@@ -205,7 +205,9 @@ export function ArchiveApp() {
   const [basemap, setBasemap] = useState<Basemap>("esri-imagery");
   const [landmarkLabels, setLandmarkLabels] = useState(true);
   const [marsShade, setMarsShade] = useState(false);
-  const [toolbarMenu, setToolbarMenu] = useState<"basemaps" | "orthos" | "collections" | "tools" | "more" | null>(null);
+  const [toolbarMenu, setToolbarMenu] = useState<string | null>(null);
+  const [listeningTab, setListeningTab] = useState<"silent" | "boomer" | "genx" | "millennial" | "places" | "top10" | null>(null);
+  const [listeningAtlas, setListeningAtlas] = useState<"places" | "birthplaces" | "both">("places");
   const moreWorldsRef = useRef<HTMLButtonElement>(null);
   const closeToolbarMenu = useCallback(() => setToolbarMenu(null), []);
   const closeMoreWorlds = useCallback(() => setMoreWorldsOpen(false), []);
@@ -1653,6 +1655,8 @@ export function ArchiveApp() {
       )}
       {guideStepsOpen && guideMode === "songs" && !cleanMap && (
         <ListeningRoom
+          tabRequest={listeningTab}
+          atlasRequest={listeningAtlas}
           birthYear={birthYear}
           onBirthYear={setBirthYear}
           placesSongs={items.filter((item) => item.culture_kind === "song")}
@@ -1895,6 +1899,15 @@ export function ArchiveApp() {
           phone={phone}
           onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setEventsOpen(false); setGuideOpen(true); }}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setEventsOpen(false); }}
+          onSeeOnMap={(event) => {
+            setSelectedEventId(event.id);
+            setEventsOn(true);
+            setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
+            setGuideOpen(false);
+            setGuideStepsOpen(false);
+            setGuidePreview(null);
+            setEventsOpen(false);
+          }}
           onClose={() => { setEventsOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onDraft={setEventDraft}
           onPlace={() => { setEventPlacing(true); setPlacing(true); }}
@@ -1939,6 +1952,20 @@ export function ArchiveApp() {
               setEventsOpen(false);
             }}
           />
+        );
+      })()}
+      {selectedEventId && !eventsOpen && (() => {
+        const event = events.find((row) => row.id === selectedEventId);
+        if (!event) return null;
+        return (
+          <div className="event-day-dialog event-map-popup" role="dialog" aria-label={event.title}>
+            <header>
+              <h3>{event.title}</h3>
+              <button type="button" className="ghost" aria-label="Close" onClick={() => setSelectedEventId(null)}>×</button>
+            </header>
+            <p className="help">{[event.time, event.place || event.venue].filter(Boolean).join(" · ")}</p>
+            {event.description && !/\b(confirmed|annual-estimated)\b/.test(event.description) && <p>{event.description}</p>}
+          </div>
         );
       })()}
       {selectedDrone && (
@@ -2032,37 +2059,132 @@ export function ArchiveApp() {
             <button type="button" title="Hide panels and show a clean map" onClick={enterCleanMap}>Clean Map</button>
             <button type="button" title="Open or close the What do you want to do guide" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen((value) => !value); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); }}>Guide</button>
             <a className="ghost" href="/admin" title="Open the archive admin page">Admin</a>
-            <ToolbarDropdown
-              open={toolbarMenu === "more"}
-              label="More ▾"
-              active={toolbarMenu === "more"}
-              onToggle={() => setToolbarMenu((value) => value === "more" ? null : "more")}
-              onClose={closeToolbarMenu}
-            >
-              {world === "earth" && BASEMAPS.map((option) => (
-                <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => { setBasemap(option.id); setToolbarMenu(null); }}>{option.label}</button>
-              ))}
-              {world === "earth" && ORTHO_LAYERS.map((option) => (
-                <button key={option.id} className={ortho === option.id ? "active" : ""} onClick={() => { chooseOrtho(option.id); setToolbarMenu(null); }}>{option.label}</button>
-              ))}
-              <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={() => { jumpToSummitCollection(); setToolbarMenu(null); }}>Summit Inn / Cloudcroft</button>
-              <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
-              <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
-              <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
-              <button onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setPass4Panel("maps"); setToolbarMenu(null); }}>GIS Analysis</button>
-              <button className={droneOn ? "active" : ""} onClick={() => { setDroneOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Drone Flights</button>
-              <button className={mmeOn ? "active" : ""} onClick={() => { setMmeOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setLayersOpen(true); setToolbarMenu(null); }}>Aerial Orthomosaics</button>
-              <button className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>Show Route Lines / Arcs</button>
-              <button onClick={() => { setEventsOn(true); setEventsOpen(true); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Events</button>
-              <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
-              <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); setToolbarMenu(null); }}>Contribute</button>
-              <button onClick={() => { setModal("guide"); setToolbarMenu(null); }}>Digitize Guide</button>
-              <button onClick={() => { openContributors(); setToolbarMenu(null); }}>Contributors</button>
-              <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-              <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); setToolbarMenu(null); }}>Measure</button>
-              <button onClick={() => { setPrintOpen(true); setToolbarMenu(null); }}>Print PDF</button>
-              <button onClick={() => { setShareOpen(true); setToolbarMenu(null); }}>Share</button>
-            </ToolbarDropdown>
+            {world === "earth" && (
+              <ToolbarDropdown
+                open={toolbarMenu === "basemaps"}
+                label="Basemaps ▾"
+                active={toolbarMenu === "basemaps"}
+                onToggle={() => setToolbarMenu((value) => value === "basemaps" ? null : "basemaps")}
+                onClose={closeToolbarMenu}
+              >
+                <p className="menu-section">Global Basemaps</p>
+                {BASEMAPS.map((option) => (
+                  <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => { setBasemap(option.id); setToolbarMenu(null); }}>{basemap === option.id ? "✓ " : ""}{option.label}</button>
+                ))}
+                <p className="menu-section">Regional Aerials</p>
+                {ORTHO_LAYERS.map((option) => (
+                  <button key={option.id} className={ortho === option.id ? "active" : ""} onClick={() => { chooseOrtho(option.id); setToolbarMenu(null); }}>{ortho === option.id ? "✓ " : ""}{option.label}</button>
+                ))}
+              </ToolbarDropdown>
+            )}
+            {world === "earth" && guideMode !== "upload" && guideMode !== "gis" && guideMode !== "studio" && (
+              <ToolbarDropdown
+                open={toolbarMenu === "jump"}
+                label="Jump To ▾"
+                active={toolbarMenu === "jump"}
+                onToggle={() => setToolbarMenu((value) => value === "jump" ? null : "jump")}
+                onClose={closeToolbarMenu}
+              >
+                <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={() => { jumpToSummitCollection(); setToolbarMenu(null); }}>Summit Inn / Cloudcroft</button>
+                <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
+                <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
+              </ToolbarDropdown>
+            )}
+            {world !== "earth" || guideMode === "worlds" ? (
+              <ToolbarDropdown
+                open={toolbarMenu === "space"}
+                label="Space & Sky ▾"
+                active={toolbarMenu === "space"}
+                accent
+                onToggle={() => setToolbarMenu((value) => value === "space" ? null : "space")}
+                onClose={closeToolbarMenu}
+              >
+                <button className={world === "moon" ? "active" : ""} onClick={() => { switchWorld("moon"); setToolbarMenu(null); }}>Moon</button>
+                <button className={world === "mars" ? "active" : ""} onClick={() => { switchWorld("mars"); setToolbarMenu(null); }}>Mars</button>
+                <button className={world === "sky" ? "active" : ""} onClick={() => { switchWorld("sky"); setToolbarMenu(null); }}>Deep Sky</button>
+                <button onClick={() => { switchWorld("earth", { center: [-105.7483, 32.9643], zoom: 16.4 }); setFilters((f) => ({ ...f, collection: "Mexican Canyon Trestle Milky Way" })); setToolbarMenu(null); }}>Trestle Milky Way</button>
+                <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setToolbarMenu(null); }}>Sunspot Solar System</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "explore" ? (
+              <ToolbarDropdown open={toolbarMenu === "explore"} label="Explore & Filters ▾" active={toolbarMenu === "explore"} accent onToggle={() => setToolbarMenu((value) => value === "explore" ? null : "explore")} onClose={closeToolbarMenu}>
+                <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
+                <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Show Route Lines / Arcs</button>
+                <button onClick={() => { openContributors(); setToolbarMenu(null); }}>Contributors</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "upload" ? (
+              <ToolbarDropdown open={toolbarMenu === "contribute"} label="Contribute ▾" active={toolbarMenu === "contribute"} accent onToggle={() => setToolbarMenu((value) => value === "contribute" ? null : "contribute")} onClose={closeToolbarMenu}>
+                <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); setToolbarMenu(null); }}>Contribute</button>
+                <button onClick={() => { setModal("guide"); setToolbarMenu(null); }}>Digitize Guide</button>
+                <button onClick={() => { openContributors(); setToolbarMenu(null); }}>Contributors</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "songs" ? (
+              <ToolbarDropdown open={toolbarMenu === "listening"} label="Listening Room ▾" active={toolbarMenu === "listening"} accent onToggle={() => setToolbarMenu((value) => value === "listening" ? null : "listening")} onClose={closeToolbarMenu}>
+                <button onClick={() => { setGuideMode("songs"); setGuideOpen(true); setGuideStepsOpen(true); setListeningTab(birthYear <= 1945 ? "silent" : birthYear <= 1964 ? "boomer" : birthYear <= 1980 ? "genx" : "millennial"); setToolbarMenu(null); }}>Songs That Made You</button>
+                <button onClick={() => { setGuideMode("songs"); setGuideOpen(true); setGuideStepsOpen(true); setListeningTab("places"); setListeningAtlas("places"); setToolbarMenu(null); }}>Places in Songs</button>
+                <button onClick={() => { setGuideMode("songs"); setGuideOpen(true); setGuideStepsOpen(true); setListeningTab("places"); setListeningAtlas("birthplaces"); setToolbarMenu(null); }}>Artist Birthplaces</button>
+                <button onClick={() => { setGuideMode("songs"); setGuideOpen(true); setGuideStepsOpen(true); setListeningTab("top10"); setToolbarMenu(null); }}>Top 10 of My Life</button>
+                <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Route Lines</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "stories" ? (
+              <ToolbarDropdown open={toolbarMenu === "reading"} label="Reading & Routes ▾" active={toolbarMenu === "reading"} accent onToggle={() => setToolbarMenu((value) => value === "reading" ? null : "reading")} onClose={closeToolbarMenu}>
+                <button className={filters.sources.includes("substack") ? "active" : ""} onClick={() => { setGuideMode("stories"); setGuideOpen(true); setGuideStepsOpen(true); if (!filters.sources.includes("substack")) toggleStorySource("substack"); setToolbarMenu(null); }}>Substack</button>
+                <button className={filters.sources.includes("articles") ? "active" : ""} onClick={() => { setGuideMode("stories"); setGuideOpen(true); setGuideStepsOpen(true); if (!filters.sources.includes("articles")) toggleStorySource("articles"); setToolbarMenu(null); }}>X Articles</button>
+                <button className={filters.sources.includes("books") ? "active" : ""} onClick={() => { setGuideMode("stories"); setGuideOpen(true); setGuideStepsOpen(true); if (!filters.sources.includes("books")) toggleStorySource("books"); setToolbarMenu(null); }}>Books</button>
+                <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Show Route Lines / Arcs</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "gis" ? (
+              <>
+                <ToolbarDropdown open={toolbarMenu === "gis"} label="GIS & Layers ▾" active={toolbarMenu === "gis"} accent onToggle={() => setToolbarMenu((value) => value === "gis" ? null : "gis")} onClose={closeToolbarMenu}>
+                  <button onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setPass4Panel("maps"); setToolbarMenu(null); }}>GIS Analysis</button>
+                  <button onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Raster vs Vector</button>
+                  <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+                </ToolbarDropdown>
+                <ToolbarDropdown open={toolbarMenu === "drones"} label="Drone & Orthos ▾" active={toolbarMenu === "drones"} accent onToggle={() => setToolbarMenu((value) => value === "drones" ? null : "drones")} onClose={closeToolbarMenu}>
+                  <button className={droneOn ? "active" : ""} onClick={() => { setDroneOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Drone Flights</button>
+                  <button className={mmeOn ? "active" : ""} onClick={() => { setMmeOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setLayersOpen(true); setToolbarMenu(null); }}>Aerial Orthomosaics + DEMs</button>
+                  <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Show Route Lines / Arcs</button>
+                </ToolbarDropdown>
+              </>
+            ) : guideMode === "studio" ? (
+              <ToolbarDropdown open={toolbarMenu === "studio"} label="Map Studio ▾" active={toolbarMenu === "studio"} accent onToggle={() => setToolbarMenu((value) => value === "studio" ? null : "studio")} onClose={closeToolbarMenu}>
+                <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Route Lines / Arcs</button>
+                <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : guideMode === "events" ? (
+              <ToolbarDropdown open={toolbarMenu === "events"} label="Events & Archive ▾" active={toolbarMenu === "events"} accent onToggle={() => setToolbarMenu((value) => value === "events" ? null : "events")} onClose={closeToolbarMenu}>
+                <button onClick={() => { setEventsOn(true); setEventsOpen(true); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Events</button>
+                <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
+                <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); setToolbarMenu(null); }}>Contribute</button>
+                <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+              </ToolbarDropdown>
+            ) : (
+              <>
+                <ToolbarDropdown open={toolbarMenu === "gis"} label="GIS & Layers ▾" active={toolbarMenu === "gis"} onToggle={() => setToolbarMenu((value) => value === "gis" ? null : "gis")} onClose={closeToolbarMenu}>
+                  <button onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setToolbarMenu(null); }}>All Tools</button>
+                  <button onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setPass4Panel("maps"); setToolbarMenu(null); }}>GIS Analysis</button>
+                  <button className={droneOn ? "active" : ""} onClick={() => { setDroneOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Drone Flights</button>
+                  <button className={mmeOn ? "active" : ""} onClick={() => { setMmeOn(true); setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setLayersOpen(true); setToolbarMenu(null); }}>Aerial Orthomosaics</button>
+                  <button className={showRouteLines ? "active" : ""} onClick={() => { setShowRouteLines((value) => !value); setToolbarMenu(null); }}>Show Route Lines / Arcs</button>
+                </ToolbarDropdown>
+                <ToolbarDropdown open={toolbarMenu === "archive"} label="Archive ▾" active={toolbarMenu === "archive"} onToggle={() => setToolbarMenu((value) => value === "archive" ? null : "archive")} onClose={closeToolbarMenu}>
+                  <button onClick={() => { setEventsOn(true); setEventsOpen(true); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setToolbarMenu(null); }}>Events</button>
+                  <button onClick={() => { setFiltersOpen(true); setFiltersCollapsed(false); setToolbarMenu(null); }}>Filters</button>
+                  <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); setToolbarMenu(null); }}>Contribute</button>
+                  <button onClick={() => { setModal("guide"); setToolbarMenu(null); }}>Digitize Guide</button>
+                  <button onClick={() => { openContributors(); setToolbarMenu(null); }}>Contributors</button>
+                  <button className={clusterPins ? "active" : ""} onClick={() => { setClusterPins((value) => !value); setToolbarMenu(null); }}>Cluster pins</button>
+                  <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); setToolbarMenu(null); }}>Measure</button>
+                  <button onClick={() => { setPrintOpen(true); setToolbarMenu(null); }}>Print PDF</button>
+                  <button onClick={() => { setShareOpen(true); setToolbarMenu(null); }}>Share</button>
+                </ToolbarDropdown>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -2205,6 +2327,14 @@ export function ArchiveApp() {
           <div className="sheet-handle" />
           <h2>Menu</h2>
           <div className="menu-list">
+            <p className="menu-section">Basemaps</p>
+            {world === "earth" && BASEMAPS.map((option) => (
+              <button key={option.id} className={basemap === option.id ? "primary" : ""} onClick={() => { setBasemap(option.id); setMenuOpen(false); }}>{basemap === option.id ? "✓ " : ""}{option.label}</button>
+            ))}
+            {world === "earth" && ORTHO_LAYERS.map((option) => (
+              <button key={option.id} className={ortho === option.id ? "primary" : ""} onClick={() => { chooseOrtho(option.id); setMenuOpen(false); }}>{ortho === option.id ? "✓ " : ""}{option.label}</button>
+            ))}
+            <p className="menu-section">Jump To</p>
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "primary" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
             {(guideMode === "gis" || guideMode === "all") && <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>}
             <button onClick={() => { setSavedOpen(true); setMenuOpen(false); }}>Saved</button>
