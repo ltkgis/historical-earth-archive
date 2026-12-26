@@ -1,4 +1,4 @@
-import { loadMadeYouYear, resolveSongVideo } from "@/lib/songs-that-made-you";
+import { isMadeYouYear, loadMadeYouYear, resolveSongVideo } from "@/lib/songs-that-made-you";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     return Response.json({ videoId });
   }
   const year = Number(params.get("year"));
-  if (!Number.isInteger(year) || year < 1928 || year > 1996) {
+  if (!isMadeYouYear(year)) {
     return Response.json({ error: "Choose a birth year from 1928 through 1996." }, { status: 400 });
   }
   const data = await loadMadeYouYear(year);

@@ -50,13 +50,20 @@ export function ListeningRoom({
   useEffect(() => {
     if (tab === "places") return;
     let cancelled = false;
-    fetch(`/api/songs-that-made-you?year=${birthYear}`)
+    fetch(`/api/songs-year?year=${birthYear}`)
       .then((res) => res.json())
       .then((data) => {
-        if (!cancelled) setYearData(data.songs ? data : null);
+        if (cancelled) return;
+        setYearData((current) => {
+          const incomingReal = Boolean(data?.songs?.length) && data.fallback !== true && data.birthYear === birthYear;
+          if (incomingReal) return data;
+          if (current && current.birthYear === birthYear && current.fallback !== true && current.songs.length > 0) return current;
+          return data?.songs ? data : current;
+        });
       })
       .catch(() => {
-        if (!cancelled) setYearData(null);
+        if (cancelled) return;
+        setYearData((current) => (current && current.birthYear === birthYear && current.fallback !== true ? current : null));
       });
     return () => {
       cancelled = true;
@@ -166,35 +173,52 @@ export function ListeningRoom({
           ))}
         </ul>
       )}
-      <div className="listening-player">{player}</div>
-      <div className="listening-tools">
-        <label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Auto-Scroll Liner Notes</label>
-        {selected && (
-          <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
-        )}
-      </div>
-      <p className="help">YouTube’s CC button shows official captions when the video provides them. Full lyrics are not stored here.</p>
-      <div
-        className="listening-notes"
-        ref={notesRef}
-        onMouseUp={readSelection}
-        onScroll={() => {
-          manualScroll.current = true;
-        }}
-      >
-        {yearData && <p className="help">{yearData.theme} · {yearData.credit}{yearData.fallback ? " · sample fallback" : ""}</p>}
-        {selected?.note && <p>{selected.note}</p>}
-        {context && (
-          <>
-            <h3>{context.title}</h3>
-            <p>{context.songSummary}</p>
-            <h3>{context.artist}</h3>
-            <p>{context.artistSummary}</p>
-            {context.hometown && <p className="help">Hometown / origin: {context.hometown}</p>}
-            <p className="help">{context.credit}</p>
-          </>
-        )}
-        {!selected && <p className="help">Pick a song to open its liner notes, hometown pin, and place references.</p>}
+      <div className="listening-stage">
+        <div className="listening-player-col">
+          <div className="listening-player">{player}</div>
+        </div>
+        <div className="listening-notes-col">
+          <div className="listening-tools">
+            <label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Auto-Scroll Liner Notes</label>
+            {selected && (
+              <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
+            )}
+          </div>
+          <p className="help">YouTube’s CC button shows official captions when the video provides them. Full lyrics are not stored here.</p>
+          <div
+            className="listening-notes"
+            ref={notesRef}
+            onMouseUp={readSelection}
+            onScroll={() => {
+              manualScroll.current = true;
+            }}
+          >
+            {yearData && <p className="help">{yearData.theme} · {yearData.credit}{yearData.fallback ? " · sample fallback" : ""}</p>}
+            {yearData?.story?.map((block) => (
+              <section key={`${block.heading}-${block.text.slice(0, 24)}`}>
+                <h3>{block.heading}</h3>
+                <p>{block.text}</p>
+              </section>
+            ))}
+            {selected?.note && (
+              <>
+                <h3>{selected.title}</h3>
+                <p>{selected.note}</p>
+              </>
+            )}
+            {context && (
+              <>
+                <h3>{context.title}</h3>
+                <p>{context.songSummary}</p>
+                <h3>{context.artist}</h3>
+                <p>{context.artistSummary}</p>
+                {context.hometown && <p className="help">Hometown / origin: {context.hometown}</p>}
+                <p className="help">{context.credit}</p>
+              </>
+            )}
+            {!selected && <p className="help">Pick a song to open its liner notes, hometown pin, and place references.</p>}
+          </div>
+        </div>
       </div>
       {askPill && (
         <button
