@@ -294,6 +294,7 @@ export function ArchiveApp() {
   const [exploreCategory, setExploreCategory] = useState<string | null>(null);
   const [exploreMediaTab, setExploreMediaTab] = useState<"all" | "photo" | "film" | "scan">("all");
   const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
+  const [songMapCaption, setSongMapCaption] = useState("");
   const [droneOn, setDroneOn] = useState(false);
   const [dronePoints, setDronePoints] = useState<GeoJSON.FeatureCollection | null>(null);
   const [droneTracks, setDroneTracks] = useState<GeoJSON.FeatureCollection | null>(null);
@@ -1331,6 +1332,9 @@ export function ArchiveApp() {
         </div>
       )}
 
+      {guideMode === "songs" && guideStepsOpen && songMapCaption && (
+        <div className="song-map-caption">{songMapCaption}</div>
+      )}
       <MapView
         key={world}
         initialCenter={WORLD_CAMERAS[world].center}
@@ -1541,7 +1545,7 @@ export function ArchiveApp() {
           birthYear={birthYear}
           onBirthYear={setBirthYear}
           placesSongs={items.filter((item) => item.culture_kind === "song")}
-          onHome={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setNowPlaying(null); setSelectedId(null); }}
+          onHome={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); }}
           player={nowPlaying ? (
             <SongPlayer
               ref={songPlayerRef}
@@ -1554,12 +1558,19 @@ export function ArchiveApp() {
           onPickPlacesSong={(song) => {
             setSelectedId(song.id);
             setSongPins(song.related_places);
+            const place = song.related_places[0]?.name;
+            setSongMapCaption(place ? `Place in song: ${place}` : "");
             if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 6, nonce: Date.now() });
           }}
           onContext={(context: SongContext | null, song) => {
             const pins: RelatedPlace[] = [];
+            if (context?.hometown) {
+              setSongMapCaption(`${context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown"}: ${context.hometown}`);
+            } else if (!context) {
+              setSongMapCaption("");
+            }
             if (context?.hometown && context.hometownLat !== null && context.hometownLng !== null) {
-              pins.push({ name: context.hometown, lat: context.hometownLat, lng: context.hometownLng, snippet: "Artist hometown" });
+              pins.push({ name: context.hometown, lat: context.hometownLat, lng: context.hometownLng, snippet: context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown" });
             }
             for (const place of context?.places ?? []) pins.push({ name: place.name, lat: place.lat, lng: place.lng, snippet: "Place reference" });
             setSongPins(pins);

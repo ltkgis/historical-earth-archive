@@ -4,6 +4,7 @@ export type SongContext = {
   songSummary: string;
   artistSummary: string;
   hometown: string;
+  hometownKind: "birthplace" | "hometown" | "";
   hometownLat: number | null;
   hometownLng: number | null;
   places: { name: string; lat: number; lng: number }[];
@@ -42,16 +43,20 @@ export async function loadSongContext(title: string, artist: string): Promise<So
   const songSummary = (await wikiSummary(`${title} (${artist} song)`)) || (await wikiSummary(title));
   const artistSummary = await wikiSummary(artist);
   let hometown = "";
+  let hometownKind: SongContext["hometownKind"] = "";
   try {
     const search = await getJson(`https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(`artist:"${artist}"`)}&fmt=json&limit=1`);
     const id = search?.artists?.[0]?.id;
     if (id) {
       const detail = await getJson(`https://musicbrainz.org/ws/2/artist/${id}?inc=area-rels&fmt=json`);
-      hometown = detail?.["begin-area"]?.name || detail?.area?.name || "";
+      const birthplace = detail?.["begin-area"]?.name || "";
+      hometown = birthplace || detail?.area?.name || "";
+      hometownKind = birthplace ? "birthplace" : hometown ? "hometown" : "";
       if (hometown && detail?.area?.name && detail.area.name !== hometown) hometown = `${hometown}, ${detail.area.name}`;
     }
   } catch {
     hometown = "";
+    hometownKind = "";
   }
   const point = hometown ? await geocode(hometown) : null;
   const placeNames = [...`${title} ${songSummary}`.matchAll(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3})\b/g)]
@@ -69,11 +74,12 @@ export async function loadSongContext(title: string, artist: string): Promise<So
     songSummary: songSummary || "No public song history was found for this title.",
     artistSummary: artistSummary || "No public artist biography was found.",
     hometown,
+    hometownKind,
     hometownLat: point?.lat ?? null,
     hometownLng: point?.lng ?? null,
     places,
     credit: "Wikipedia, MusicBrainz, and OpenStreetMap",
   };
-  cache.set(key, { at: Date.now(), data });
+  if (hometown) cache.set(key, { at: Date.now(), data });
   return data;
 }

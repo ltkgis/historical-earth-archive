@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
 import type { MadeYouSong, MadeYouYear } from "@/lib/songs-that-made-you";
 import type { SongContext } from "@/lib/song-context";
+import type { SongNotes } from "@/lib/song-notes";
 import { GrokMark } from "./BrandPills";
 
 const TABS = [
@@ -42,6 +43,9 @@ export function ListeningRoom({
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
   const [selected, setSelected] = useState<MadeYouSong | null>(null);
   const [context, setContext] = useState<SongContext | null>(null);
+  const [notes, setNotes] = useState<SongNotes | null>(null);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const notesRequest = useRef(0);
   const [autoScroll, setAutoScroll] = useState(true);
   const [askPill, setAskPill] = useState<{ text: string; top: number; left: number } | null>(null);
   const notesRef = useRef<HTMLDivElement | null>(null);
@@ -80,13 +84,31 @@ export function ListeningRoom({
       node.scrollTop += 1;
     }, 80);
     return () => window.clearInterval(timer);
-  }, [autoScroll, selected, context]);
+  }, [autoScroll, selected, context, notes, notesLoading]);
 
   const songs = useMemo(() => yearData?.songs ?? [], [yearData]);
+  const madeYouHref = tab === "places"
+    ? "https://www.summitinnnm.com/songs-that-made-you.html"
+    : `https://www.summitinnnm.com/songs-that-made-you/born-in-${birthYear}.html`;
+
+  async function loadNotes(title: string, artist: string, year: number | null) {
+    const requestId = notesRequest.current + 1;
+    notesRequest.current = requestId;
+    setNotes(null);
+    setNotesLoading(true);
+    const params = new URLSearchParams({ title, artist });
+    if (year) params.set("year", String(year));
+    const data = await fetch(`/api/song-notes?${params}`).then((res) => res.json()).catch(() => null);
+    if (notesRequest.current !== requestId) return;
+    setNotes(data?.title ? data : null);
+    setNotesLoading(false);
+  }
 
   async function pickSong(song: MadeYouSong) {
     setSelected(song);
+    setContext(null);
     manualScroll.current = false;
+    void loadNotes(song.title, song.artist, song.year);
     let videoId = song.videoId;
     if (!videoId) {
       const video = await fetch(`/api/songs-that-made-you?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`).then((res) => res.json()).catch(() => null);
@@ -99,6 +121,26 @@ export function ListeningRoom({
       setContext(data);
       onContext(data, { title: song.title, artist: song.artist, videoId, cues: [] });
     }
+  }
+
+  function pickPlacesSong(song: MediaItem) {
+    const [titlePart, ...artistParts] = song.title.split(/\s+[—–-]\s+/);
+    const title = titlePart?.trim() || song.title;
+    const artist = artistParts.join(" — ").trim();
+    setSelected({
+      id: song.id,
+      year: song.capture_year ?? 0,
+      rank: 0,
+      title,
+      artist,
+      note: song.excerpt || song.description || "",
+      youtubeUrl: song.source_url || "",
+      videoId: song.youtube_id ?? null,
+    });
+    setContext(null);
+    manualScroll.current = false;
+    void loadNotes(title, artist, song.capture_year);
+    onPickPlacesSong(song);
   }
 
   function readSelection() {
@@ -116,10 +158,14 @@ export function ListeningRoom({
     <section className="listening-room" aria-label="Songs That Made You Listening Room">
       <div className="listening-head">
         <button type="button" className="home-map" onClick={onHome}>← Home Map</button>
-        <div>
-          <p className="help">Songs That Made You · 1928–1996</p>
+        <div className="listening-head-title">
+          <p>
+            <a href={madeYouHref} target="_blank" rel="noopener noreferrer">Songs That Made You</a>
+            {" · 1928–1996"}
+          </p>
           <h2>Listening Room</h2>
         </div>
+        <span className="listening-head-spacer" aria-hidden="true" />
       </div>
       <div className="listening-tabs">
         {TABS.map((entry) => (
@@ -154,7 +200,7 @@ export function ListeningRoom({
         <ul className="listening-playlist">
           {placesSongs.map((song) => (
             <li key={song.id}>
-              <button type="button" onClick={() => onPickPlacesSong(song)}>
+              <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => pickPlacesSong(song)}>
                 <strong>{song.title}</strong>
                 <span>{song.date_label || song.capture_year} · lyric-stop song</span>
               </button>
@@ -184,7 +230,11 @@ export function ListeningRoom({
               <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
             )}
           </div>
-          <p className="help">YouTube’s CC button shows official captions when the video provides them. Full lyrics are not stored here.</p>
+          <p className="help">
+            YouTube’s CC button shows official captions when the video provides them. Full lyrics are not stored here.
+            {" "}
+            <a href={madeYouHref} target="_blank" rel="noopener noreferrer">Songs That Made You</a>
+          </p>
           <div
             className="listening-notes"
             ref={notesRef}
@@ -193,28 +243,38 @@ export function ListeningRoom({
               manualScroll.current = true;
             }}
           >
-            {yearData && <p className="help">{yearData.theme} · {yearData.credit}{yearData.fallback ? " · sample fallback" : ""}</p>}
-            {yearData?.story?.map((block) => (
-              <section key={`${block.heading}-${block.text.slice(0, 24)}`}>
-                <h3>{block.heading}</h3>
-                <p>{block.text}</p>
-              </section>
-            ))}
-            {selected?.note && (
+            {notesLoading && <p className="help">Loading song and artist notes…</p>}
+            {selected && !notesLoading && (
               <>
-                <h3>{selected.title}</h3>
-                <p>{selected.note}</p>
+                <section className="song-note-block">
+                  <h3>About the Song</h3>
+                  <p className="help">{selected.title}{selected.year ? ` · ${selected.year}` : ""}{notes?.song?.url ? <> · <a href={notes.song.url} target="_blank" rel="noreferrer">Wikipedia</a></> : null}</p>
+                  {notes?.song?.paragraphs.length
+                    ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
+                    : <p>No Wikipedia song history was found for this title.</p>}
+                </section>
+                <section className="song-note-block">
+                  <h3>About the Artist</h3>
+                  <p className="help">{selected.artist || "Artist unknown"}{notes?.artistBio?.url ? <> · <a href={notes.artistBio.url} target="_blank" rel="noreferrer">Wikipedia</a></> : null}</p>
+                  {notes?.artistBio?.paragraphs.length
+                    ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
+                    : <p>No Wikipedia artist biography was found.</p>}
+                </section>
               </>
             )}
-            {context && (
-              <>
-                <h3>{context.title}</h3>
-                <p>{context.songSummary}</p>
-                <h3>{context.artist}</h3>
-                <p>{context.artistSummary}</p>
-                {context.hometown && <p className="help">Hometown / origin: {context.hometown}</p>}
-                <p className="help">{context.credit}</p>
-              </>
+            {context?.hometown && <p className="help">{context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown"}: {context.hometown}</p>}
+            {tab !== "places" && yearData && (
+              <details className="year-essay">
+                <summary>Born in {birthYear} · year essay</summary>
+                <p className="help">{yearData.theme} · {yearData.credit}{yearData.fallback ? " · sample fallback" : ""}</p>
+                {yearData.story?.map((block) => (
+                  <section key={`${block.heading}-${block.text.slice(0, 24)}`}>
+                    <h3>{block.heading}</h3>
+                    <p>{block.text}</p>
+                  </section>
+                ))}
+                {selected?.note && <p>{selected.note}</p>}
+              </details>
             )}
             {!selected && <p className="help">Pick a song to open its liner notes, hometown pin, and place references.</p>}
           </div>
