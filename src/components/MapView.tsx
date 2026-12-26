@@ -478,7 +478,7 @@ export function MapView({
   showRouteLines?: boolean;
   overlayData?: GeoJSON.FeatureCollection | null;
   osmOverlay?: boolean;
-  eventPins?: { id: string; title: string; lat: number; lon: number }[];
+  eventPins?: { id: string; title: string; lat: number; lon: number; color?: string }[];
   selectedEventId?: string | null;
   studioRegions?: GeoJSON.FeatureCollection | null;
   studioPaint?: Record<string, string>;
@@ -1323,7 +1323,7 @@ export function MapView({
       type: "FeatureCollection" as const,
       features: events.map((event) => ({
         type: "Feature" as const,
-        properties: { id: event.id, title: event.title, active: event.id === selectedEventRef.current ? 1 : 0 },
+        properties: { id: event.id, title: event.title, color: event.color ?? "#0D9488", active: event.id === selectedEventRef.current ? 1 : 0 },
         geometry: { type: "Point" as const, coordinates: [event.lon, event.lat] },
       })),
     };
@@ -1337,7 +1337,7 @@ export function MapView({
         source: "pass6-events",
         paint: {
           "circle-radius": ["case", ["==", ["get", "active"], 1], 9, 6],
-          "circle-color": "#6d4aa8",
+          "circle-color": ["coalesce", ["get", "color"], "#0D9488"],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#f6f0e4",
         },

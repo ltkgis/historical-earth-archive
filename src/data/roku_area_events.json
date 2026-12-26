@@ -1,0 +1,1016 @@
+{
+ "schema": 1,
+ "generated_mt": "2026-12-22T03:22:13-07:00",
+ "source": "arcgis-live",
+ "layer_records": 135,
+ "count": 107,
+ "content_hash": "c2ebdde637e1d1e926ec4f19843c9c5bf5f14e0d8164a248a08891068088fc8b",
+ "look": {
+  "colors": "agol",
+  "icons": true,
+  "long_events": "keep",
+  "long_days": 7
+ },
+ "items": [
+  {
+   "date": "2026-12-01",
+   "title": "Jonathan Tubbs at Black Bear Coffee Shop",
+   "type": "arts",
+   "end_date": "2026-12-31",
+   "time": "Business hours",
+   "place": "Black Bear Coffee Shop, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "CAS Holiday Art Show",
+   "type": "arts",
+   "end_date": "2026-12-26",
+   "time": "Sat 11 AM",
+   "place": "CAS Gallery, Old Red Brick Schoolhouse, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "CHRIST Art Show",
+   "type": "arts",
+   "end_date": "2027-01-11",
+   "time": "Gallery hours",
+   "place": "Samantha Odom Art Gallery, Burro Ave, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "Cut-Your-Own Christmas Trees",
+   "type": "outdoors",
+   "end_date": "2026-12-31",
+   "place": "Lincoln National Forest, Cloudcroft area",
+   "confidence": "confirmed",
+   "subtype": "tree cutting"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "Ice Skating Season",
+   "type": "outdoors",
+   "end_date": "2027-03-31",
+   "time": "Daily",
+   "place": "James Sewell Ice Rink, Zenith Park, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "ice skating"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "Rock of Ages at Carlsbad Caverns",
+   "type": "outdoors",
+   "end_date": "2026-12-19",
+   "time": "5:00–7:00 PM",
+   "place": "Carlsbad Caverns National Park (visitor center check-in)",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "VLA Saturday & Sunday Public Tours",
+   "type": "outdoors",
+   "end_date": "2027-12-31",
+   "time": "10:00 AM",
+   "place": "VLA Visitor Center, Very Large Array, west of Magdalena, NM",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-05",
+   "title": "White Sands Sunset Strolls",
+   "type": "outdoors",
+   "end_date": "2026-12-27",
+   "time": "4:00 PM (ends at sunset)",
+   "place": "Sunset Stroll parking area, 8 miles up Dunes Drive",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-11",
+   "title": "Mountain Christmas Village",
+   "type": "holiday",
+   "end_date": "2026-12-19",
+   "time": "Fri-Sat 5-8 PM",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2026-12-18",
+   "title": "2023 Syrah Release Weekend",
+   "type": "festival",
+   "end_date": "2026-12-20",
+   "time": "All day",
+   "place": "Noisy Water Winery, 505 Burro Ave, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "food and drink"
+  },
+  {
+   "date": "2026-12-18",
+   "title": "Mariachi Christmas",
+   "type": "music",
+   "time": "7:00 PM",
+   "place": "Flickinger Center, 1110 New York Ave, Alamogordo",
+   "confidence": "confirmed",
+   "subtype": "mariachi"
+  },
+  {
+   "date": "2026-12-19",
+   "title": "Lake Lucero Tour at White Sands",
+   "type": "outdoors",
+   "time": "10:00 AM",
+   "place": "Small Missile Range Gate, US 70 (MM 174–175)",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-19",
+   "title": "Ranch House Tour at Oliver Lee",
+   "type": "outdoors",
+   "end_date": "2026-12-20",
+   "time": "10:00–11:30 AM",
+   "place": "Oliver Lee Memorial State Park, Alamogordo area",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-19",
+   "title": "Santa Land by CLOC",
+   "type": "holiday",
+   "time": "4:00–7:00 PM",
+   "place": "Zenith Park Pavilion, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "Santa visit"
+  },
+  {
+   "date": "2026-12-19",
+   "title": "The Nutcracker",
+   "type": "arts",
+   "end_date": "2026-12-20",
+   "place": "Spencer Theater, Ruidoso",
+   "confidence": "confirmed",
+   "subtype": "ballet/dance"
+  },
+  {
+   "date": "2026-12-20",
+   "title": "Yoga in the Clouds",
+   "type": "outdoors",
+   "time": "6:00–7:00 PM",
+   "place": "Noisy Water Winery, 505 Burro Ave, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "yoga"
+  },
+  {
+   "date": "2026-12-24",
+   "title": "Christmas Eve Luminarias in Tularosa",
+   "type": "holiday",
+   "time": "Sunset",
+   "place": "Hwy 54/70 and St. Francis Dr, Tularosa",
+   "confidence": "confirmed",
+   "subtype": "luminarias"
+  },
+  {
+   "date": "2026-12-24",
+   "title": "Luminarias on Mesilla Plaza",
+   "type": "holiday",
+   "time": "5 PM",
+   "place": "Mesilla Plaza, Las Cruces",
+   "confidence": "confirmed",
+   "subtype": "luminarias"
+  },
+  {
+   "date": "2026-12-26",
+   "title": "Ranch House Tour at Oliver Lee",
+   "type": "outdoors",
+   "end_date": "2026-12-27",
+   "time": "10:00–11:30 AM",
+   "place": "Oliver Lee Memorial State Park, Alamogordo area",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Las Cruces Chile Drop",
+   "type": "holiday",
+   "time": "9 PM",
+   "place": "Plaza de Las Cruces",
+   "confidence": "confirmed",
+   "subtype": "fireworks/drone show"
+  },
+  {
+   "date": "2027-01-08",
+   "title": "Murder Mystery at the Lodge Weekend Packages",
+   "type": "arts",
+   "end_date": "2027-01-10",
+   "place": "The Lodge at Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "murder mystery"
+  },
+  {
+   "date": "2027-01-09",
+   "title": "Lake Lucero Tour at White Sands",
+   "type": "outdoors",
+   "time": "10:00 AM",
+   "place": "Small Missile Range Gate, US 70 (MM 174–175)",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2027-01-09",
+   "title": "Yoga in Action: A Preliminary Course",
+   "type": "other",
+   "place": "Instant Karma, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "other"
+  },
+  {
+   "date": "2027-01-11",
+   "title": "Bears Girls BB vs Hagerman",
+   "type": "sports",
+   "time": "6 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-01-12",
+   "title": "Bears Boys BB vs NMMI",
+   "type": "sports",
+   "time": "6 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-01-12",
+   "title": "Bears Girls BB vs Dexter",
+   "type": "sports",
+   "time": "6:30 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-01-22",
+   "title": "Bears Boys BB vs Eunice",
+   "type": "sports",
+   "time": "4 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-01-22",
+   "title": "Bears Girls BB vs Eunice",
+   "type": "sports",
+   "time": "2:30 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-01-23",
+   "title": "Bears Boys BB vs Cliff",
+   "type": "sports",
+   "time": "2:30 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-02-06",
+   "title": "Bears Boys BB vs Mescalero",
+   "type": "sports",
+   "time": "3 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-02-06",
+   "title": "Bears Girls BB vs Mescalero",
+   "type": "sports",
+   "time": "1:30 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-02-11",
+   "title": "Bears Girls BB vs Lordsburg",
+   "type": "sports",
+   "time": "6 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "confirmed",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-02-13",
+   "title": "Lake Lucero Tour at White Sands",
+   "type": "outdoors",
+   "time": "10:00 AM",
+   "place": "Small Missile Range Gate, US 70 (MM 174–175)",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2027-02-17",
+   "title": "Ruidoso Film Festival",
+   "type": "arts",
+   "end_date": "2027-02-20",
+   "place": "Ruidoso",
+   "confidence": "confirmed",
+   "subtype": "film"
+  },
+  {
+   "date": "2027-02-21",
+   "title": "Yeti Fest",
+   "type": "festival",
+   "time": "All day",
+   "place": "Ruidoso Winter Park",
+   "confidence": "confirmed",
+   "subtype": "holiday festival"
+  },
+  {
+   "date": "2027-03-13",
+   "title": "Lake Lucero Tour at White Sands",
+   "type": "outdoors",
+   "time": "10:00 AM",
+   "place": "Small Missile Range Gate, US 70 (MM 174–175)",
+   "confidence": "confirmed",
+   "subtype": "hiking/tour"
+  },
+  {
+   "date": "2027-03-20",
+   "title": "Bataan Memorial Death March",
+   "type": "outdoors",
+   "time": "7 AM",
+   "place": "White Sands Missile Range",
+   "confidence": "confirmed",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-04-24",
+   "title": "VLA Open House",
+   "type": "other",
+   "place": "VLA Visitor Center, Very Large Array, west of Magdalena, NM",
+   "confidence": "confirmed",
+   "subtype": "other"
+  },
+  {
+   "date": "2027-05-08",
+   "title": "Tularosa Rose Festival",
+   "type": "festival",
+   "time": "All day",
+   "place": "James Vigil Park, Tularosa",
+   "confidence": "annual-estimated",
+   "subtype": "harvest/fruit"
+  },
+  {
+   "date": "2027-05-29",
+   "title": "Cloudcroft Mayfair",
+   "type": "festival",
+   "end_date": "2027-05-30",
+   "time": "All day",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-06-05",
+   "title": "CAS Saturday Gallery (June)",
+   "type": "arts",
+   "end_date": "2027-06-26",
+   "time": "Sat 10 AM-3 PM",
+   "place": "Old Red Brick Schoolhouse, 90 Swallow Place, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-06-07",
+   "title": "David Barranti Workshop",
+   "type": "arts",
+   "end_date": "2027-06-11",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-06-12",
+   "title": "Cloudcroft Beer Fest",
+   "type": "festival",
+   "end_date": "2027-06-13",
+   "time": "Sat 12-8, Sun 12-6",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "food and drink"
+  },
+  {
+   "date": "2027-06-12",
+   "title": "High Rolls Cherry Festival",
+   "type": "festival",
+   "end_date": "2027-06-13",
+   "time": "9 AM",
+   "place": "56 Cottage Row, High Rolls",
+   "confidence": "annual-estimated",
+   "subtype": "harvest/fruit"
+  },
+  {
+   "date": "2027-06-14",
+   "title": "Ken Hosmer Workshop",
+   "type": "arts",
+   "end_date": "2027-06-18",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-06-18",
+   "title": "Nichols Cherry Festival",
+   "type": "festival",
+   "end_date": "2027-06-20",
+   "time": "Fri noon, Sat-Sun 9 AM",
+   "place": "Nichols Ranch and Orchards, La Luz",
+   "confidence": "annual-estimated",
+   "subtype": "harvest/fruit"
+  },
+  {
+   "date": "2027-06-19",
+   "title": "SPCP Cello Concert",
+   "type": "music",
+   "time": "3 PM",
+   "place": "Cloudcroft High School Commons",
+   "confidence": "annual-estimated",
+   "subtype": "concert"
+  },
+  {
+   "date": "2027-06-22",
+   "title": "Rita Carpenter Workshop",
+   "type": "arts",
+   "end_date": "2027-06-25",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-06-26",
+   "title": "Fairy Garden Strolls",
+   "type": "arts",
+   "end_date": "2027-09-07",
+   "time": "Select dates 2-5 PM",
+   "place": "200 Fox, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-07-02",
+   "title": "CAS July 4th Art Show",
+   "type": "arts",
+   "end_date": "2027-07-04",
+   "time": "All day",
+   "place": "Old Red Brick Schoolhouse Community Room, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-07-02",
+   "title": "Farmers Market (season)",
+   "type": "market",
+   "end_date": "2027-10-31",
+   "time": "Fri 5 PM, Sun 9 AM",
+   "place": "Ice rink / Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "farmers market"
+  },
+  {
+   "date": "2027-07-04",
+   "title": "Alamogordo July 4th",
+   "type": "holiday",
+   "time": "All day",
+   "place": "NM Museum of Space History, Alamogordo",
+   "confidence": "annual-estimated",
+   "subtype": "fireworks/drone show"
+  },
+  {
+   "date": "2027-07-04",
+   "title": "Cloudcroft July 4th Parade",
+   "type": "holiday",
+   "time": "Noon",
+   "place": "Burro Avenue, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "parade"
+  },
+  {
+   "date": "2027-07-04",
+   "title": "Las Cruces 4th of July",
+   "type": "holiday",
+   "time": "4 PM",
+   "place": "Sisbarro Community Park, NMSU, Las Cruces",
+   "confidence": "annual-estimated",
+   "subtype": "fireworks/drone show"
+  },
+  {
+   "date": "2027-07-04",
+   "title": "Tularosa 4th of July",
+   "type": "holiday",
+   "time": "6 PM",
+   "place": "Little League Field, Tularosa",
+   "confidence": "annual-estimated",
+   "subtype": "fireworks/drone show"
+  },
+  {
+   "date": "2027-07-13",
+   "title": "Summer Lydick Workshop",
+   "type": "arts",
+   "end_date": "2027-07-16",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-07-17",
+   "title": "Christmas in July Jamboree",
+   "type": "festival",
+   "end_date": "2027-07-18",
+   "time": "Sat 10-5, Sun 10-4",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "holiday festival"
+  },
+  {
+   "date": "2027-07-17",
+   "title": "Weed Bluegrass Festival",
+   "type": "music",
+   "end_date": "2027-07-18",
+   "time": "All day",
+   "place": "Weed Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "bluegrass"
+  },
+  {
+   "date": "2027-07-19",
+   "title": "Tobi Clement Workshop",
+   "type": "arts",
+   "end_date": "2027-07-23",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-07-27",
+   "title": "Julie Pollard Workshop",
+   "type": "arts",
+   "end_date": "2027-07-30",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-08-02",
+   "title": "Qiang Huang Workshop",
+   "type": "arts",
+   "end_date": "2027-08-05",
+   "time": "All day",
+   "place": "Cloudcroft Art Workshops",
+   "confidence": "confirmed",
+   "subtype": "workshop/class"
+  },
+  {
+   "date": "2027-08-06",
+   "title": "Art & Wine in the Cool Pines",
+   "type": "arts",
+   "end_date": "2027-08-08",
+   "time": "Fri 4 PM, Sat-Sun 10 AM",
+   "place": "Sacramento Mountains Historical Museum, Cloudcroft",
+   "confidence": "confirmed",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-08-28",
+   "title": "Cloudcroft Gran Fondo",
+   "type": "outdoors",
+   "end_date": "2027-08-29",
+   "place": "Cloudcroft (starts downtown)",
+   "confidence": "annual-estimated",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-09-03",
+   "title": "CAS Labor Day Art Show",
+   "type": "arts",
+   "end_date": "2027-09-05",
+   "time": "11 AM",
+   "place": "Old Red Brick Schoolhouse, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "art show/gallery"
+  },
+  {
+   "date": "2027-09-03",
+   "title": "CLOC Melodrama (Labor Day)",
+   "type": "music",
+   "end_date": "2027-09-05",
+   "time": "7:30 PM",
+   "place": "CLOC Pavilion, Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "melodrama"
+  },
+  {
+   "date": "2027-09-03",
+   "title": "Labor Day Hoopla Weekend",
+   "type": "festival",
+   "end_date": "2027-09-05",
+   "time": "All day",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "other"
+  },
+  {
+   "date": "2027-09-04",
+   "title": "Battle of the Food Trucks",
+   "type": "market",
+   "end_date": "2027-09-05",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "food trucks"
+  },
+  {
+   "date": "2027-09-04",
+   "title": "Heritage Day Car Show",
+   "type": "festival",
+   "end_date": "2027-09-05",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "car show"
+  },
+  {
+   "date": "2027-09-04",
+   "title": "Mountain Smash Pickleball",
+   "type": "sports",
+   "end_date": "2027-09-05",
+   "place": "Public courts, Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "pickleball"
+  },
+  {
+   "date": "2027-09-17",
+   "title": "CLOC Melodrama (mid-Sep)",
+   "type": "music",
+   "end_date": "2027-09-18",
+   "time": "7:30 PM",
+   "place": "CLOC Pavilion, Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "melodrama"
+  },
+  {
+   "date": "2027-09-18",
+   "title": "High Rolls Apple Festival",
+   "type": "festival",
+   "end_date": "2027-09-19",
+   "time": "9 AM",
+   "place": "56 Cottage Row, High Rolls",
+   "confidence": "annual-estimated",
+   "subtype": "harvest/fruit"
+  },
+  {
+   "date": "2027-09-18",
+   "title": "Lumberjack Day",
+   "type": "festival",
+   "time": "9 AM",
+   "place": "Ski Cloudcroft, Hwy 82",
+   "confidence": "annual-estimated",
+   "subtype": "other"
+  },
+  {
+   "date": "2027-09-18",
+   "title": "White Sands Balloon Meet",
+   "type": "festival",
+   "end_date": "2027-09-19",
+   "place": "White Sands National Park / Ed Brabson Balloon Park",
+   "confidence": "annual-estimated",
+   "subtype": "balloon festival"
+  },
+  {
+   "date": "2027-09-19",
+   "title": "High Altitude Classic",
+   "type": "outdoors",
+   "time": "10 AM",
+   "place": "High Altitude shop / Elevation Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-09-23",
+   "title": "Otero County Fair & Rodeo",
+   "type": "festival",
+   "end_date": "2027-09-26",
+   "place": "Otero County Fairgrounds, Alamogordo",
+   "confidence": "annual-estimated",
+   "subtype": "fair/rodeo"
+  },
+  {
+   "date": "2027-10-02",
+   "title": "Nichols Apple Festival",
+   "type": "festival",
+   "end_date": "2027-10-03",
+   "time": "Sat 9 AM-7 PM, Sun 9-5",
+   "place": "Nichols Ranch and Orchards, La Luz",
+   "confidence": "annual-estimated",
+   "subtype": "harvest/fruit"
+  },
+  {
+   "date": "2027-10-02",
+   "title": "Oktoberfest at the Brewery",
+   "type": "festival",
+   "time": "Noon",
+   "place": "Cloudcroft Brewing Co., 1301 Burro Ave",
+   "confidence": "annual-estimated",
+   "subtype": "food and drink"
+  },
+  {
+   "date": "2027-10-02",
+   "title": "Ruidoso AspenFest",
+   "type": "festival",
+   "time": "All day",
+   "place": "Wingfield Park / Midtown, Ruidoso",
+   "confidence": "annual-estimated",
+   "subtype": "other"
+  },
+  {
+   "date": "2027-10-02",
+   "title": "Timberon Oktoberfest",
+   "type": "festival",
+   "end_date": "2027-10-03",
+   "time": "All day",
+   "place": "High Country Lounge & Grill, Timberon",
+   "confidence": "annual-estimated",
+   "subtype": "food and drink"
+  },
+  {
+   "date": "2027-10-08",
+   "title": "Haunted Village",
+   "type": "holiday",
+   "end_date": "2027-10-30",
+   "time": "Fri-Sat 7-10 PM",
+   "place": "Sacramento Mountains Historical Museum, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "Halloween"
+  },
+  {
+   "date": "2027-10-09",
+   "title": "Bucket Golf Tournament",
+   "type": "sports",
+   "time": "All day",
+   "place": "Elevation Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "golf"
+  },
+  {
+   "date": "2027-10-15",
+   "title": "Ice Rink Season Opens",
+   "type": "outdoors",
+   "time": "Mid-October",
+   "place": "James Sewell Ice Rink, Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "ice skating"
+  },
+  {
+   "date": "2027-10-16",
+   "title": "Cactus to Cloud Sky Race",
+   "type": "outdoors",
+   "time": "6:30 AM",
+   "place": "Dog Canyon / Oliver Lee to Cloudcroft, Alamogordo area",
+   "confidence": "annual-estimated",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-10-23",
+   "title": "Alamogordo Zoo Boo",
+   "type": "holiday",
+   "time": "All day",
+   "place": "Alameda Park Zoo, Alamogordo",
+   "confidence": "annual-estimated",
+   "subtype": "Halloween"
+  },
+  {
+   "date": "2027-10-23",
+   "title": "Trick or Trot 5K",
+   "type": "outdoors",
+   "time": "9 AM",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-10-29",
+   "title": "School Fall Festival",
+   "type": "school",
+   "time": "5 PM",
+   "place": "Cloudcroft Middle School",
+   "confidence": "annual-estimated",
+   "subtype": "festival"
+  },
+  {
+   "date": "2027-10-30",
+   "title": "Pumpkin Roll",
+   "type": "holiday",
+   "time": "11 AM",
+   "place": "Swallow Place & Burro Avenue, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "Halloween"
+  },
+  {
+   "date": "2027-11-11",
+   "title": "Veterans Day Assembly",
+   "type": "school",
+   "time": "9:30 AM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "annual-estimated",
+   "subtype": "assembly"
+  },
+  {
+   "date": "2027-11-12",
+   "title": "Cut-Your-Own Christmas Trees",
+   "type": "outdoors",
+   "end_date": "2027-12-31",
+   "place": "Lincoln National Forest, Cloudcroft area",
+   "confidence": "annual-estimated",
+   "subtype": "tree cutting"
+  },
+  {
+   "date": "2027-11-20",
+   "title": "Mayhill Holiday Potluck",
+   "type": "holiday",
+   "time": "6 PM",
+   "place": "Mayhill Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2027-11-26",
+   "title": "Christmas Market",
+   "type": "market",
+   "end_date": "2027-11-27",
+   "time": "10 AM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "annual-estimated",
+   "subtype": "Christmas market"
+  },
+  {
+   "date": "2027-11-27",
+   "title": "Piñon Chili Cook-Off",
+   "type": "festival",
+   "time": "4 PM",
+   "place": "Piñon Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "food and drink"
+  },
+  {
+   "date": "2027-11-27",
+   "title": "Piñon Christmas Market",
+   "type": "market",
+   "time": "3 PM",
+   "place": "Piñon Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "Christmas market"
+  },
+  {
+   "date": "2027-12-02",
+   "title": "Mayhill Holiday Bingo",
+   "type": "holiday",
+   "time": "1:30 PM",
+   "place": "Mayhill Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2027-12-03",
+   "title": "K-12 Christmas Program",
+   "type": "school",
+   "time": "5:30 PM",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "annual-estimated",
+   "subtype": "program/concert"
+  },
+  {
+   "date": "2027-12-04",
+   "title": "Christmas Parade & Tree Lighting",
+   "type": "holiday",
+   "time": "5:30 PM",
+   "place": "Burro Avenue & OCEC Courtyard, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "tree lighting"
+  },
+  {
+   "date": "2027-12-04",
+   "title": "Ruidoso Festival of Lights",
+   "type": "holiday",
+   "time": "5:30 PM",
+   "place": "Sudderth Drive, Ruidoso",
+   "confidence": "annual-estimated",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2027-12-04",
+   "title": "Ugly Sweater 5K & Walk",
+   "type": "outdoors",
+   "time": "4 PM",
+   "place": "Cloudcroft Pavilion, Zenith Park",
+   "confidence": "annual-estimated",
+   "subtype": "running/race"
+  },
+  {
+   "date": "2027-12-04",
+   "title": "Ullr Fest",
+   "type": "festival",
+   "time": "7 PM",
+   "place": "James Sewell Ice Rink, Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "holiday festival"
+  },
+  {
+   "date": "2027-12-04",
+   "title": "Weed Christmas Dance",
+   "type": "holiday",
+   "time": "6 PM",
+   "place": "Weed Community Center",
+   "confidence": "annual-estimated",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2027-12-05",
+   "title": "Christmas Cantata",
+   "type": "music",
+   "time": "3 PM",
+   "place": "Cloudcroft United Methodist Church",
+   "confidence": "annual-estimated",
+   "subtype": "cantata/choir"
+  },
+  {
+   "date": "2027-12-05",
+   "title": "Noche de Luminarias",
+   "type": "holiday",
+   "time": "4:30 PM",
+   "place": "NMSU campus, Las Cruces",
+   "confidence": "annual-estimated",
+   "subtype": "luminarias"
+  },
+  {
+   "date": "2027-12-09",
+   "title": "Mountain Top Basketball",
+   "type": "sports",
+   "end_date": "2027-12-11",
+   "place": "Cloudcroft High School Gym",
+   "confidence": "annual-estimated",
+   "subtype": "basketball"
+  },
+  {
+   "date": "2027-12-10",
+   "title": "Mountain Christmas Village",
+   "type": "holiday",
+   "end_date": "2027-12-18",
+   "time": "Fri-Sat 5-8 PM",
+   "place": "Zenith Park, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "holiday dance/party"
+  },
+  {
+   "date": "2027-12-11",
+   "title": "Alamogordo Christmas Parade",
+   "type": "holiday",
+   "time": "5:00 PM",
+   "place": "10th Street, Alamogordo",
+   "confidence": "annual-estimated",
+   "subtype": "parade"
+  },
+  {
+   "date": "2027-12-18",
+   "title": "Santa Land by CLOC",
+   "type": "holiday",
+   "time": "4 PM",
+   "place": "Zenith Park Pavilion, Cloudcroft",
+   "confidence": "annual-estimated",
+   "subtype": "Santa visit"
+  },
+  {
+   "date": "2027-12-31",
+   "title": "Las Cruces Chile Drop",
+   "type": "holiday",
+   "time": "9 PM",
+   "place": "Plaza de Las Cruces",
+   "confidence": "annual-estimated",
+   "subtype": "fireworks/drone show"
+  }
+ ]
+}

@@ -51,7 +51,7 @@ import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { EventsCalendar, LayerManager, MapStudio, SongExplorer, StoriesShelf, UploadWizard, WorldsExplorer } from "./Pass6Panels";
 import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
-import type { CommunityEvent } from "@/lib/events";
+import { EVENT_COLORS, type CommunityEvent } from "@/lib/events";
 import { VECTOR_LAYERS, type VectorLayerId } from "@/lib/vector-layers";
 import { exportMapPng } from "@/lib/map-png";
 import stateStats from "@/lib/state-stats.json";
@@ -291,7 +291,7 @@ export function ArchiveApp() {
   const [eventsOpen, setEventsOpen] = useState(false);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [eventView, setEventView] = useState<"month" | "list">("list");
+  const [eventView, setEventView] = useState<"month" | "list">("month");
   const [eventPlacing, setEventPlacing] = useState(false);
   const [eventDraft, setEventDraft] = useState({ title: "", starts_at: "", category: "community", description: "", url: "", venue: "", lat: "", lon: "" });
   const [eventMessage, setEventMessage] = useState("");
@@ -1169,7 +1169,7 @@ export function ArchiveApp() {
         showRouteLines={showRouteLines}
         overlayData={vectorData}
         osmOverlay={vectorOn.includes("osm-overlays")}
-        eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon })) : []}
+        eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon, color: EVENT_COLORS[event.type] })) : []}
         selectedEventId={selectedEventId}
         studioRegions={guideMode === "studio" ? studioRegions : null}
         studioPaint={studioPaint}
@@ -1278,6 +1278,8 @@ export function ArchiveApp() {
             if (mode === "events") {
               setEventsOn(true);
               setEventsOpen(true);
+              setMenuOpen(false);
+              setGuideOpen(false);
               switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 });
             }
             if (mode !== "gis") setPass4Panel(null);
@@ -1387,6 +1389,7 @@ export function ArchiveApp() {
           placing={eventPlacing}
           draft={eventDraft}
           message={eventMessage}
+          onClose={() => setEventsOpen(false)}
           onDraft={setEventDraft}
           onPlace={() => { setEventPlacing(true); setPlacing(true); }}
           onSelect={(event) => {
@@ -1559,7 +1562,7 @@ export function ArchiveApp() {
             <button type="button" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen(true); setGuideMode(null); }}>Switch Mode</button>
             <button type="button" onClick={() => { setGuideMode("gis"); setGuideOpen(false); setPass4Panel("maps"); }}>GIS Analysis</button>
             <button type="button" className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>{showRouteLines ? "Route lines on" : "Show Route Lines / Arcs"}</button>
-            <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn((value) => !value); setEventsOpen(true); }}>Events</button>
+            <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn((value) => !value); setEventsOpen(true); setMenuOpen(false); setGuideOpen(false); }}>Events</button>
             <button type="button" className={guideMode === "all" ? "active" : ""} onClick={() => { setGuideMode("all"); setGuideOpen(false); }}>All Tools</button>
             <button type="button" onClick={enterCleanMap}>Clean Map</button>
             {guideMode === "all" && <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture</button>}

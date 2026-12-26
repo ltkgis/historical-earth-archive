@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isStoryMapItem, isSubstackStory } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
-import { downloadIcs, type CommunityEvent } from "@/lib/events";
+import { EVENT_COLORS, EVENT_KEY_LABELS, downloadIcs, eventCoversDay, eventOverlapsMonth, formatAgendaDate, isLongEvent, type CommunityEvent } from "@/lib/events";
 import { DEFAULT_CATEGORIES, emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import stateStats from "@/lib/state-stats.json";
 import { readJpegExif } from "@/lib/exif";
@@ -175,6 +175,19 @@ export function WorldsExplorer({ world, onWorld }: { world: WorldId; onWorld: (w
   );
 }
 
+function EventAgendaRow({ event, onSelect }: { event: CommunityEvent; onSelect: (event: CommunityEvent) => void }) {
+  return (
+    <li className="event-agenda-row">
+      <span className="event-swatch" style={{ background: EVENT_COLORS[event.type] }} aria-hidden="true" />
+      <button type="button" className="event-agenda-main" onClick={() => onSelect(event)}>
+        <strong>{event.title}</strong>
+        <span>{[event.time, event.place].filter(Boolean).join(" · ")}</span>
+      </button>
+      <button type="button" className="ghost event-ics" onClick={() => downloadIcs(event)}>.ics</button>
+    </li>
+  );
+}
+
 export function EventsCalendar({
   events,
   selectedId,
@@ -187,6 +200,7 @@ export function EventsCalendar({
   onDraft,
   onSave,
   message,
+  onClose,
 }: {
   events: CommunityEvent[];
   selectedId: string | null;
@@ -199,63 +213,156 @@ export function EventsCalendar({
   onDraft: (draft: { title: string; starts_at: string; category: string; description: string; url: string; venue: string; lat: string; lon: string }) => void;
   onSave: () => void;
   message: string;
+  onClose: () => void;
 }) {
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const today = new Date().toISOString().slice(0, 10);
+  const [month, setMonth] = useState(() => today.slice(0, 7));
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const days = useMemo(() => {
     const [year, mon] = month.split("-").map(Number);
     const first = new Date(Date.UTC(year, mon - 1, 1));
     const count = new Date(Date.UTC(year, mon, 0)).getUTCDate();
-    return { start: first.getUTCDay(), count, year, mon };
+    return { start: first.getUTCDay(), count };
   }, [month]);
+  const shortEvents = events.filter((event) => !isLongEvent(event));
+  const ongoing = events.filter((event) => isLongEvent(event) && eventOverlapsMonth(event, month));
+  const horizon = useMemo(() => {
+    const end = new Date(`${today}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 21);
+    return end.toISOString().slice(0, 10);
+  }, [today]);
+  const agendaEvents = selectedDay
+    ? events.filter((event) => eventCoversDay(event, selectedDay))
+    : events.filter((event) => {
+        const end = event.end_date || event.date;
+        return end >= today && event.date <= horizon;
+      });
+  const agendaGroups = useMemo(() => {
+    const groups = new Map<string, CommunityEvent[]>();
+    for (const event of agendaEvents) {
+      const key = selectedDay ?? (event.date < today ? today : event.date);
+      const list = groups.get(key) ?? [];
+      list.push(event);
+      groups.set(key, list);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [agendaEvents, selectedDay, today]);
+
   return (
     <section className="events-drawer panel-events">
       <div className="guide-head">
-        <h2>Community calendar</h2>
+        <h2>Area Events</h2>
         <div className="chip-row">
-          <button type="button" className={`chip ${view === "month" ? "on" : ""}`} onClick={() => onView("month")}>Month</button>
+          <button type="button" className={`chip ${view === "month" ? "on" : ""}`} onClick={() => onView("month")}>Calendar</button>
           <button type="button" className={`chip ${view === "list" ? "on" : ""}`} onClick={() => onView("list")}>List</button>
+          <button type="button" className={`chip ${addOpen ? "on" : ""}`} onClick={() => setAddOpen((value) => !value)}>Add Community Event</button>
+          <button type="button" className="chip" onClick={onClose}>Close</button>
         </div>
       </div>
-      {view === "month" && (
-        <>
-          <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
-          <div className="month-grid">
-            {Array.from({ length: days.start }).map((_, index) => <span key={`pad-${index}`} />)}
-            {Array.from({ length: days.count }).map((_, index) => {
-              const day = index + 1;
-              const key = `${month}-${String(day).padStart(2, "0")}`;
-              const hits = events.filter((event) => event.starts_at.slice(0, 10) === key || (event.ends_at && event.starts_at.slice(0, 10) <= key && event.ends_at.slice(0, 10) >= key));
-              return (
-                <button key={key} type="button" className={hits.some((event) => event.id === selectedId) ? "active" : ""} onClick={() => hits[0] && onSelect(hits[0])}>
-                  {day}{hits.length ? ` · ${hits.length}` : ""}
-                </button>
-              );
-            })}
+      {view === "month" ? (
+        <div className="events-calendar-layout">
+          <div className="events-month">
+            <div className="events-month-nav">
+              <button type="button" onClick={() => setMonth((value) => shiftMonth(value, -1))}>‹</button>
+              <strong>{monthLabel(month)}</strong>
+              <button type="button" onClick={() => setMonth((value) => shiftMonth(value, 1))}>›</button>
+            </div>
+            <div className="month-grid events-month-grid">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => <span key={label} className="events-dow">{label}</span>)}
+              {Array.from({ length: days.start }).map((_, index) => <span key={`pad-${index}`} />)}
+              {Array.from({ length: days.count }).map((_, index) => {
+                const day = index + 1;
+                const key = `${month}-${String(day).padStart(2, "0")}`;
+                const hits = shortEvents.filter((event) => eventCoversDay(event, key));
+                const shown = hits.slice(0, 3);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`events-day ${hits.length ? "has-events" : ""} ${selectedDay === key ? "active" : ""}`}
+                    onClick={() => setSelectedDay(key)}
+                  >
+                    <span className="events-day-num">{day}</span>
+                    <span className="events-pills">
+                      {shown.map((event) => <i key={event.id} style={{ background: EVENT_COLORS[event.type] }} />)}
+                      {hits.length > 3 && <em>+{hits.length - 3}</em>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="events-key">Key: {EVENT_KEY_LABELS.map((item) => item.label).join(" · ")}</p>
+            {ongoing.length > 0 && (
+              <div className="events-ongoing">
+                <h3>Ongoing / Multi-Day Exhibits</h3>
+                <ul>
+                  {ongoing.map((event) => (
+                    <li key={event.id}>
+                      <button type="button" onClick={() => onSelect(event)}>
+                        <i style={{ background: EVENT_COLORS[event.type] }} />
+                        <span>{event.title}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-        </>
+          <div className="events-agenda">
+            <div className="events-agenda-head">
+              <h3>{selectedDay ? formatAgendaDate(selectedDay) : "Next few weeks"}</h3>
+              {selectedDay && <button type="button" className="ghost" onClick={() => setSelectedDay(null)}>Next few weeks</button>}
+            </div>
+            {agendaGroups.length === 0 && <p className="help">No events in this window.</p>}
+            {agendaGroups.map(([day, rows]) => (
+              <div key={day} className="events-agenda-group">
+                <h4>{formatAgendaDate(day)}</h4>
+                <ul>
+                  {rows.map((event) => <EventAgendaRow key={`${day}-${event.id}`} event={event} onSelect={onSelect} />)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <ul className="events-list">
+          {events.map((event) => (
+            <li key={event.id}>
+              <span className="help">{formatAgendaDate(event.date)}{event.end_date ? ` – ${formatAgendaDate(event.end_date)}` : ""}</span>
+              <EventAgendaRow event={event} onSelect={onSelect} />
+            </li>
+          ))}
+        </ul>
       )}
-      <ul className="mode-list">
-        {events.filter((event) => view === "list" || event.starts_at.slice(0, 7) === month || (event.ends_at && event.ends_at.slice(0, 7) >= month && event.starts_at.slice(0, 7) <= month)).map((event) => (
-          <li key={event.id} className={event.id === selectedId ? "is-active" : ""}>
-            <button type="button" onClick={() => onSelect(event)}>{event.title}</button>
-            <span className="help">{new Date(event.starts_at).toLocaleString()} · {event.venue}</span>
-            <button type="button" className="ghost" onClick={() => downloadIcs(event)}>Download .ics</button>
-          </li>
-        ))}
-      </ul>
-      <h3>Add Community Event</h3>
-      <input placeholder="Title" value={draft.title} onChange={(event) => onDraft({ ...draft, title: event.target.value })} />
-      <input type="datetime-local" value={draft.starts_at} onChange={(event) => onDraft({ ...draft, starts_at: event.target.value })} />
-      <input placeholder="Venue name" value={draft.venue} onChange={(event) => onDraft({ ...draft, venue: event.target.value })} />
-      <input placeholder="Category" value={draft.category} onChange={(event) => onDraft({ ...draft, category: event.target.value })} />
-      <textarea placeholder="Description" value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} />
-      <input placeholder="Optional https URL" value={draft.url} onChange={(event) => onDraft({ ...draft, url: event.target.value })} />
-      <button type="button" onClick={onPlace}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
-      <p className="help">{draft.lat && draft.lon ? `${draft.lat}, ${draft.lon}` : "No pin yet"}</p>
-      <button type="button" className="primary" onClick={onSave}>Save event</button>
-      {message && <p className="help">{message}</p>}
+      {addOpen && (
+        <div className="events-add">
+          <h3>Add Community Event</h3>
+          <input placeholder="Title" value={draft.title} onChange={(event) => onDraft({ ...draft, title: event.target.value })} />
+          <input type="datetime-local" value={draft.starts_at} onChange={(event) => onDraft({ ...draft, starts_at: event.target.value })} />
+          <input placeholder="Venue name" value={draft.venue} onChange={(event) => onDraft({ ...draft, venue: event.target.value })} />
+          <input placeholder="Category" value={draft.category} onChange={(event) => onDraft({ ...draft, category: event.target.value })} />
+          <textarea placeholder="Description" value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} />
+          <input placeholder="Optional https URL" value={draft.url} onChange={(event) => onDraft({ ...draft, url: event.target.value })} />
+          <button type="button" onClick={onPlace}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
+          <p className="help">{draft.lat && draft.lon ? `${draft.lat}, ${draft.lon}` : "No pin yet"}</p>
+          <button type="button" className="primary" onClick={onSave}>Save event</button>
+          {message && <p className="help">{message}</p>}
+        </div>
+      )}
     </section>
   );
+}
+
+function shiftMonth(month: string, delta: number) {
+  const [year, mon] = month.split("-").map(Number);
+  const date = new Date(Date.UTC(year, mon - 1 + delta, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+function monthLabel(month: string) {
+  const [year, mon] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export function MapStudio({
