@@ -389,7 +389,20 @@ a { color: var(--copper-dark); }
 .timeline input[type="range"] { height: 18px; }
 .timeline input[type="range"] { width: 100%; }
 .dual-range { display: block; width: 100%; min-width: 0; }
-.dual-range-track { position: relative; height: 22px; width: 100%; }
+.dual-range-track { position: relative; height: 42px; width: 100%; }
+.timeline-ticks { position: absolute; inset: 0; pointer-events: none; }
+.timeline-tick {
+  position: absolute; top: 16px; width: 1px; height: 5px;
+  transform: translateX(-50%); background: #6f675c;
+}
+.timeline-tick.major { top: 14px; width: 2px; height: 9px; background: #1b1712; }
+.timeline-tick-label {
+  position: absolute; top: 24px; transform: translateX(-50%);
+  border: 0; background: transparent; color: #1b1712; padding: 0;
+  font-size: 0.62rem; font-weight: 700; line-height: 1; letter-spacing: 0;
+  min-height: 0; white-space: nowrap;
+}
+.timeline-tick-label:hover, .timeline-tick-label:focus-visible { text-decoration: underline; }
 .dual-range-track input[type="range"] {
   position: absolute; left: 0; top: 2px; width: 100%; margin: 0;
   pointer-events: none; background: transparent; appearance: none;
@@ -1482,12 +1495,19 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   }
   .carto-scale-labels .start { transform: none; }
   .carto-scale-labels .end { transform: translateX(-100%); }
-  .app-shell.timeline-open .carto-scale { left: 8px; right: auto; bottom: 168px; }
-  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 8px; bottom: 168px; }
-  .app-shell.timeline-open .north-arrow { right: 10px; bottom: 248px; }
+  .app-shell.timeline-open .carto-scale { left: 8px; right: auto; bottom: 186px; }
+  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 8px; bottom: 186px; }
+  .app-shell.timeline-open .north-arrow { right: 10px; bottom: 266px; }
+  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { bottom: 132px; }
+  .app-shell.timeline-open .ltk-map-badge { bottom: 132px; }
   .storymap-copy { padding-bottom: 72px; }
   .storymap-jumps { padding-bottom: 28px; }
   .story-stop:last-child { padding-bottom: 36px; scroll-margin-bottom: 48px; }
+}
+
+@media (max-width: 520px) {
+  .timeline-tick-label.quarter { display: none; }
+  .timeline-tick-label { font-size: 0.58rem; }
 }
 
 @media (max-width: 768px) {

@@ -1201,6 +1201,21 @@ export function ArchiveApp() {
     });
   }
 
+  const timelineTicks = useMemo(() => {
+    const minYear = 1826;
+    const maxYear = NOW;
+    const span = Math.max(1, maxYear - minYear);
+    const ticks: { year: number; major: boolean; left: string }[] = [];
+    const firstDecade = Math.ceil(minYear / 10) * 10;
+    for (let year = firstDecade; year <= maxYear; year += 5) {
+      const major = year % 25 === 0 && year >= 1850 && year <= maxYear;
+      const minor = year % 10 === 0;
+      if (!major && !minor) continue;
+      const t = (year - minYear) / span;
+      ticks.push({ year, major, left: `calc(8px + ${t} * (100% - 16px))` });
+    }
+    return ticks;
+  }, []);
   const droneFilterKey = `${droneFilters.region}|${droneFilters.year}|${droneFilters.drone}|${filters.yearStart}|${filters.yearEnd}|${filteredDronePoints?.features.length ?? 0}`;
   const droneFitReady = useRef(false);
   useEffect(() => {
@@ -2529,8 +2544,32 @@ export function ArchiveApp() {
         {timelineOpen && (
           <div className="dual-range" aria-label="Timeline years">
             <div className="dual-range-track">
+              <div className="timeline-ticks" aria-hidden="true">
+                {timelineTicks.map((tick) => (
+                  <i
+                    key={`tick-${tick.year}`}
+                    className={`timeline-tick ${tick.major ? "major" : "minor"}`}
+                    style={{ left: tick.left }}
+                  />
+                ))}
+              </div>
               <input type="range" min={1826} max={NOW} value={filters.yearStart} aria-label="Start year" title="Drag to set the earliest year" onChange={(e) => setFilters((f) => ({ ...f, yearStart: Math.min(Number(e.target.value), f.yearEnd) }))} />
               <input type="range" min={1826} max={NOW} value={filters.yearEnd} aria-label="End year" title="Drag to set the latest year" onChange={(e) => setFilters((f) => ({ ...f, yearEnd: Math.max(Number(e.target.value), f.yearStart) }))} />
+              {timelineTicks.filter((tick) => tick.major).map((tick) => (
+                <button
+                  key={`label-${tick.year}`}
+                  type="button"
+                  className={`timeline-tick-label ${tick.year % 50 === 0 ? "half" : "quarter"}`}
+                  style={{ left: tick.left }}
+                  onClick={() => setFilters((current) => ({
+                    ...current,
+                    yearEnd: tick.year,
+                    yearStart: Math.min(current.yearStart, tick.year),
+                  }))}
+                >
+                  {tick.year}
+                </button>
+              ))}
             </div>
           </div>
         )}
