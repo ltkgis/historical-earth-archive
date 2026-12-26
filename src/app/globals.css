@@ -482,6 +482,88 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .grid-2 { grid-template-columns: 1fr; }
 }
 
+.world-switcher {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; align-items: center;
+}
+.world-switcher button, .phone-worlds button, .more-worlds-menu button, .clean-map-strip button {
+  border: 1px solid var(--line); background: rgba(255,255,255,0.78); color: var(--ink);
+  padding: 4px 8px; border-radius: 999px; font-size: 0.74rem;
+}
+.world-switcher button.active, .phone-worlds button.active, .more-worlds-menu button.active, .clean-map-strip button.active {
+  background: var(--ink); color: var(--paper); border-color: var(--ink);
+}
+.more-worlds { position: relative; }
+.more-worlds-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 8;
+  display: grid; gap: 4px; min-width: 120px; padding: 6px;
+  background: rgba(246, 240, 228, 0.94); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.phone-worlds { display: none; }
+.portal-launch { margin: 8px 0; }
+.saturn-rings {
+  position: absolute; left: 50%; top: 52%; width: min(62vw, 620px); height: min(18vw, 180px);
+  transform: translate(-50%, -50%) rotate(-18deg);
+  border: 10px solid rgba(232, 214, 170, 0.55);
+  border-radius: 50%;
+  pointer-events: none; z-index: 2;
+  box-shadow: 0 0 0 6px rgba(196, 168, 112, 0.22), inset 0 0 0 8px rgba(232, 214, 170, 0.18);
+}
+.clean-map-strip {
+  position: absolute; top: 10px; left: 10px; z-index: 9;
+  display: flex; flex-wrap: wrap; gap: 4px; max-width: min(560px, calc(100vw - 20px));
+  padding: 5px; pointer-events: auto;
+  background: rgba(246, 240, 228, 0.48);
+  border: 1px solid rgba(215, 204, 182, 0.62);
+  border-radius: 16px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.app-shell.clean-map .phone-bar,
+.app-shell.clean-map .phone-worlds,
+.app-shell.clean-map .restore-chip,
+.app-shell.clean-map .north-arrow,
+.app-shell.clean-map .measure-toggle,
+.app-shell.clean-map .measure-panel {
+  display: none !important;
+}
+.app-shell.clean-map .toolbar.is-collapsed { display: none; }
+.app-shell.clean-map .timeline.is-collapsed { display: none; }
+.app-shell.clean-map .maplibregl-ctrl-group,
+.app-shell.clean-map .maplibregl-ctrl-scale,
+.app-shell.clean-map .maplibregl-ctrl-attrib {
+  display: none !important;
+}
+.app-shell.clean-map .saved-panel { top: 88px; }
+.app-shell.is-planetary .nlcd-panel { display: none; }
+.app-shell.is-planetary,
+.app-shell.is-planetary .map-root,
+.app-shell.is-planetary .maplibregl-map {
+  background: #05070c;
+}
+
+@media (max-width: 767px) {
+  .phone-worlds {
+    display: flex; flex-wrap: wrap; gap: 4px;
+    position: absolute; top: 52px; left: 8px; right: 8px; z-index: 7;
+    padding: 5px 6px; pointer-events: auto;
+    background: rgba(246, 240, 228, 0.78);
+    border: 1px solid rgba(215, 204, 182, 0.92);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .phone-sheet, .panel, .saved-panel { top: 96px; }
+  .more-worlds-sheet { top: 96px; }
+  .clean-map-strip { top: 8px; left: 8px; right: auto; max-width: calc(100vw - 16px); border-radius: 14px; }
+  .app-shell.clean-map .panel,
+  .app-shell.clean-map .phone-sheet,
+  .app-shell.clean-map .timeline { left: 8px; right: 8px; }
+  .app-shell.clean-map .panel,
+  .app-shell.clean-map .phone-sheet { top: 92px; }
+  .app-shell.clean-map .legend {
+    display: flex; left: 8px; right: 8px; bottom: 12px;
+  }
+  .saturn-rings { width: 96vw; height: 28vw; top: 46%; border-width: 8px; }
+}
+
 @media (min-width: 768px) and (max-width: 1100px) {
   .toolbar { flex-direction: column; }
   .brand { max-width: none; }

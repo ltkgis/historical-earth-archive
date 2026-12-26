@@ -53,6 +53,8 @@ export async function POST(request: Request) {
         fov_deg: form.get("fov_deg"),
         confidence: form.get("confidence"),
         evidence_notes: form.get("evidence_notes"),
+        world: form.get("world"),
+        portal_world: form.get("portal_world"),
       },
       imageUrl,
     );

@@ -89,6 +89,8 @@ export async function POST(request: Request) {
           fov_deg: props.fov_deg,
           confidence: props.confidence,
           evidence_notes: props.evidence_notes,
+          world: props.world,
+          portal_world: props.portal_world,
         },
         uploaded,
       );

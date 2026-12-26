@@ -49,6 +49,8 @@ export function flatProperties(item: MediaItem, origin: string) {
     verification_status: item.verification_status,
     contributor_handle: item.contributor_handle,
     collection_name: item.collection_name,
+    world: item.world || "earth",
+    portal_world: item.portal_world,
   };
 }
 

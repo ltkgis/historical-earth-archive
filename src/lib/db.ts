@@ -56,11 +56,13 @@ export async function ensureDb(): Promise<void> {
   cache.dbReady ??= (async () => {
     await sql("select 1");
     const { seedIfEmpty, backfillCategories, ensureSummitCollection, ensureAgathlaPin, ensureYoungstownEaglePin } = await import("./seed");
+    const { ensureWorldPins } = await import("./world-seed");
     await seedIfEmpty();
     await backfillCategories();
     await ensureSummitCollection();
     await ensureAgathlaPin();
     await ensureYoungstownEaglePin();
+    await ensureWorldPins();
   })().catch((error: unknown) => {
     cache.dbReady = undefined;
     throw error;

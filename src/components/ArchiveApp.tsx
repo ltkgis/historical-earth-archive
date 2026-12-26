@@ -2,6 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BASEMAPS, MapView, NLCD_MAX_ZOOM, NLCD_YEARS, ORTHO_LAYERS, type Basemap, type MapBounds, type MapFocus, type MapViewState, type OrthoLayer } from "./MapView";
+import {
+  MORE_WORLDS,
+  PRIMARY_WORLDS,
+  SUNSPOT_BYWAY,
+  WORLD_CAMERAS,
+  formatWorldCoords,
+  parseWorld,
+  worldLabel,
+  type SkySurvey,
+  type WorldId,
+} from "@/lib/worlds";
 import { VerifyPlaces, type DraftPlace } from "./VerifyPlaces";
 import { archiveCredit, itemLocation, mediaTypeLabel, pinCreditLine } from "@/lib/credit";
 import { parseRouteCoords, type RouteCoord } from "@/lib/route";
@@ -74,6 +85,7 @@ const emptyContribute = {
   contributor_name: "",
   contributor_handle: "",
   collection_name: "",
+  world: "earth",
   category: "home_movies_family",
   evidence_notes: "",
   tags: [] as string[],
@@ -85,6 +97,22 @@ export function ArchiveApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ item: MediaItem; verifications: Verification[] } | null>(null);
   const [globe, setGlobe] = useState(false);
+  const [world, setWorld] = useState<WorldId>("earth");
+  const [skySurvey, setSkySurvey] = useState<SkySurvey>("mellinger");
+  const [moreWorldsOpen, setMoreWorldsOpen] = useState(false);
+  const [cleanMap, setCleanMap] = useState(false);
+  const cleanSnapshot = useRef<{
+    toolbarCollapsed: boolean;
+    filtersOpen: boolean;
+    filtersCollapsed: boolean;
+    timelineOpen: boolean;
+    nlcdCollapsed: boolean;
+    legendCollapsed: boolean;
+    drawerCollapsed: boolean;
+    savedOpen: boolean;
+    layersOpen: boolean;
+    menuOpen: boolean;
+  } | null>(null);
   const [terrain, setTerrain] = useState(false);
   const [measureOn, setMeasureOn] = useState(false);
   const [measureMode, setMeasureMode] = useState<"distance" | "area">("distance");
@@ -247,6 +275,16 @@ export function ArchiveApp() {
         setBasemap(nextBasemap);
       }
     }
+    const nextWorld = parseWorld(params.get("world"), "earth");
+    if (nextWorld !== "earth") {
+      setWorld(nextWorld);
+      setGlobe(true);
+      setFocus({
+        center: WORLD_CAMERAS[nextWorld].center,
+        zoom: WORLD_CAMERAS[nextWorld].zoom,
+        nonce: Date.now(),
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -288,14 +326,15 @@ export function ArchiveApp() {
       if (filters.categories.length && (!item.category || !filters.categories.includes(item.category))) return false;
       if (filters.contributor && item.contributor_name !== filters.contributor) return false;
       if (filters.collection && item.collection_name !== filters.collection) return false;
+      if ((item.world || "earth") !== world) return false;
       if (filterByView && mapBounds && !pinInBounds(item, mapBounds) && !storyInBounds(item, mapBounds)) return false;
       return true;
     });
-  }, [items, filters, filterByView, mapBounds]);
+  }, [items, filters, filterByView, mapBounds, world]);
 
   const inViewItems = useMemo(
-    () => items.filter((item) => !mapBounds || pinInBounds(item, mapBounds)),
-    [items, mapBounds],
+    () => items.filter((item) => (item.world || "earth") === world && (!mapBounds || pinInBounds(item, mapBounds))),
+    [items, mapBounds, world],
   );
 
   function toggle(list: string[], value: string) {
@@ -422,10 +461,80 @@ export function ArchiveApp() {
     setMessage("Takedown report logged for admin review.");
   }
 
+  function switchWorld(next: WorldId, camera?: { center: [number, number]; zoom: number }) {
+    setWorld(next);
+    setSelectedId(null);
+    setMoreWorldsOpen(false);
+    setFilters((current) => ({ ...current, collection: null }));
+    setTerrain(false);
+    setBuildings(false);
+    setNlcdEnabled(false);
+    setOrtho("none");
+    if (next === "earth") {
+      setGlobe(false);
+    } else {
+      setGlobe(true);
+    }
+    const view = camera ?? WORLD_CAMERAS[next];
+    setFocus({ center: view.center, zoom: view.zoom, nonce: Date.now() });
+    const params = new URLSearchParams(window.location.search);
+    if (next === "earth") params.delete("world");
+    else params.set("world", next);
+    const query = params.toString();
+    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+  }
+
+  function enterCleanMap() {
+    cleanSnapshot.current = {
+      toolbarCollapsed,
+      filtersOpen,
+      filtersCollapsed,
+      timelineOpen,
+      nlcdCollapsed,
+      legendCollapsed,
+      drawerCollapsed,
+      savedOpen,
+      layersOpen,
+      menuOpen,
+    };
+    setCleanMap(true);
+    setToolbarCollapsed(true);
+    setFiltersOpen(false);
+    setFiltersCollapsed(true);
+    setTimelineOpen(false);
+    setNlcdCollapsed(true);
+    setLegendCollapsed(true);
+    setDrawerCollapsed(true);
+    setSavedOpen(false);
+    setLayersOpen(false);
+    setMenuOpen(false);
+    setMoreWorldsOpen(false);
+    setLinkedPlace(null);
+    setMeasureOn(false);
+    setModal(null);
+  }
+
+  function exitCleanMap() {
+    const snap = cleanSnapshot.current;
+    setCleanMap(false);
+    if (!snap) return;
+    setToolbarCollapsed(snap.toolbarCollapsed);
+    setFiltersOpen(snap.filtersOpen);
+    setFiltersCollapsed(snap.filtersCollapsed);
+    setTimelineOpen(snap.timelineOpen);
+    setNlcdCollapsed(snap.nlcdCollapsed);
+    setLegendCollapsed(snap.legendCollapsed);
+    setDrawerCollapsed(snap.drawerCollapsed);
+    setSavedOpen(snap.savedOpen);
+    setLayersOpen(snap.layersOpen);
+    setMenuOpen(snap.menuOpen);
+  }
+
   function jumpToSummitCollection() {
     const summit = items.filter(
       (item) => item.collection_name === SUMMIT_COLLECTION_NAME && item.lat !== null && item.lon !== null,
     );
+    setWorld("earth");
     setGlobe(false);
     setBasemap("us-aerial");
     setSelectedId(null);
@@ -628,7 +737,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${selected && !(drawerCollapsed && !phone) ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed ? "nlcd-open" : ""}`}>
+    <div className={`app-shell ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -637,13 +746,19 @@ export function ArchiveApp() {
       )}
 
       <MapView
+        key={world}
+        initialCenter={WORLD_CAMERAS[world].center}
+        initialZoom={WORLD_CAMERAS[world].zoom}
         items={visible}
         localGeojson={localGeojson}
-        globe={globe}
-        terrain={terrain}
+        globe={world === "earth" ? globe : true}
+        terrain={world === "earth" ? terrain : false}
         basemap={basemap}
         ortho={ortho}
-        buildings={buildings}
+        buildings={world === "earth" ? buildings : false}
+        world={world}
+        skySurvey={skySurvey}
+        chromeHidden={cleanMap}
         relatedPlaces={relatedPlaces}
         placing={placing}
         measuring={measureOn}
@@ -689,27 +804,54 @@ export function ArchiveApp() {
 
       <div className={`toolbar ${toolbarCollapsed ? "is-collapsed" : ""}`}>
         <div className="brand">
-          <h1>Primary-Source Visual History of Earth</h1>
-          <p>Worldwide historical photo and film GIS archive, 1826–present</p>
+          <h1>{world === "earth" ? "Primary-Source Visual History of Earth" : `Primary-Source Visual History of ${worldLabel(world)}`}</h1>
+          <p>{world === "earth" ? "Worldwide historical photo and film GIS archive, 1826–present" : world === "sky" ? "Night-sky primary sources in RA and Dec" : `${worldLabel(world)} globe · free NASA / USGS imagery`}</p>
+          <div className="world-switcher" role="group" aria-label="World switcher">
+            {PRIMARY_WORLDS.map((option) => (
+              <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
+            ))}
+            <div className="more-worlds">
+              <button type="button" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More Worlds ▾</button>
+              {moreWorldsOpen && (
+                <div className="more-worlds-menu">
+                  {MORE_WORLDS.map((option) => (
+                    <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
           <button type="button" className="panel-collapse" onClick={() => setToolbarCollapsed((value) => !value)}>
             {toolbarCollapsed ? "Show tools" : "Hide tools"}
           </button>
         </div>
         {!toolbarCollapsed && (
           <div className="toolbar-actions">
-            {BASEMAPS.map((option) => (
+            {world === "earth" && BASEMAPS.map((option) => (
               <button key={option.id} className={basemap === option.id ? "active" : ""} onClick={() => setBasemap(option.id)}>{option.label}</button>
             ))}
+            {world === "sky" && (
+              <>
+                <button className={skySurvey === "mellinger" ? "active" : ""} onClick={() => setSkySurvey("mellinger")}>Optical sky</button>
+                <button className={skySurvey === "dss2" ? "active" : ""} onClick={() => setSkySurvey("dss2")}>DSS2 Optical</button>
+                <button className={skySurvey === "2mass" ? "active" : ""} onClick={() => setSkySurvey("2mass")}>2MASS Infrared</button>
+              </>
+            )}
+            {world !== "earth" && (
+              <button type="button" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>Return to Earth / Sunspot Byway</button>
+            )}
             <button className={clusterPins ? "active" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
-            <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
-            <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>
-            <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>
+            {world === "earth" && <button className={globe ? "active" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>}
+            {world === "earth" && <button className={terrain ? "active" : ""} onClick={() => { setTerrain((value) => !value); setGlobe(false); }}>{terrain ? "3D Terrain on" : "3D Terrain"}</button>}
+            {world === "earth" && <button className={buildings ? "active" : ""} onClick={() => { setBuildings((value) => !value); setGlobe(false); }}>{buildings ? "3D Buildings on" : "3D Buildings"}</button>}
             <select className="ortho-select" value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)} aria-label="Regional high-res imagery">
               {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
             <button className={measureOn ? "active" : ""} onClick={() => { setMeasureOn((value) => !value); setSelectedId(null); }}>Measure</button>
             <button className={savedOpen ? "active" : ""} onClick={() => setSavedOpen((value) => !value)}>Saved</button>
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "active" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
+            <button type="button" onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); }}>Sunspot Scale-Model Solar System</button>
+            <button type="button" onClick={enterCleanMap}>Clean Map</button>
             <button onClick={() => {
               if (!filtersOpen || filtersCollapsed) {
                 setFiltersOpen(true);
@@ -718,7 +860,7 @@ export function ArchiveApp() {
                 setFiltersCollapsed(true);
               }
             }}>Filters</button>
-            <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); }}>Contribute</button>
+            <button onClick={() => { setForm((prev) => ({ ...prev, world })); setModal("contribute"); setError(""); setMessage(""); }}>Contribute</button>
             <button onClick={() => setModal("guide")}>Digitize Guide</button>
             <button onClick={() => setModal("gis")}>Use in GIS</button>
             <button onClick={openContributors}>Contributors</button>
@@ -744,21 +886,48 @@ export function ArchiveApp() {
       </div>
 
       <div className="phone-bar">
-        <strong>Earth Archive</strong>
+        <strong>{world === "earth" ? "Earth Archive" : worldLabel(world)}</strong>
+        <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
         <button type="button" className={menuOpen ? "active" : ""} onClick={() => { setMenuOpen((value) => !value); setLayersOpen(false); setFiltersOpen(false); }}>Menu</button>
       </div>
 
+      <div className="phone-worlds" role="group" aria-label="World switcher">
+        {PRIMARY_WORLDS.map((option) => (
+          <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.id === "sky" ? "Sky" : option.label}</button>
+        ))}
+        <button type="button" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
+      </div>
+      {moreWorldsOpen && phone && (
+        <div className="phone-sheet more-worlds-sheet">
+          <div className="chip-row">
+            {MORE_WORLDS.map((option) => (
+              <button key={option.id} type="button" className={`chip ${world === option.id ? "on" : ""}`} onClick={() => switchWorld(option.id)}>{option.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {layersOpen && (
         <div className="phone-sheet layers-sheet">
           <div className="sheet-handle" />
           <h2>Layers</h2>
-          <div className="chip-row">
+          {world !== "earth" && (
+            <button type="button" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>Return to Earth / Sunspot Byway</button>
+          )}
+          {world === "sky" && (
+            <div className="chip-row">
+              <button className={`chip ${skySurvey === "mellinger" ? "on" : ""}`} onClick={() => setSkySurvey("mellinger")}>Optical sky</button>
+              <button className={`chip ${skySurvey === "dss2" ? "on" : ""}`} onClick={() => setSkySurvey("dss2")}>DSS2 Optical</button>
+              <button className={`chip ${skySurvey === "2mass" ? "on" : ""}`} onClick={() => setSkySurvey("2mass")}>2MASS Infrared</button>
+            </div>
+          )}
+          {world === "earth" && <div className="chip-row">
             {BASEMAPS.map((option) => (
               <button key={option.id} className={`chip ${basemap === option.id ? "on" : ""}`} onClick={() => setBasemap(option.id)}>{option.label}</button>
             ))}
-          </div>
+          </div>}
           <div className="row">
             <button className={clusterPins ? "primary" : ""} onClick={() => setClusterPins((value) => !value)}>Cluster pins</button>
             <button className={globe ? "primary" : ""} onClick={() => { setGlobe((v) => !v); setTerrain(false); }}>{globe ? "Globe on" : "3D globe"}</button>
@@ -769,7 +938,7 @@ export function ArchiveApp() {
           <select value={ortho} onChange={(event) => chooseOrtho(event.target.value as OrthoLayer)}>
             {ORTHO_LAYERS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
-          {nlcdAvailable && (
+          {world === "earth" && nlcdAvailable && (
             <NlcdControls
               enabled={nlcdEnabled}
               year={nlcdYear}
@@ -806,6 +975,7 @@ export function ArchiveApp() {
             <button className={filters.collection === SUMMIT_COLLECTION_NAME ? "primary" : ""} onClick={jumpToSummitCollection}>Summit Inn / Cloudcroft Collection</button>
             <button className={measureOn ? "primary" : ""} onClick={() => { setMeasureOn(true); setMenuOpen(false); setSelectedId(null); }}>Measure</button>
             <button onClick={() => { setSavedOpen(true); setMenuOpen(false); }}>Saved</button>
+            <button onClick={() => { switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom }); setFilters((f) => ({ ...f, collection: SUNSPOT_BYWAY.name })); setMenuOpen(false); }}>Sunspot Scale-Model Solar System</button>
             <button onClick={() => { setModal("contribute"); setError(""); setMessage(""); setMenuOpen(false); }}>Contribute</button>
             <button onClick={() => { setModal("guide"); setMenuOpen(false); }}>Digitize Guide</button>
             <button onClick={() => { setModal("gis"); setMenuOpen(false); }}>Use in GIS</button>
@@ -900,7 +1070,7 @@ export function ArchiveApp() {
         <button type="button" className="restore-chip restore-filters" onClick={() => setFiltersCollapsed(false)}>Filters</button>
       )}
 
-      {nlcdAvailable && !phone && !nlcdCollapsed && (
+      {world === "earth" && nlcdAvailable && !phone && !nlcdCollapsed && (
         <div className="nlcd-panel">
           <button type="button" className="panel-collapse" onClick={() => setNlcdCollapsed(true)}>Collapse</button>
           <NlcdControls
@@ -930,7 +1100,7 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {nlcdAvailable && !phone && nlcdCollapsed && (
+      {world === "earth" && nlcdAvailable && !phone && nlcdCollapsed && (
         <button type="button" className="restore-chip restore-nlcd" onClick={() => setNlcdCollapsed(false)}>Land cover</button>
       )}
 
@@ -976,7 +1146,7 @@ export function ArchiveApp() {
         <button type="button" className="restore-chip restore-drawer" onClick={() => setDrawerCollapsed(false)}>Photo info</button>
       )}
 
-      {selected && !(drawerCollapsed && !phone) && (
+      {selected && !drawerCollapsed && (
         <aside
           className="drawer"
           onTouchStart={(event) => { sheetDragY.current = event.touches[0]?.clientY ?? null; }}
@@ -997,6 +1167,20 @@ export function ArchiveApp() {
             )}
           </div>
           <h2>{selected.title}</h2>
+          {selected.portal_world && selected.portal_world !== selected.world && selected.portal_world !== "earth" && (
+            <button
+              type="button"
+              className="primary portal-launch"
+              onClick={() => switchWorld(parseWorld(selected.portal_world, "earth"))}
+            >
+              Launch to {worldLabel(selected.portal_world)} Globe →
+            </button>
+          )}
+          {selected.world !== "earth" && (
+            <button type="button" className="ghost portal-launch" onClick={() => switchWorld("earth", { center: [SUNSPOT_BYWAY.center[0], SUNSPOT_BYWAY.center[1]], zoom: SUNSPOT_BYWAY.zoom })}>
+              Return to Earth / Sunspot Byway
+            </button>
+          )}
           {selected.description && <p className="help">{selected.description}</p>}
           {selected.excerpt && <p className="help">{selected.excerpt}</p>}
           {selected.related_places.length > 0 && (
@@ -1034,7 +1218,8 @@ export function ArchiveApp() {
           <dl className="meta">
             <dt>Date</dt><dd>{selected.date_label || selected.capture_date}{selected.capture_date_end ? ` – ${selected.capture_date_end}` : ""} ({selected.date_precision})</dd>
             {itemLocation(selected) && (<><dt>Location</dt><dd>{itemLocation(selected)}</dd></>)}
-            <dt>Coordinates</dt><dd>{selected.lat ?? "—"}, {selected.lon ?? "—"}</dd>
+            <dt>World</dt><dd>{worldLabel(selected.world)}</dd>
+            <dt>Coordinates</dt><dd>{formatWorldCoords(selected.world, selected.lat, selected.lon)}</dd>
             <dt>Accuracy</dt><dd>{selected.spatial_accuracy_m ? `±${selected.spatial_accuracy_m} m` : "—"}</dd>
             <dt>Heading</dt><dd>{selected.camera_heading_deg !== null ? `${selected.camera_heading_deg}°` : "—"}</dd>
             <dt>Field of view</dt><dd>{selected.fov_deg !== null ? `${selected.fov_deg}°` : "—"}</dd>
@@ -1048,7 +1233,7 @@ export function ArchiveApp() {
             {selected.evidence_notes && (<><dt>Source notes</dt><dd>{selected.evidence_notes}</dd></>)}
           </dl>
           {selected.source_url && <p><a href={selected.source_url} target="_blank" rel="noreferrer">Source record</a></p>}
-          {links && (
+          {links && (selected.world || "earth") === "earth" && (
             <div className="compare-row">
               <a className="primary" href={links.street} target="_blank" rel="noreferrer">Compare Now: Street View</a>
               <a className="ghost" href={links.sat} target="_blank" rel="noreferrer">Satellite</a>
@@ -1142,6 +1327,59 @@ export function ArchiveApp() {
         </div>
       )}
 
+      {cleanMap && (
+        <div className="clean-map-strip" role="toolbar" aria-label="Clean Map controls">
+          <button type="button" onClick={exitCleanMap}>Show all</button>
+          <button
+            type="button"
+            className={!toolbarCollapsed || layersOpen ? "active" : ""}
+            aria-pressed={!toolbarCollapsed || layersOpen}
+            onClick={() => {
+              const open = toolbarCollapsed && !layersOpen;
+              setToolbarCollapsed(!open);
+              setLayersOpen(phone ? open : false);
+            }}
+          >Tools</button>
+          <button
+            type="button"
+            className={filtersOpen && !filtersCollapsed ? "active" : ""}
+            aria-pressed={filtersOpen && !filtersCollapsed}
+            onClick={() => {
+              const open = !(filtersOpen && !filtersCollapsed);
+              setFiltersOpen(open);
+              setFiltersCollapsed(!open);
+            }}
+          >Filters</button>
+          <button
+            type="button"
+            className={timelineOpen ? "active" : ""}
+            aria-pressed={timelineOpen}
+            onClick={() => setTimelineOpen((value) => !value)}
+          >Timeline</button>
+          <button
+            type="button"
+            className={(phone ? layersOpen : !nlcdCollapsed) ? "active" : ""}
+            aria-pressed={phone ? layersOpen : !nlcdCollapsed}
+            onClick={() => {
+              if (phone) setLayersOpen((value) => !value);
+              else setNlcdCollapsed((value) => !value);
+            }}
+          >Land Cover</button>
+          <button
+            type="button"
+            className={!legendCollapsed ? "active" : ""}
+            aria-pressed={!legendCollapsed}
+            onClick={() => setLegendCollapsed((value) => !value)}
+          >Legend</button>
+          <button
+            type="button"
+            className={selectedId && !drawerCollapsed ? "active" : ""}
+            aria-pressed={Boolean(selectedId && !drawerCollapsed)}
+            onClick={() => { if (selectedId) setDrawerCollapsed((value) => !value); }}
+          >Info</button>
+        </div>
+      )}
+
       {modal && (
         <div className="modal-backdrop" onClick={closeModal}>
           <div className={`modal ${modal === "guide" || modal === "gis" ? "wide" : ""}`} onClick={(e) => e.stopPropagation()}>
@@ -1163,6 +1401,11 @@ export function ArchiveApp() {
                       <div className="field"><label>Handle or https link</label><input value={form.contributor_handle} onChange={(e) => setForm({ ...form, contributor_handle: e.target.value })} /></div>
                     </div>
                     <div className="field"><label>Collection name</label><input value={form.collection_name} onChange={(e) => setForm({ ...form, collection_name: e.target.value })} /></div>
+                    <div className="field"><label>World</label>
+                      <select value={form.world} onChange={(e) => setForm({ ...form, world: e.target.value })}>
+                        {[...PRIMARY_WORLDS, ...MORE_WORLDS].map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                      </select>
+                    </div>
                     <div className="field"><label>Category</label>
                       <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                         {CATEGORIES.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}

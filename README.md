@@ -12,6 +12,9 @@ A public GIS archive for georeferenced historical photographs and films. Visitor
 - Film / Video pins play inline with an HTML5 player, and moving clips can carry a route track with a live marker synced to playback
 - Measure tool for geodesic distance and area, with imperial units shown first and metric units alongside
 - 3D Terrain relief from free AWS Terrarium / USGS 3DEP elevation tiles, with the compass following bearing and pitch
+- World Switcher for Earth, Moon, Mars, Sky, and more worlds, using free NASA Trek, USGS Astrogeology, and CDS HiPS imagery on the same frosted map UI
+- Sunspot Scenic Byway scale-model solar system pins on Earth, with Launch buttons that open the matching planet globe
+- Clean Map hides the chrome so the map or globe fills the screen, with a small strip to bring tools back
 - Contributor credit and honor roll
 - Digitize guide and batch GeoJSON contribution
 - `GET /api/items.geojson`, `/api/items.kml`, and `/api/items.csv` for QGIS, ArcGIS, Google Earth, and Python

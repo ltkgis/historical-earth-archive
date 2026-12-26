@@ -43,6 +43,8 @@ export const IMPORT_SCHEMA = {
     route_json: "alias of route_coords",
     excerpt: "optional story or article excerpt",
     related_places: "optional array of { name, lat, lng, snippet } for Story / Article pins",
+    world: "earth | moon | mars | sky | mercury | venus | jupiter | saturn | uranus | neptune | pluto | ceres; default earth",
+    portal_world: "optional world id opened by a Launch portal button",
     contributor_name: "public credit name",
     contributor_handle: "@handle or https link",
     collection_name: "optional collection",
