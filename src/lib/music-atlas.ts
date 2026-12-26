@@ -1,5 +1,3 @@
-import placesCatalog from "@/data/places_in_songs_catalog.json";
-import birthCatalog from "@/data/artist_birthplaces_catalog.json";
 
 export type PlaceSong = {
   id: string;
@@ -47,9 +45,23 @@ export type AtlasPin = {
   distanceMi?: number;
 };
 
-export const PLACE_SONGS = placesCatalog.songs as PlaceSong[];
-export const ARTIST_BIRTHPLACES = birthCatalog.artists as ArtistBirthplace[];
-export const PLACE_REGIONS = [...new Set(PLACE_SONGS.map((song) => song.region))];
+export let PLACE_SONGS: PlaceSong[] = [];
+export let ARTIST_BIRTHPLACES: ArtistBirthplace[] = [];
+export let PLACE_REGIONS: string[] = [];
+
+let atlasLoad: Promise<void> | null = null;
+
+export function loadMusicAtlas() {
+  atlasLoad ??= Promise.all([
+    import("@/data/places_in_songs_catalog.json"),
+    import("@/data/artist_birthplaces_catalog.json"),
+  ]).then(([placesCatalog, birthCatalog]) => {
+    PLACE_SONGS = placesCatalog.songs as PlaceSong[];
+    ARTIST_BIRTHPLACES = birthCatalog.artists as ArtistBirthplace[];
+    PLACE_REGIONS = [...new Set(PLACE_SONGS.map((song) => song.region))];
+  });
+  return atlasLoad;
+}
 export const ARTIST_GENRES = ["Classical", "Jazz & Blues", "Rock & Pop", "Country & Folk", "Soul, R&B & Hip-Hop", "World"];
 
 const EARTH_MI = 3958.8;

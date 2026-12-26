@@ -388,6 +388,7 @@ a { color: var(--copper-dark); }
 }
 .timeline-handle { align-self: center; white-space: nowrap; }
 .timeline-hidden-pill { align-self: center; border: 1px solid #b45309; background: #fff7ed; color: #9a3412; padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+.clear-layers { margin: 0 0 8px; }
 .timeline.is-collapsed {
   display: flex; justify-content: flex-end; padding: 6px 10px;
   left: 220px; right: 220px; width: auto; transform: none;

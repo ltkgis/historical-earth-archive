@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
@@ -194,7 +194,7 @@ function LayerTocRow({
   );
 }
 
-export function LayerManager({
+export const LayerManager = memo(function LayerManager({
   filter,
   onFilter,
   vectors,
@@ -222,6 +222,9 @@ export function LayerManager({
   onToggleMme,
   mmeCount,
   orthomosaics,
+  loadingLayers,
+  activeLayerCount,
+  onClearLayers,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -250,10 +253,16 @@ export function LayerManager({
   onToggleMme?: () => void;
   mmeCount?: number;
   orthomosaics?: ReactNode;
+  loadingLayers?: string[];
+  activeLayerCount?: number;
+  onClearLayers?: () => void;
 }) {
   return (
     <section className="mode-panel cascade-col-2 panel-gis">
       <h2>Raster vs Vector</h2>
+      {(activeLayerCount ?? 0) >= 2 && onClearLayers && (
+        <button type="button" className="clear-layers" onClick={onClearLayers}>Clear layers ({activeLayerCount})</button>
+      )}
       <details className="raster-analogy">
         <summary>What’s Raster vs Vector? (The Italian Restaurant Analogy)</summary>
         <p>Plates are Rasters (the continuous grid/surface underneath), and Pasta is Vector — a single piece of spaghetti can be a point (a cut dot/meatball), a line (a strand of spaghetti), or looped around to form a polygon!</p>
@@ -290,7 +299,7 @@ export function LayerManager({
           label={layer.label}
           kind="vector"
           legend={VECTOR_LEGEND[layer.id]}
-          error={errors[layer.id]}
+          error={loadingLayers?.includes(layer.id) ? "Loading…" : errors[layer.id]}
         />
       ))}
       {onToggleDrone && (
@@ -350,7 +359,7 @@ export function LayerManager({
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
   );
-}
+});
 
 export function WorldsExplorer({
   world,

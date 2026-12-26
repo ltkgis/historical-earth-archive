@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
 import type { MadeYouSong, MadeYouYear } from "@/lib/songs-that-made-you";
 import type { SongContext } from "@/lib/song-context";
 import type { SongNotes } from "@/lib/song-notes";
-import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, milesBetween, type AtlasPin } from "@/lib/music-atlas";
+import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, loadMusicAtlas, milesBetween, type AtlasPin } from "@/lib/music-atlas";
 import { GrokMark } from "./BrandPills";
 
 type LifeSong = {
@@ -38,7 +38,7 @@ function generationFor(year: number) {
   return "millennial";
 }
 
-export function ListeningRoom({
+export const ListeningRoom = memo(function ListeningRoom({
   birthYear,
   onBirthYear,
   placesSongs,
@@ -74,6 +74,7 @@ export function ListeningRoom({
   onAtlasMapRef.current = onAtlasMap;
   const [autoScroll, setAutoScroll] = useState(true);
   const [atlasMode, setAtlasMode] = useState<"places" | "birthplaces" | "both">("places");
+  const [atlasReady, setAtlasReady] = useState(PLACE_SONGS.length > 0);
   const [genre, setGenre] = useState("All");
   const [region, setRegion] = useState("All");
   const [bufferOn, setBufferOn] = useState(false);
@@ -146,6 +147,17 @@ export function ListeningRoom({
     localStorage.setItem(TOP10_KEY, JSON.stringify(lifeSongs.slice(0, 10)));
   }, [lifeSongs]);
 
+  useEffect(() => {
+    if (tab !== "places" && tab !== "top10") return;
+    let cancelled = false;
+    loadMusicAtlas().then(() => {
+      if (!cancelled) setAtlasReady(true);
+    }).catch(() => {
+      if (!cancelled) setAtlasReady(false);
+    });
+    return () => { cancelled = true; };
+  }, [tab]);
+
   const atlasPins = useMemo(() => {
     const pins: AtlasPin[] = [];
     if (tab === "places" && (atlasMode === "places" || atlasMode === "both")) {
@@ -171,7 +183,7 @@ export function ListeningRoom({
       .map((pin) => ({ ...pin, distanceMi: milesBetween(bufferCenter.lat, bufferCenter.lng, pin.lat, pin.lng) }))
       .filter((pin) => (pin.distanceMi ?? 0) <= bufferMiles)
       .sort((a, b) => (a.distanceMi ?? 0) - (b.distanceMi ?? 0));
-  }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs]);
+  }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs, atlasReady]);
 
   useEffect(() => {
     onAtlasMapRef.current?.({
@@ -546,4 +558,4 @@ export function ListeningRoom({
       )}
     </section>
   );
-}
+});

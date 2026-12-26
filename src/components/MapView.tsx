@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import maplibregl, { GeoJSONSource, Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
@@ -9,10 +9,9 @@ import { bearingAlongRoute, interpolateAlongRoute, type RouteCoord } from "@/lib
 import type { RelatedPlace } from "@/lib/types";
 import { type SkySurvey, type WorldId } from "@/lib/worlds";
 import { WORLD_ATTRIBUTION, WORLD_MAXZOOM, loadWorldTile, parseWorldTileUrl, worldMosaicUrl } from "@/lib/world-tiles";
-import { htmcTileUrl, lidarTileUrl, OHM_STYLE, type LidarFunction } from "@/lib/historic-maps";
+import { htmcTileUrl, lidarTileUrl, type LidarFunction } from "@/lib/historic-maps";
 import { supplyArcs } from "@/lib/supply";
 import type { SupplyChain } from "@/lib/types";
-import { filterByDate } from "@openhistoricalmap/maplibre-gl-dates";
 import { WarpedMapLayer } from "@allmaps/maplibre";
 import { bufferPolygon } from "@/lib/music-atlas";
 
@@ -398,7 +397,7 @@ function nearestArchivePin(map: Map, point: { x: number; y: number }, items: Med
   return best?.id ?? null;
 }
 
-export function MapView({
+function MapViewInner({
   items,
   localGeojson,
   globe,
@@ -1359,6 +1358,50 @@ export function MapView({
     }
   };
 
+  const syncOhm = (map: Map) => {
+    const historic = historicRef.current;
+    const layerIds = ["ohm-landuse", "ohm-water", "ohm-transport", "ohm-boundary"];
+    if (!historic.ohmOn || worldRef.current !== "earth") {
+      for (const id of layerIds) if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource("ohm-overlay")) map.removeSource("ohm-overlay");
+      return;
+    }
+    if (!map.getSource("ohm-overlay")) {
+      map.addSource("ohm-overlay", {
+        type: "vector",
+        tiles: ["https://vtiles.openhistoricalmap.org/maps/ohm/{z}/{x}/{y}.pbf"],
+        maxzoom: 14,
+        attribution: "OpenHistoricalMap",
+      });
+    }
+    const year = historic.ohmYear;
+    const dated: maplibregl.FilterSpecification = [
+      "all",
+      ["<=", ["to-number", ["coalesce", ["get", "start_decdate"], ["get", "start_date"], 0]], year],
+      [">=", ["to-number", ["coalesce", ["get", "end_decdate"], ["get", "end_date"], 9999]], year],
+    ];
+    const specs: { id: string; sourceLayer: string; color: string; width: number }[] = [
+      { id: "ohm-landuse", sourceLayer: "landuse_lines", color: "#f6f0e4", width: 1 },
+      { id: "ohm-water", sourceLayer: "water_lines", color: "#dbeafe", width: 1.1 },
+      { id: "ohm-transport", sourceLayer: "transport_lines", color: "#fde68a", width: 1.2 },
+      { id: "ohm-boundary", sourceLayer: "other_lines", color: "#ffffff", width: 1.3 },
+    ];
+    for (const spec of specs) {
+      if (map.getLayer(spec.id)) {
+        map.setFilter(spec.id, dated);
+        continue;
+      }
+      map.addLayer({
+        id: spec.id,
+        type: "line",
+        source: "ohm-overlay",
+        "source-layer": spec.sourceLayer,
+        filter: dated,
+        paint: { "line-color": spec.color, "line-width": spec.width, "line-opacity": 0.85 },
+      });
+    }
+  };
+
   const syncPass6 = (map: Map) => {
     const vectors = overlayRef.current ?? { type: "FeatureCollection" as const, features: [] };
     const vectorSource = map.getSource("pass6-vectors") as GeoJSONSource | undefined;
@@ -1745,6 +1788,7 @@ export function MapView({
       syncHistoric(map);
       syncLidar(map);
       syncPass6(map);
+      syncOhm(map);
       syncDrones(map);
       syncMme(map);
       syncAtlas(map);
@@ -2119,7 +2163,6 @@ export function MapView({
     };
     updateScale();
     map.on("move", updateScale);
-    map.on("zoom", reportView);
     map.on("moveend", reportView);
     map.on("zoomend", reportView);
     map.on("mousemove", (event) => {
@@ -2173,10 +2216,8 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const nextStyle = ohmOn && world === "earth"
-      ? OHM_STYLE
-      : world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey, marsShade);
-    const styleKey = `${world}|${skySurvey}|${marsShade ? "mola" : "color"}|${basemap}|${ortho}|${ohmOn ? "ohm" : "base"}`;
+    const nextStyle = world === "earth" ? styleFor(basemap, ortho) : styleForWorld(world, skySurvey, marsShade);
+    const styleKey = `${world}|${skySurvey}|${marsShade ? "mola" : "color"}|${basemap}|${ortho}`;
     if (mapStyleKey.current !== styleKey) {
       map.setStyle(nextStyle);
       mapStyleKey.current = styleKey;
@@ -2199,13 +2240,11 @@ export function MapView({
         });
       }
       applyWorldProjection(map, worldRef.current !== "earth", globeRef.current, terrainRef.current);
-      if (historicRef.current.ohmOn && worldRef.current === "earth") {
-        try { filterByDate(map, String(historicRef.current.ohmYear)); } catch { /* style may still be settling */ }
-      }
+      try { syncOhm(map); } catch { /* style may still be settling */ }
     };
     whenMapReady(map, restore);
     map.once("idle", restore);
-  }, [basemap, ortho, world, skySurvey, ohmOn, marsShade]);
+  }, [basemap, ortho, world, skySurvey, marsShade]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2367,7 +2406,7 @@ export function MapView({
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      try { syncPass6(map); } catch { map.once("idle", () => syncPass6(map)); }
+      try { syncPass6(map); syncOhm(map); } catch { map.once("idle", () => { syncPass6(map); syncOhm(map); }); }
       try { syncRoutes(map); } catch { map.once("idle", () => syncRoutes(map)); }
     };
     whenMapReady(map, apply);
@@ -2434,9 +2473,9 @@ export function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ohmOn) return;
+    if (!map) return;
     const apply = () => {
-      try { filterByDate(map, String(ohmYear)); } catch { /* wait for style */ }
+      try { syncOhm(map); } catch { /* wait for style */ }
     };
     apply();
     map.once("idle", apply);
@@ -2698,3 +2737,5 @@ export function MapView({
     </>
   );
 }
+
+export const MapView = memo(MapViewInner);

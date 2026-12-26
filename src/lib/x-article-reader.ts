@@ -1,4 +1,3 @@
-import readers from "@/data/x-article-readers.json";
 
 export type XArticlePlace = {
   name: string;
@@ -21,11 +20,20 @@ export type XArticleReader = {
   places: XArticlePlace[];
 };
 
-const ARTICLES = readers.articles as XArticleReader[];
+let articles: XArticleReader[] | null = null;
+let articleLoad: Promise<XArticleReader[]> | null = null;
+
+export function loadXArticleReaders() {
+  articleLoad ??= import("@/data/x-article-readers.json").then((readers) => {
+    articles = readers.articles as XArticleReader[];
+    return articles;
+  });
+  return articleLoad;
+}
 
 export function xArticleReader(sourceUrl: string | null | undefined) {
-  if (!sourceUrl) return null;
-  return ARTICLES.find((article) => sourceUrl.includes(article.statusId)) ?? null;
+  if (!sourceUrl || !articles) return null;
+  return articles.find((article) => sourceUrl.includes(article.statusId)) ?? null;
 }
 
 function token(value: string) {

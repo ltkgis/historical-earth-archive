@@ -433,38 +433,63 @@ export function ArchiveApp() {
       .catch(() => setEventMessage("Could not load events."));
   }, [eventsOn, eventsOpen]);
 
+  const vectorCache = useRef(new globalThis.Map<string, GeoJSON.Feature[]>());
+  const [vectorLoading, setVectorLoading] = useState<string[]>([]);
   useEffect(() => {
     if (world !== "earth" || !mapBounds) return;
     const ids = vectorOn.filter((id) => id !== "osm-overlays" && id !== "ohm-timeline" && id !== "scale-roads");
     if (!ids.length) {
       if (!vectorOn.includes("scale-roads")) setVectorData(null);
+      setVectorLoading([]);
       return;
     }
-    const bbox = `${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}`;
-    let cancelled = false;
-    Promise.all(ids.map(async (id) => {
-      const def = VECTOR_LAYERS.find((layer) => layer.id === id);
-      if (def?.minZoom && mapZoom < def.minZoom) return { id, error: "Zoom in to load this layer", features: [] as GeoJSON.Feature[] };
-      const res = await fetch(`/api/vectors/${id}?bbox=${encodeURIComponent(bbox)}`);
-      const data = await res.json() as { features?: GeoJSON.Feature[]; error?: string };
-      return { id, error: data.error ?? (res.ok ? "" : "Layer unavailable"), features: data.features ?? [] };
-    })).then((rows) => {
-      if (cancelled) return;
-      const errors: Record<string, string> = {};
-      const features: GeoJSON.Feature[] = [];
-      for (const row of rows) {
-        if (row.error) errors[row.id] = row.error;
-        features.push(...row.features);
-      }
-      setVectorErrors(errors);
-      setVectorData((current) => ({
-        type: "FeatureCollection",
-        features: [...features, ...(current?.features ?? []).filter((feature) => feature.properties?._layer === "scale-roads")],
-      }));
-    }).catch(() => {
-      if (!cancelled) setVectorErrors({ all: "Vector layers unavailable" });
-    });
-    return () => { cancelled = true; };
+    const bbox = `${mapBounds.west.toFixed(3)},${mapBounds.south.toFixed(3)},${mapBounds.east.toFixed(3)},${mapBounds.north.toFixed(3)}`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setVectorLoading(ids);
+      Promise.all(ids.map(async (id) => {
+        const def = VECTOR_LAYERS.find((layer) => layer.id === id);
+        if (def?.minZoom && mapZoom < def.minZoom) return { id, error: "Zoom in to load this layer", features: [] as GeoJSON.Feature[] };
+        const cacheKey = `${id}:${bbox}:${mapZoom.toFixed(1)}`;
+        const cached = vectorCache.current.get(cacheKey);
+        if (cached) return { id, error: "", features: cached };
+        const timeout = window.setTimeout(() => controller.abort(), 9000);
+        try {
+          const res = await fetch(`/api/vectors/${id}?bbox=${encodeURIComponent(bbox)}`, { signal: controller.signal });
+          const data = await res.json() as { features?: GeoJSON.Feature[]; error?: string };
+          const features = data.features ?? [];
+          if (!data.error && res.ok) vectorCache.current.set(cacheKey, features);
+          return { id, error: data.error ?? (res.ok ? "" : "Layer unavailable"), features };
+        } catch (error) {
+          if (controller.signal.aborted) return { id, error: "", features: [] as GeoJSON.Feature[], aborted: true };
+          return { id, error: error instanceof Error ? error.message : "Layer unavailable", features: [] as GeoJSON.Feature[] };
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      })).then((rows) => {
+        if (controller.signal.aborted) return;
+        const errors: Record<string, string> = {};
+        const features: GeoJSON.Feature[] = [];
+        for (const row of rows) {
+          if ("aborted" in row && row.aborted) return;
+          if (row.error) errors[row.id] = row.error;
+          features.push(...row.features);
+        }
+        setVectorErrors(errors);
+        setVectorData((current) => ({
+          type: "FeatureCollection",
+          features: [...features, ...(current?.features ?? []).filter((feature) => feature.properties?._layer === "scale-roads")],
+        }));
+        setVectorLoading([]);
+      }).catch(() => {
+        if (!controller.signal.aborted) setVectorErrors({ all: "Vector layers unavailable" });
+        setVectorLoading([]);
+      });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [vectorOn, mapBounds, mapZoom, world]);
 
   useEffect(() => {
@@ -473,21 +498,26 @@ export function ArchiveApp() {
       return;
     }
     const bbox = `${mapBounds.west},${mapBounds.south},${mapBounds.east},${mapBounds.north}`;
-    let cancelled = false;
-    fetch(`/api/roads?bbox=${encodeURIComponent(bbox)}&zoom=${mapZoom.toFixed(2)}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled) return;
-        setRoadsNote(`Available in Current View: ${(data.covering ?? []).join(" · ") || "none"} · Active: ${(data.active ?? []).join(" · ") || "none"}`);
-        setVectorData((current) => ({
-          type: "FeatureCollection",
-          features: [...(current?.features ?? []).filter((feature) => feature.properties?._layer !== "scale-roads"), ...(data.features ?? [])],
-        }));
-      })
-      .catch(() => {
-        if (!cancelled) setRoadsNote("Roads layer unavailable in this view.");
-      });
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/roads?bbox=${encodeURIComponent(bbox)}&zoom=${mapZoom.toFixed(2)}`, { signal: controller.signal })
+        .then((res) => res.json())
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          setRoadsNote(`Available in Current View: ${(data.covering ?? []).join(" · ") || "none"} · Active: ${(data.active ?? []).join(" · ") || "none"}`);
+          setVectorData((current) => ({
+            type: "FeatureCollection",
+            features: [...(current?.features ?? []).filter((feature) => feature.properties?._layer !== "scale-roads"), ...(data.features ?? [])],
+          }));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setRoadsNote("Roads layer unavailable in this view.");
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [vectorOn, mapBounds, mapZoom, world]);
 
   useEffect(() => {
@@ -590,7 +620,10 @@ export function ArchiveApp() {
       if (Number.isFinite(start) && Number.isFinite(end)) setFilters((prev) => ({ ...prev, yearStart: start, yearEnd: end }));
     }
     const item = params.get("item");
-    if (item) setSelectedId(item);
+    if (item) {
+      setSelectedId(item);
+      setDrawerCollapsed(false);
+    }
     const nextWorld = parseWorld(params.get("world"), "earth");
     if (nextWorld !== "earth") switchWorld(nextWorld);
     const layers = params.get("layers") || "";
@@ -616,9 +649,12 @@ export function ArchiveApp() {
 
   useEffect(() => {
     if (!urlReady.current || !mapView) return;
-    const next = exactAngleLink();
-    const current = `${window.location.origin}${window.location.pathname}${window.location.search}`;
-    if (next !== current) window.history.replaceState(null, "", next);
+    const timer = window.setTimeout(() => {
+      const next = exactAngleLink();
+      const current = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+      if (next !== current) window.history.replaceState(null, "", next);
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [mapView, filters.yearStart, filters.yearEnd, world, selectedId, htmcOn, htmcYear, ohmOn, ohmYear, iiifUrl, globe, terrain, lidarOn, lidarFunction, lidarSwipe]);
 
   useEffect(() => {
@@ -1513,6 +1549,7 @@ export function ArchiveApp() {
           }
           setLinkedPlace(null);
           setSelectedId(id);
+          setDrawerCollapsed(false);
           if (guideMode !== "upload" && guideMode !== "studio") {
             setGuideOpen(false);
             setGuideStepsOpen(false);
@@ -1697,6 +1734,18 @@ export function ArchiveApp() {
           onFilter={setLayerFilter}
           vectors={vectorOn}
           errors={vectorErrors}
+          loadingLayers={vectorLoading}
+          activeLayerCount={vectorOn.length + (ohmOn ? 1 : 0) + (htmcOn ? 1 : 0) + (lidarOn ? 1 : 0) + (droneOn ? 1 : 0) + (mmeOn ? 1 : 0) + (nlcdEnabled ? 1 : 0)}
+          onClearLayers={() => {
+            setVectorOn([]);
+            setOhmOn(false);
+            setHtmcOn(false);
+            setLidarOn(false);
+            setDroneOn(false);
+            setMmeOn(false);
+            setNlcdEnabled(false);
+            setVectorData(null);
+          }}
           ohmOn={ohmOn}
           onOhm={setOhmOn}
           phone={phone}

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import type { MmeMap, MmeReviewGate } from "@/lib/mme-types";
 
 const GROUPS: { gate: MmeReviewGate; label: string; badge?: string; tone?: "amber" | "red" }[] = [
@@ -9,7 +10,7 @@ const GROUPS: { gate: MmeReviewGate; label: string; badge?: string; tone?: "ambe
   { gate: "private_cultural_restricted", label: "Private Review — Cultural / Restricted", badge: "Restricted · Private Review", tone: "red" },
 ];
 
-export function OrthomosaicPanel({
+export const OrthomosaicPanel = memo(function OrthomosaicPanel({
   maps,
   gates,
   onToggleGate,
@@ -105,4 +106,4 @@ export function OrthomosaicPanel({
       )}
     </div>
   );
-}
+});

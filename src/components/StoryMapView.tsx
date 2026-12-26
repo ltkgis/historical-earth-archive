@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { Map, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
@@ -24,7 +24,7 @@ import { GrokLookup, grokHref, grokQuestion } from "./GrokLookup";
 import { annotateArticleStops, type SubstackArticle } from "@/lib/substack";
 import { articlePhotoKey } from "@/lib/article-photo-key";
 import type { BookReader } from "@/lib/book-reader";
-import { paragraphStopIndex, xArticleReader } from "@/lib/x-article-reader";
+import { loadXArticleReaders, paragraphStopIndex, xArticleReader, type XArticleReader } from "@/lib/x-article-reader";
 
 type StoryPhoto = { url: string; caption: string; alt?: string; paragraph?: string; lat: number | null; lng: number | null; keep?: boolean };
 
@@ -71,7 +71,7 @@ function bindScrollAnchors(root: HTMLElement, stops: { name: string }[]) {
   });
 }
 
-export function StoryMapView({ slug }: { slug: string }) {
+export const StoryMapView = memo(function StoryMapView({ slug }: { slug: string }) {
   const [item, setItem] = useState<MediaItem | null>(null);
   const [error, setError] = useState("");
   const [active, setActive] = useState(0);
@@ -169,7 +169,20 @@ export function StoryMapView({ slug }: { slug: string }) {
   const route = useMemo(() => (item ? storyRoute(item) : []), [item]);
   const intro = useMemo(() => (item ? storyIntro(item) : []), [item]);
   const annotatedHtml = useMemo(() => (article ? annotateArticleStops(article.html, stops) : ""), [article, stops]);
-  const xArticle = useMemo(() => (item && isArticleStory(item) ? xArticleReader(item.source_url) : null), [item]);
+  const [xArticle, setXArticle] = useState<XArticleReader | null>(null);
+  useEffect(() => {
+    if (!item || !isArticleStory(item)) {
+      setXArticle(null);
+      return;
+    }
+    let cancelled = false;
+    loadXArticleReaders().then(() => {
+      if (!cancelled) setXArticle(xArticleReader(item.source_url));
+    }).catch(() => {
+      if (!cancelled) setXArticle(null);
+    });
+    return () => { cancelled = true; };
+  }, [item]);
 
   useEffect(() => {
     if (!item || !xArticle) return;
@@ -726,4 +739,4 @@ export function StoryMapView({ slug }: { slug: string }) {
       </div>
     </main>
   );
-}
+});

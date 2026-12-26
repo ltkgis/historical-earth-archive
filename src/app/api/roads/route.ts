@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     try {
       const response = await fetch(arcgisUrl(entry, bbox), {
         headers: { "User-Agent": "HistoricalEarthArchive/1.0 (roads)" },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(9000),
       });
       const data = await response.json();
       for (const feature of data.features ?? []) {

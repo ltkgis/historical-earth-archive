@@ -30,7 +30,7 @@ function offsetFor(bbox: { west: number; south: number; east: number; north: num
 async function fetchJson(url: string) {
   const response = await fetch(url, {
     headers: { "User-Agent": "historical-earth-archive/1.0", Accept: "application/json" },
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(9000),
   });
   if (!response.ok) throw new Error(`Source returned ${response.status}`);
   return response.json() as Promise<unknown>;
