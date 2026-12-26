@@ -2,21 +2,28 @@
 
 import { useEffect, useState } from "react";
 
-function grokHref(question: string) {
+export function grokHref(question: string) {
   return `https://grok.com/?q=${encodeURIComponent(question)}`;
+}
+
+export function grokQuestion(selected: string, title: string, place: string, era: string) {
+  const context = [place, era].filter(Boolean).join(", ");
+  return `Tell me about "${selected}" in the context of ${title}${context ? ` (${context})` : ""}`;
 }
 
 export function GrokLookup({
   title,
   era,
   place,
+  presetAsk,
 }: {
   title: string;
   era: string;
   place?: string;
+  presetAsk?: string;
 }) {
-  const [ask, setAsk] = useState("");
-  const [selected, setSelected] = useState("");
+  const [ask, setAsk] = useState(presetAsk ?? "");
+  const [selected, setSelected] = useState(presetAsk ?? "");
   const context = [title, place, era].filter(Boolean).join(" · ");
   const chips = [
     place ? `History of ${place} in ${era || "this era"}` : `History of ${title}${era ? ` in ${era}` : ""}`,
@@ -25,16 +32,26 @@ export function GrokLookup({
   ];
 
   useEffect(() => {
+    if (!presetAsk) return;
+    setAsk(presetAsk);
+    setSelected(presetAsk);
+  }, [presetAsk]);
+
+  useEffect(() => {
     const capture = () => {
       const text = window.getSelection()?.toString().trim() ?? "";
-      if (text.length > 2 && text.length < 280) setSelected(text);
+      if (text.length >= 2 && text.length < 280) setSelected(text);
     };
     document.addEventListener("mouseup", capture);
-    return () => document.removeEventListener("mouseup", capture);
+    document.addEventListener("selectionchange", capture);
+    return () => {
+      document.removeEventListener("mouseup", capture);
+      document.removeEventListener("selectionchange", capture);
+    };
   }, []);
 
   function open(question: string) {
-    const contextual = `${question}\n\nContext: ${context}`;
+    const contextual = question.startsWith("Tell me about \"") ? question : `${question}\n\nContext: ${context}`;
     window.open(grokHref(contextual), "_blank", "noopener,noreferrer");
   }
 

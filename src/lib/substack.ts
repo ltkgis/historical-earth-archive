@@ -53,8 +53,10 @@ function httpsUrl(value: string) {
 function galleryImages(html: string) {
   return html.replace(/<div class="image-gallery-embed"[^>]*data-attrs="([^"]*)"[^>]*>[\s\S]*?<\/div>/gi, (_, raw: string) => {
     const decoded = decode(raw);
-    const urls = [...decoded.matchAll(/"src":"(https:[^"]+)"/g)].map((match) => match[1]);
-    return urls.map((src) => `<figure><img src="${src}" alt=""></figure>`).join("");
+    const urls = [...decoded.matchAll(/"src":"(https:[^"]+)"/g)].map((match) => match[1]).filter((src) => !/\.png(?:$|\?)/i.test(src));
+    const caption = decoded.match(/"caption":"([^"]*)"/)?.[1] ?? "";
+    const alt = decoded.match(/"alt":"([^"]*)"/)?.[1] ?? "";
+    return urls.map((src) => `<figure><img src="${src}" alt="${alt.replace(/[<>"]/g, "")}">${caption ? `<figcaption>${caption.replace(/[<>]/g, "")}</figcaption>` : ""}</figure>`).join("");
   });
 }
 
@@ -170,19 +172,47 @@ export async function loadSubstackArticle(rawUrl: string): Promise<SubstackArtic
   return article;
 }
 
+function stopNeedles(name: string) {
+  const needle = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const tokens = needle.split(" ").filter((part) => part.length > 3);
+  return [needle, ...tokens].filter(Boolean);
+}
+
 export function annotateArticleStops(html: string, stops: { name: string }[]) {
   if (!stops.length) return html;
   const blocks = html.split(/(?=<p|<h[1-4]|<blockquote|<figure|<ul|<ol)/i).filter(Boolean);
+  if (!blocks.length) return html;
   const assigned = new Array(blocks.length).fill(-1);
+  const triggerAt = new Array(stops.length).fill(-1);
   stops.forEach((stop, index) => {
-    const needle = stop.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    const token = needle.split(" ").filter((part) => part.length > 3)[0] || needle;
-    const found = blocks.findIndex((block, blockIndex) => assigned[blockIndex] < 0 && block.toLowerCase().includes(token));
-    if (found >= 0) assigned[found] = index;
+    const needles = stopNeedles(stop.name);
+    const found = blocks.findIndex((block, blockIndex) => {
+      if (assigned[blockIndex] >= 0) return false;
+      const text = block.toLowerCase();
+      return needles.some((needle) => needle && text.includes(needle));
+    });
+    if (found >= 0) {
+      assigned[found] = index;
+      triggerAt[index] = found;
+    }
+  });
+  stops.forEach((_, index) => {
+    if (triggerAt[index] >= 0) return;
+    const slot = Math.min(blocks.length - 1, Math.round((index / Math.max(stops.length - 1, 1)) * (blocks.length - 1)));
+    let found = slot;
+    while (found < blocks.length && assigned[found] >= 0) found += 1;
+    if (found >= blocks.length) {
+      found = slot;
+      while (found >= 0 && assigned[found] >= 0) found -= 1;
+    }
+    if (found < 0) found = slot;
+    assigned[found] = index;
+    triggerAt[index] = found;
   });
   let current = 0;
   return blocks.map((block, index) => {
     if (assigned[index] >= 0) current = assigned[index];
-    return `<section class="article-stop" data-stop="${current}">${block}</section>`;
+    const anchor = triggerAt[current] === index ? ` data-story-anchor="${current}"` : "";
+    return `<section class="article-stop" data-stop="${current}"${anchor}>${block}</section>`;
   }).join("");
 }

@@ -49,7 +49,7 @@ import {
 import { GuidePanel, guideColor, type GuideMode } from "./GuidePanel";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
-import { EventsCalendar, LayerManager, MapStudio, SongExplorer, StoriesShelf, UploadWizard, WorldsExplorer } from "./Pass6Panels";
+import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, SongExplorer, SongPreview, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
 import { emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import { EVENT_COLORS, type CommunityEvent } from "@/lib/events";
 import { VECTOR_LAYERS, type VectorLayerId } from "@/lib/vector-layers";
@@ -280,6 +280,16 @@ export function ArchiveApp() {
   const [guideOpen, setGuideOpen] = useState(true);
   const [hideGuide, setHideGuide] = useState(false);
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
+  const [guideStepsOpen, setGuideStepsOpen] = useState(false);
+  const [guidePreview, setGuidePreview] = useState<
+    | { kind: "song"; id: string }
+    | { kind: "story"; id: string }
+    | { kind: "event"; id: string }
+    | { kind: "world"; id: WorldId }
+    | { kind: "upload"; step: number }
+    | null
+  >(null);
+  const [uploadStep, setUploadStep] = useState(1);
   const modeAccent = guideColor(guideMode);
   const [showRouteLines, setShowRouteLines] = useState(false);
   const [layerFilter, setLayerFilter] = useState<"all" | "raster" | "vector">("all");
@@ -1105,7 +1115,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1178,7 +1188,10 @@ export function ArchiveApp() {
         onOverlayClick={(feature) => setVectorPopup(feature)}
         onEventSelect={(id) => {
           setSelectedEventId(id);
-          setEventsOpen(true);
+          setGuideOpen(false);
+          setGuideStepsOpen(false);
+          setGuidePreview(null);
+          setEventsOpen(false);
           const event = events.find((row) => row.id === id);
           if (event) setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
         }}
@@ -1204,6 +1217,13 @@ export function ArchiveApp() {
           }
           setLinkedPlace(null);
           setSelectedId(id);
+          if (guideMode !== "upload" && guideMode !== "studio") {
+            setGuideOpen(false);
+            setGuideStepsOpen(false);
+            setGuidePreview(null);
+            setFiltersOpen(false);
+            setFiltersCollapsed(true);
+          }
         }}
         onPlaceSelect={(place) => {
           setLinkedPlace(place);
@@ -1213,6 +1233,9 @@ export function ArchiveApp() {
             return;
           }
           if (owner) setSelectedId(owner.id);
+          setGuideOpen(false);
+          setGuideStepsOpen(false);
+          setGuidePreview(null);
           setFocus({ center: [place.lng, place.lat], zoom: place.confidence === "needs-check" ? 15 : 12, nonce: Date.now() });
         }}
         onMeasure={(lat, lon) => setMeasurePoints((points) => [...points, { lat, lon }])}
@@ -1252,8 +1275,14 @@ export function ArchiveApp() {
           open={guideOpen}
           mode={guideMode}
           hideOnStartup={hideGuide}
-          onToggle={() => setGuideOpen((value) => !value)}
-          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); }}
+          onToggle={() => {
+            setGuideOpen((value) => {
+              const next = !value;
+              if (next && guideMode && guideMode !== "all") setGuideStepsOpen(true);
+              return next;
+            });
+          }}
+          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onHideOnStartup={(value) => {
             setHideGuide(value);
             window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
@@ -1261,7 +1290,10 @@ export function ArchiveApp() {
           }}
           onChoose={(mode) => {
             setGuideMode(mode);
-            setGuideOpen(false);
+            setGuideOpen(true);
+            setGuideStepsOpen(true);
+            setGuidePreview(null);
+            setUploadStep(1);
             if (mode === "explore") {
               setFiltersOpen(true);
               setFiltersCollapsed(false);
@@ -1279,31 +1311,81 @@ export function ArchiveApp() {
               setEventsOn(true);
               setEventsOpen(true);
               setMenuOpen(false);
-              setGuideOpen(false);
               switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 });
             }
             if (mode !== "gis") setPass4Panel(null);
           }}
         />
       )}
-      {guideMode === "songs" && (
+      {guideStepsOpen && guideMode === "songs" && (
         <SongExplorer
           songs={items.filter((item) => item.culture_kind === "song")}
-          selectedId={selectedId}
+          selectedId={guidePreview?.kind === "song" ? guidePreview.id : selectedId}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onSelect={(song) => {
             setSelectedId(song.id);
-            if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 5.5, nonce: Date.now() });
+            setGuidePreview({ kind: "song", id: song.id });
           }}
-          onCue={(song, cue) => {
-            setSelectedId(song.id);
-            setFocus({ center: [cue.lng, cue.lat], zoom: 11, nonce: Date.now() });
-            songPlayerRef.current?.playClip(cue);
-          }}
-          onFullSong={() => songPlayerRef.current?.playFull()}
         />
       )}
-      {guideMode === "stories" && <StoriesShelf items={items} />}
-      {guideMode === "gis" && (
+      {guidePreview?.kind === "song" && (() => {
+        const song = items.find((item) => item.id === guidePreview.id);
+        if (!song) return null;
+        return (
+          <SongPreview
+            song={song}
+            phone={phone}
+            onBack={() => setGuidePreview(null)}
+            onFullSong={() => songPlayerRef.current?.playFull()}
+            onCue={(item, cue) => {
+              setSelectedId(item.id);
+              setFocus({ center: [cue.lng, cue.lat], zoom: 16, nonce: Date.now() });
+              songPlayerRef.current?.playClip(cue);
+              setGuideOpen(false);
+              setGuideStepsOpen(false);
+              setGuidePreview(null);
+            }}
+            onShowOnMap={() => {
+              setSelectedId(song.id);
+              if (song.lat !== null && song.lon !== null) setFocus({ center: [song.lon, song.lat], zoom: 12, nonce: Date.now() });
+              setGuideOpen(false);
+              setGuideStepsOpen(false);
+              setGuidePreview(null);
+            }}
+          />
+        );
+      })()}
+      {guideStepsOpen && guideMode === "stories" && (
+        <StoriesShelf
+          items={items}
+          selectedId={guidePreview?.kind === "story" ? guidePreview.id : null}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+          onSelect={(story) => setGuidePreview({ kind: "story", id: story.id })}
+        />
+      )}
+      {guidePreview?.kind === "story" && (() => {
+        const story = items.find((item) => item.id === guidePreview.id);
+        if (!story) return null;
+        return (
+          <StoryPreview
+            item={story}
+            phone={phone}
+            onBack={() => setGuidePreview(null)}
+            onShowOnMap={() => {
+              if (story.lat !== null && story.lon !== null) setFocus({ center: [story.lon, story.lat], zoom: 12, nonce: Date.now() });
+              setSelectedId(story.id);
+              setGuideOpen(false);
+              setGuideStepsOpen(false);
+              setGuidePreview(null);
+            }}
+          />
+        );
+      })()}
+      {guideStepsOpen && guideMode === "gis" && (
         <LayerManager
           filter={layerFilter}
           onFilter={setLayerFilter}
@@ -1311,6 +1393,9 @@ export function ArchiveApp() {
           errors={vectorErrors}
           ohmOn={ohmOn}
           onOhm={setOhmOn}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onToggleVector={(id) => setVectorOn((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
           rasters={{
             ortho: ortho !== "none",
@@ -1331,18 +1416,48 @@ export function ArchiveApp() {
           }}
         />
       )}
-      {guideMode === "worlds" && <WorldsExplorer world={world} onWorld={(next) => switchWorld(next)} />}
-      {guideMode === "upload" && (
+      {guideStepsOpen && guideMode === "worlds" && (
+        <WorldsExplorer
+          world={world}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+          onWorld={(next) => { switchWorld(next); setGuidePreview({ kind: "world", id: next }); }}
+        />
+      )}
+      {guidePreview?.kind === "world" && (
+        <WorldPreview
+          world={guidePreview.id}
+          phone={phone}
+          onBack={() => setGuidePreview(null)}
+          onShowOnMap={() => { switchWorld(guidePreview.id); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+        />
+      )}
+      {guideStepsOpen && guideMode === "upload" && (
         <UploadWizard
           placed={uploadPlaced}
           stops={uploadStops}
           onStops={setUploadStops}
           onPlacing={(value) => setPlacing(value)}
-          onClose={() => setGuideMode(null)}
+          onClose={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); }}
           onSaved={(text) => setMessage(text)}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setPlacing(true); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+          onStep={(step) => { setUploadStep(step); if (step > 1) setGuidePreview({ kind: "upload", step }); else setGuidePreview(null); }}
         />
       )}
-      {guideMode === "studio" && (
+      {guidePreview?.kind === "upload" && (
+        <UploadPreview
+          step={uploadStep}
+          kind="upload"
+          placed={uploadPlaced}
+          phone={phone}
+          onBack={() => setGuidePreview(null)}
+          onShowOnMap={() => { setPlacing(true); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+        />
+      )}
+      {guideStepsOpen && guideMode === "studio" && (
         <MapStudio
           payload={studioPayload}
           onPayload={setStudioPayload}
@@ -1358,6 +1473,9 @@ export function ArchiveApp() {
           onCategory={setStudioCategory}
           savedId={studioSavedId}
           message={studioMessage}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onExport={() => void exportMapPng({
             title: studioTitle,
             subtitle: studioSubtitle,
@@ -1380,7 +1498,7 @@ export function ArchiveApp() {
           }}
         />
       )}
-      {eventsOpen && (
+      {guideStepsOpen && eventsOpen && (
         <EventsCalendar
           events={events}
           selectedId={selectedEventId}
@@ -1389,13 +1507,16 @@ export function ArchiveApp() {
           placing={eventPlacing}
           draft={eventDraft}
           message={eventMessage}
-          onClose={() => setEventsOpen(false)}
+          phone={phone}
+          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setEventsOpen(false); setGuideOpen(true); }}
+          onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); setEventsOpen(false); }}
+          onClose={() => { setEventsOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onDraft={setEventDraft}
           onPlace={() => { setEventPlacing(true); setPlacing(true); }}
           onSelect={(event) => {
             setSelectedEventId(event.id);
             setEventsOn(true);
-            setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
+            setGuidePreview({ kind: "event", id: event.id });
           }}
           onSave={() => {
             void fetch("/api/events", {
@@ -1415,6 +1536,26 @@ export function ArchiveApp() {
           }}
         />
       )}
+      {guidePreview?.kind === "event" && (() => {
+        const event = events.find((row) => row.id === guidePreview.id);
+        if (!event) return null;
+        return (
+          <EventPreview
+            event={event}
+            phone={phone}
+            onBack={() => setGuidePreview(null)}
+            onShowOnMap={() => {
+              setSelectedEventId(event.id);
+              setEventsOn(true);
+              setFocus({ center: [event.lon, event.lat], zoom: 14, nonce: Date.now() });
+              setGuideOpen(false);
+              setGuideStepsOpen(false);
+              setGuidePreview(null);
+              setEventsOpen(false);
+            }}
+          />
+        );
+      })()}
       {vectorPopup && (
         <div className="vector-popup">
           <button type="button" className="panel-collapse" onClick={() => setVectorPopup(null)}>Close</button>
@@ -1540,6 +1681,8 @@ export function ArchiveApp() {
             {guideMode && guideMode !== "all" && (
               <button type="button" className="home-map" onClick={() => {
                 setGuideMode(null);
+                setGuideStepsOpen(false);
+                setGuidePreview(null);
                 setGuideOpen(!hideGuide);
                 setFiltersOpen(false);
                 setFiltersCollapsed(true);
@@ -1559,11 +1702,11 @@ export function ArchiveApp() {
               }}>← Home Map</button>
             )}
             {guideMode && guideMode !== "all" && <span className="mode-badge" style={{ background: modeAccent }}>{guideMode}</span>}
-            <button type="button" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen(true); setGuideMode(null); }}>Switch Mode</button>
-            <button type="button" onClick={() => { setGuideMode("gis"); setGuideOpen(false); setPass4Panel("maps"); }}>GIS Analysis</button>
+            <button type="button" className={guideOpen ? "active" : ""} onClick={() => { setGuideOpen(true); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); }}>Switch Mode</button>
+            <button type="button" onClick={() => { setGuideMode("gis"); setGuideOpen(true); setGuideStepsOpen(true); setGuidePreview(null); setPass4Panel("maps"); }}>GIS Analysis</button>
             <button type="button" className={showRouteLines ? "active" : ""} onClick={() => setShowRouteLines((value) => !value)}>{showRouteLines ? "Route lines on" : "Show Route Lines / Arcs"}</button>
-            <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn((value) => !value); setEventsOpen(true); setMenuOpen(false); setGuideOpen(false); }}>Events</button>
-            <button type="button" className={guideMode === "all" ? "active" : ""} onClick={() => { setGuideMode("all"); setGuideOpen(false); }}>All Tools</button>
+            <button type="button" className={eventsOn ? "active" : ""} onClick={() => { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); setGuideMode("events"); setGuideOpen(true); setGuideStepsOpen(true); setGuidePreview(null); }}>Events</button>
+            <button type="button" className={guideMode === "all" ? "active" : ""} onClick={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}>All Tools</button>
             <button type="button" onClick={enterCleanMap}>Clean Map</button>
             {guideMode === "all" && <button type="button" className={pass4Panel === "culture" ? "active" : ""} onClick={() => setPass4Panel((value) => value === "culture" ? null : "culture")}>Culture</button>}
             {guideMode === "all" && <button type="button" className={pass4Panel === "supply" ? "active" : ""} onClick={openSupplyChain}>Made</button>}
@@ -1587,7 +1730,7 @@ export function ArchiveApp() {
 
       <div className="phone-bar">
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
-        <button type="button" onClick={() => setGuideOpen((value) => !value)}>Guide</button>
+        <button type="button" onClick={() => { setGuideOpen((value) => !value); if (guideMode && guideMode !== "all") setGuideStepsOpen(true); }}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
@@ -1721,6 +1864,13 @@ export function ArchiveApp() {
             {phone ? "Close" : "Collapse"}
           </button>
           <h2>Filters</h2>
+          {guideStepsOpen && guideMode === "explore" && (
+            <CascadeActions
+              phone={phone}
+              onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setFiltersOpen(false); setGuideOpen(true); }}
+              onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setFiltersOpen(false); setFiltersCollapsed(true); }}
+            />
+          )}
           <label className="view-filter">
             <input type="checkbox" checked={filterByView} onChange={(event) => setFilterByView(event.target.checked)} />
             Filter by map view

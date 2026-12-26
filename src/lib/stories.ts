@@ -66,16 +66,50 @@ export function spreadStoryStops<T extends { lat: number; lng: number }>(stops: 
 
 export function storyStopZoom(stops: { lat: number; lng: number }[], index: number) {
   const stop = stops[index];
-  if (!stop || stops.length < 2) return 14.6;
-  let nearest = Infinity;
-  for (let i = 0; i < stops.length; i += 1) {
-    if (i === index) continue;
-    const other = stops[i];
-    const dLat = stop.lat - other.lat;
-    const dLng = (stop.lng - other.lng) * Math.cos((stop.lat * Math.PI) / 180);
-    nearest = Math.min(nearest, Math.hypot(dLat, dLng));
-  }
-  if (nearest < 0.03) return 15.4;
-  if (nearest < 0.25) return 13.2;
-  return 10.4;
+  if (!stop || stops.length < 2) return 16.2;
+  const next = stops[index + 1] ?? stops[index - 1];
+  if (!next) return 16.2;
+  const dLat = stop.lat - next.lat;
+  const dLng = (stop.lng - next.lng) * Math.cos((stop.lat * Math.PI) / 180);
+  const hop = Math.hypot(dLat, dLng);
+  if (hop < 0.02) return 16.5;
+  if (hop < 0.12) return 16.2;
+  return 16.0;
+}
+
+export function storyBearing(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
+  const east = (to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180);
+  const north = to.lat - from.lat;
+  return (Math.atan2(east, north) * 180) / Math.PI;
+}
+
+export function storyFollowBearing(stops: { lat: number; lng: number }[], index: number) {
+  const stop = stops[index];
+  if (!stop) return 0;
+  const next = stops[index + 1];
+  if (next) return storyBearing(stop, next);
+  const prev = stops[index - 1];
+  if (prev) return storyBearing(prev, stop);
+  return 0;
+}
+
+export function splitStoryRoute(route: [number, number][], stops: { lat: number; lng: number }[], active: number) {
+  if (route.length < 2) return { traveled: [] as [number, number][], upcoming: route };
+  const stop = stops[active];
+  if (!stop) return { traveled: [] as [number, number][], upcoming: route };
+  let cut = 0;
+  let best = Infinity;
+  route.forEach((coord, index) => {
+    const dLat = coord[1] - stop.lat;
+    const dLng = (coord[0] - stop.lng) * Math.cos((stop.lat * Math.PI) / 180);
+    const dist = Math.hypot(dLat, dLng);
+    if (dist < best) {
+      best = dist;
+      cut = index;
+    }
+  });
+  return {
+    traveled: route.slice(0, Math.max(cut + 1, 1)),
+    upcoming: route.slice(cut),
+  };
 }

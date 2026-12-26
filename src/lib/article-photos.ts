@@ -15,6 +15,35 @@ export type ArticlePhoto = {
 
 const IMAGE_HOSTS = ["substackcdn.com", "substack.com", "amazonaws.com", "pbs.twimg.com"];
 
+const KNOWN_PHOTO_PLACES: { keys: string[]; name: string; lat: number; lng: number }[] = [
+  {
+    keys: ["4a3fdef7-79f3-435b-a680-6152f876c8b1", "spillway of dam", "lake hamilton"],
+    name: "Spillway of Dam, Lake Hamilton, Struthers, Ohio",
+    lat: 41.036726,
+    lng: -80.591461,
+  },
+  {
+    keys: ["yellow creek park", "mckinney family", "entrance of yellow creek"],
+    name: "Yellow Creek Park, Struthers, Ohio",
+    lat: 41.0466825,
+    lng: -80.5871331,
+  },
+];
+
+export function articlePhotoKey(url: string) {
+  try {
+    const decoded = decodeURIComponent(url);
+    return decoded.match(/\/images\/([a-z0-9-]+)_/i)?.[1] ?? decoded;
+  } catch {
+    return url;
+  }
+}
+
+function knownPhotoPlace(photo: Pick<ArticlePhoto, "url" | "caption" | "alt" | "paragraph">) {
+  const haystack = `${photo.url} ${photo.caption} ${photo.alt} ${photo.paragraph}`.toLowerCase();
+  return KNOWN_PHOTO_PLACES.find((place) => place.keys.some((key) => haystack.includes(key))) ?? null;
+}
+
 function allowedImage(url: string) {
   try {
     const parsed = new URL(url);
@@ -34,12 +63,19 @@ export function extractArticlePhotos(html: string): ArticlePhoto[] {
     if (!allowedImage(src) || photos.some((photo) => photo.url === src)) continue;
     const alt = block.match(/\salt="([^"]*)"/i)?.[1] ?? "";
     const caption = block.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() ?? "";
-    const before = html.slice(Math.max(0, match.index - 800), match.index).replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
-    const paragraph = before.split(/(?<=[.!?])\s+/).slice(-1)[0]?.slice(0, 220) ?? "";
+    const before = html.slice(Math.max(0, match.index - 900), match.index).replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
+    const after = html.slice(match.index + block.length, match.index + block.length + 500).replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
+    const paragraph = [before.split(/(?<=[.!?])\s+/).slice(-1)[0] ?? "", after.split(/(?<=[.!?])\s+/)[0] ?? ""].join(" ").trim().slice(0, 280);
     photos.push({ url: src, caption, alt, paragraph, lat: null, lng: null, source: "unplaced", keep: true });
+  }
+  const galleryIds = photos.filter((photo) => /\.jpe?g(?:$|\?)/i.test(photo.url) || photo.url.includes(".jpeg")).map((photo) => articlePhotoKey(photo.url));
+  if (galleryIds.length >= 2) {
+    return photos.filter((photo) => !(/\.png(?:$|\?)/i.test(photo.url) && photo.url.includes("substack")));
   }
   return photos;
 }
+
+
 
 async function exifPoint(url: string) {
   if (!allowedImage(url)) return null;
@@ -65,13 +101,24 @@ export async function geolocateArticlePhotos(
 ) {
   const region = detectRegion(text);
   const located: ArticlePhoto[] = [];
-  for (const photo of photos.slice(0, 12)) {
+  for (const photo of photos.slice(0, 16)) {
+    const known = knownPhotoPlace(photo);
+    if (known) {
+      located.push({
+        ...photo,
+        caption: photo.caption || known.name,
+        lat: known.lat,
+        lng: known.lng,
+        source: "caption",
+      });
+      continue;
+    }
     const exif = await exifPoint(photo.url);
     if (exif) {
       located.push({ ...photo, lat: exif.lat, lng: exif.lng, source: "exif" });
       continue;
     }
-    const captionText = `${photo.caption} ${photo.alt}`.trim();
+    const captionText = `${photo.caption} ${photo.alt} ${photo.paragraph}`.trim();
     const name = extractPlaceNames(captionText)[0];
     if (name) {
       const point = await geocodeName(name, region);
@@ -81,7 +128,7 @@ export async function geolocateArticlePhotos(
       }
     }
     const haystack = `${photo.paragraph} ${photo.caption} ${photo.alt}`.toLowerCase();
-    const stop = [...stops].reverse().find((entry) => haystack.includes(entry.name.toLowerCase().split(",")[0])) ?? stops[0];
+    const stop = [...stops].reverse().find((entry) => haystack.includes(entry.name.toLowerCase().split(",")[0]));
     if (stop) located.push({ ...photo, lat: stop.lat, lng: stop.lng, source: "stop" });
     else located.push(photo);
   }

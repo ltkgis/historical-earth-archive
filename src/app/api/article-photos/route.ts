@@ -21,15 +21,25 @@ export async function GET(request: Request) {
       url = item.source_url ?? url;
       stops = item.related_places.map((place) => ({ name: place.name, lat: place.lat, lng: place.lng }));
       const stored = rows[0].article_photos_json;
-      if (stored) {
+      if (stored && !url.includes("substack.com")) {
         const photos = typeof stored === "string" ? JSON.parse(stored) : stored;
         if (Array.isArray(photos) && photos.length) return Response.json({ photos });
       }
     }
-    const photos = url.includes("substack.com")
-      ? await photosForSubstack(url, stops)
-      : await photosForX(url, stops);
-    return Response.json({ photos });
+    try {
+      const photos = url.includes("substack.com")
+        ? await photosForSubstack(url, stops)
+        : await photosForX(url, stops);
+      return Response.json({ photos });
+    } catch (error) {
+      if (itemId) {
+        const rows = await sql<Record<string, unknown>>(`select article_photos_json from media_items where id = $1`, [itemId]);
+        const stored = rows[0]?.article_photos_json;
+        const photos = typeof stored === "string" ? JSON.parse(stored) : stored;
+        if (Array.isArray(photos) && photos.length) return Response.json({ photos });
+      }
+      throw error;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not locate article photos";
     return Response.json({ photos: [], error: message }, { status: 400 });

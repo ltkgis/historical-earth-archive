@@ -15,54 +15,142 @@ import type { SubstackArticle } from "@/lib/substack";
 
 const WORLD_ORDER: WorldId[] = ["earth", "moon", "mars", "venus", "ceres", "vesta", "europa", "titan", "bennu", "ryugu", "sky"];
 
+export function CascadeActions({
+  phone,
+  onBack,
+  onShowOnMap,
+  showLabel = "Show on Map",
+}: {
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+  showLabel?: string;
+}) {
+  return (
+    <div className="cascade-actions">
+      {phone && onBack && <button type="button" onClick={onBack}>Back</button>}
+      <button type="button" className="primary" onClick={onShowOnMap}>{showLabel}</button>
+    </div>
+  );
+}
+
 export function SongExplorer({
   songs,
   selectedId,
+  phone,
   onSelect,
-  onCue,
-  onFullSong,
+  onBack,
+  onShowOnMap,
 }: {
   songs: MediaItem[];
   selectedId: string | null;
+  phone?: boolean;
   onSelect: (item: MediaItem) => void;
-  onCue: (item: MediaItem, cue: MediaItem["place_cues"][number]) => void;
-  onFullSong: () => void;
+  onBack?: () => void;
+  onShowOnMap: () => void;
 }) {
-  const selected = songs.find((song) => song.id === selectedId) ?? songs[0] ?? null;
   return (
-    <section className="mode-panel panel-songs">
+    <section className="mode-panel cascade-col-2 panel-songs">
       <h2>Songs & locations</h2>
-      <p className="help">Pick a song, then a lyric stop. The player loops that moment. Play Full Song lets the map move freely.</p>
-      <button type="button" className="primary" onClick={onFullSong}>Play Full Song</button>
+      <p className="help">Pick a song to preview its lyric stops, then Show on Map.</p>
       <ul className="mode-list">
         {songs.map((song) => (
           <li key={song.id}>
-            <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => onSelect(song)}><SourceBadge kind="youtube" /> {song.title}</button>
-            {selected?.id === song.id && song.place_cues.map((cue) => (
-              <button key={`${cue.at}-${cue.label}`} type="button" className="ghost" onClick={() => onCue(song, cue)}>{cue.label}</button>
-            ))}
+            <button type="button" className={selectedId === song.id ? "active" : ""} onClick={() => onSelect(song)}><SourceBadge kind="youtube" /> {song.title}</button>
           </li>
         ))}
       </ul>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
   );
 }
 
-export function StoriesShelf({ items }: { items: MediaItem[] }) {
-  const stories = items.filter((item) => item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel" || item.gutenberg_url);
+export function SongPreview({
+  song,
+  phone,
+  onCue,
+  onFullSong,
+  onBack,
+  onShowOnMap,
+}: {
+  song: MediaItem;
+  phone?: boolean;
+  onCue: (item: MediaItem, cue: MediaItem["place_cues"][number]) => void;
+  onFullSong: () => void;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
   return (
-    <section className="mode-panel panel-stories">
-      <h2>Stories, novels & articles</h2>
-      <p className="help">Open a Scrollytelling StoryMap, or a Project Gutenberg novel pin.</p>
+    <section className="mode-panel cascade-col-3 panel-songs panel-song-preview">
+      <h2>{song.title}</h2>
+      <p className="help">Choose a lyric stop, or open the full live map on this song.</p>
+      <button type="button" className="primary" onClick={onFullSong}>Play Full Song</button>
       <ul className="mode-list">
-        {stories.map((item) => (
-          <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : ""}`}>
-            {isStoryMapItem(item) ? <a href={`/stories/${encodeURIComponent(item.id)}`}><strong>{item.title}</strong></a> : <strong>{item.title}</strong>}
-            {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : <span className="help">{item.culture_kind === "novel" ? "Novel" : "Story"}</span>}
-            {isStoryMapItem(item) ? <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a> : item.gutenberg_url ? <a href={item.gutenberg_url} target="_blank" rel="noreferrer">Project Gutenberg</a> : null}
+        {song.place_cues.map((cue) => (
+          <li key={`${cue.at}-${cue.label}`}>
+            <button type="button" className="ghost" onClick={() => onCue(song, cue)}>{cue.label}</button>
           </li>
         ))}
       </ul>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
+    </section>
+  );
+}
+
+export function StoriesShelf({
+  items,
+  selectedId,
+  phone,
+  onSelect,
+  onBack,
+  onShowOnMap,
+}: {
+  items: MediaItem[];
+  selectedId: string | null;
+  phone?: boolean;
+  onSelect: (item: MediaItem) => void;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
+  const stories = items.filter((item) => item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel" || item.gutenberg_url);
+  return (
+    <section className="mode-panel cascade-col-2 panel-stories">
+      <h2>Stories, novels & articles</h2>
+      <p className="help">Pick a story to preview it, then Show on Map or open the StoryMap.</p>
+      <ul className="mode-list">
+        {stories.map((item) => (
+          <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : ""}`}>
+            <button type="button" className={selectedId === item.id ? "active" : ""} onClick={() => onSelect(item)}>
+              <strong>{item.title}</strong>
+            </button>
+            {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : <span className="help">{item.culture_kind === "novel" ? "Novel" : "Story"}</span>}
+          </li>
+        ))}
+      </ul>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
+    </section>
+  );
+}
+
+export function StoryPreview({
+  item,
+  phone,
+  onBack,
+  onShowOnMap,
+}: {
+  item: MediaItem;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
+  return (
+    <section className={`mode-panel cascade-col-3 panel-stories story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : ""}`}>
+      <h2>{item.title}</h2>
+      {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : <span className="help">{item.culture_kind === "novel" ? "Novel" : "Story"}</span>}
+      {item.excerpt && <p>{item.excerpt}</p>}
+      {item.date_label && <p className="help">{item.date_label}</p>}
+      {isStoryMapItem(item) ? <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a> : item.gutenberg_url ? <a href={item.gutenberg_url} target="_blank" rel="noreferrer">Project Gutenberg</a> : null}
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
 }
@@ -112,6 +200,9 @@ export function LayerManager({
   onOhm,
   rasters,
   onToggleRaster,
+  phone,
+  onBack,
+  onShowOnMap,
 }: {
   filter: "all" | "raster" | "vector";
   onFilter: (value: "all" | "raster" | "vector") => void;
@@ -122,9 +213,12 @@ export function LayerManager({
   onOhm: (value: boolean) => void;
   rasters: Record<string, boolean>;
   onToggleRaster: (id: string) => void;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
 }) {
   return (
-    <section className="mode-panel panel-gis">
+    <section className="mode-panel cascade-col-2 panel-gis">
       <h2>Raster vs Vector</h2>
       <div className="chip-row">
         {(["all", "raster", "vector"] as const).map((value) => (
@@ -156,14 +250,27 @@ export function LayerManager({
         />
       ))}
       <p className="help">Click a vector feature for its attributes, then View Archive Pins Nearby.</p>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
   );
 }
 
-export function WorldsExplorer({ world, onWorld }: { world: WorldId; onWorld: (world: WorldId) => void }) {
+export function WorldsExplorer({
+  world,
+  phone,
+  onWorld,
+  onBack,
+  onShowOnMap,
+}: {
+  world: WorldId;
+  phone?: boolean;
+  onWorld: (world: WorldId) => void;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
   const labels = Object.fromEntries([...PRIMARY_WORLDS, ...MORE_WORLDS].map((item) => [item.id, item.label]));
   return (
-    <section className="mode-panel panel-worlds">
+    <section className="mode-panel cascade-col-2 panel-worlds">
       <h2>Moon, Mars & Deep Sky</h2>
       <p className="help">Earth, then the Moon, Mars, Venus, Ceres, Vesta, Europa, Titan, Bennu, Ryugu, and Sky. Viking panoramas, rover tracks, MOLA hillshade, Apollo traverses, and Milky Way pins stay on the globe.</p>
       <div className="chip-row">
@@ -171,6 +278,28 @@ export function WorldsExplorer({ world, onWorld }: { world: WorldId; onWorld: (w
           <button key={id} type="button" className={`chip ${world === id ? "on" : ""}`} onClick={() => onWorld(id)}>{labels[id] ?? id}</button>
         ))}
       </div>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
+    </section>
+  );
+}
+
+export function WorldPreview({
+  world,
+  phone,
+  onBack,
+  onShowOnMap,
+}: {
+  world: WorldId;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
+  const labels = Object.fromEntries([...PRIMARY_WORLDS, ...MORE_WORLDS].map((item) => [item.id, item.label]));
+  return (
+    <section className="mode-panel cascade-col-3 panel-worlds">
+      <h2>{labels[world] ?? world}</h2>
+      <p className="help">Open the live globe on this world. Pins, tracks, and panoramas stay on the map.</p>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
 }
@@ -201,6 +330,9 @@ export function EventsCalendar({
   onSave,
   message,
   onClose,
+  phone,
+  onBack,
+  onShowOnMap,
 }: {
   events: CommunityEvent[];
   selectedId: string | null;
@@ -214,6 +346,9 @@ export function EventsCalendar({
   onSave: () => void;
   message: string;
   onClose: () => void;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [month, setMonth] = useState(() => today.slice(0, 7));
@@ -250,7 +385,7 @@ export function EventsCalendar({
   }, [agendaEvents, selectedDay, today]);
 
   return (
-    <section className="events-drawer panel-events">
+    <section className="events-drawer cascade-col-2 panel-events">
       <div className="guide-head">
         <h2>Area Events</h2>
         <div className="chip-row">
@@ -350,6 +485,29 @@ export function EventsCalendar({
           {message && <p className="help">{message}</p>}
         </div>
       )}
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
+    </section>
+  );
+}
+
+export function EventPreview({
+  event,
+  phone,
+  onBack,
+  onShowOnMap,
+}: {
+  event: CommunityEvent;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
+  return (
+    <section className="mode-panel cascade-col-3 panel-events">
+      <h2>{event.title}</h2>
+      <p className="help">{[formatAgendaDate(event.date), event.time, event.place].filter(Boolean).join(" · ")}</p>
+      {event.description && <p>{event.description}</p>}
+      <button type="button" className="ghost" onClick={() => downloadIcs(event)}>Download .ics</button>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
 }
@@ -382,6 +540,9 @@ export function MapStudio({
   savedId,
   message,
   onExport,
+  phone,
+  onBack,
+  onShowOnMap,
 }: {
   payload: CustomMapPayload;
   onPayload: (payload: CustomMapPayload) => void;
@@ -399,13 +560,16 @@ export function MapStudio({
   savedId: string | null;
   message: string;
   onExport: () => void;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
 }) {
   const stats = stateStats as { usps: string; name: string; population: number; density: number; medianAge: number; nationalParks: number }[];
   const paintedCount = Object.keys(payload.painted).length;
   const permalink = savedId ? `${window.location.origin}/maps/${savedId}` : "";
   const tweet = savedId ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${title} — ${permalink}`)}` : "";
   return (
-    <section className="mode-panel panel-studio">
+    <section className="mode-panel cascade-col-2 panel-studio">
       <h2>Create My Map</h2>
       <div className="chip-row">
         <button type="button" className={`chip ${mode === "regions" ? "on" : ""}`} onClick={() => onMode("regions")}>Lived / Worked / Visited</button>
@@ -472,6 +636,7 @@ export function MapStudio({
         </>
       )}
       {message && <p className="help">{message}</p>}
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
   );
 }
@@ -483,6 +648,10 @@ export function UploadWizard({
   stops,
   onStops,
   onSaved,
+  phone,
+  onBack,
+  onShowOnMap,
+  onStep,
 }: {
   onClose: () => void;
   onPlacing: (placing: boolean) => void;
@@ -490,6 +659,10 @@ export function UploadWizard({
   stops: DraftPlace[];
   onStops: (stops: DraftPlace[]) => void;
   onSaved: (message: string) => void;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+  onStep?: (step: number) => void;
 }) {
   const [step, setStep] = useState(1);
   const [kind, setKind] = useState<"photo" | "video" | "story" | "matterport" | "substack">("photo");
@@ -625,7 +798,7 @@ export function UploadWizard({
   }
 
   return (
-    <section className="mode-panel panel-upload">
+    <section className="mode-panel cascade-col-2 panel-upload">
       <h2>Upload wizard</h2>
       <p className="help">Step {step} of 4</p>
       {step === 1 && (
@@ -706,10 +879,36 @@ export function UploadWizard({
         </label>
       )}
       <div className="row">
-        {step > 1 && <button type="button" onClick={() => setStep(step - 1)}>Back</button>}
-        {step < 4 && <button type="button" className="primary" onClick={() => setStep(step + 1)}>Next</button>}
+        {step > 1 && <button type="button" onClick={() => { const next = step - 1; setStep(next); onStep?.(next); }}>Back</button>}
+        {step < 4 && <button type="button" className="primary" onClick={() => { const next = step + 1; setStep(next); onStep?.(next); }}>Next</button>}
         {step === 4 && <button type="button" className="primary" onClick={() => void submit()}>Publish into the archive</button>}
       </div>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
+    </section>
+  );
+}
+
+export function UploadPreview({
+  step,
+  kind,
+  placed,
+  phone,
+  onBack,
+  onShowOnMap,
+}: {
+  step: number;
+  kind: string;
+  placed: { lat: string; lon: string } | null;
+  phone?: boolean;
+  onBack?: () => void;
+  onShowOnMap: () => void;
+}) {
+  return (
+    <section className="mode-panel cascade-col-3 panel-upload">
+      <h2>Upload preview</h2>
+      <p className="help">Step {step} of 4 · {kind}</p>
+      <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : "No map pin yet. Show on Map to drop one."}</p>
+      <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
 }
