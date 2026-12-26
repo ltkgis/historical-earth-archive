@@ -59,6 +59,28 @@ function parseMap(raw: unknown): MmeMap | null {
   };
 }
 
+const MONTHS: Record<string, number> = {
+  January: 1, February: 2, March: 3, April: 4, May: 5, June: 6,
+  July: 7, August: 8, September: 9, October: 10, November: 11, December: 12,
+  "Jan.": 1, "Feb.": 2, "Mar.": 3, "Apr.": 4, "Aug.": 8, "Sept.": 9, "Sep.": 9, "Oct.": 10, "Nov.": 11, "Dec.": 12,
+};
+
+/** Keep the list title date aligned with Maps Made Easy date_taken. Two catalog titles drifted: Summit Inn (6/26 vs June 25) and Town of Bayshore (4/22/2012 vs April 21, 2021). */
+export function reconcileMmeFlightDate(map: MmeMap): MmeMap {
+  const taken = map.date_taken?.match(/^([A-Za-z.]+)\s+(\d{1,2}),\s+(\d{4})/);
+  const titleDate = map.title.match(/^(.*?)(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/);
+  if (!taken || !titleDate) return map;
+  const month = MONTHS[taken[1]];
+  const day = Number(taken[2]);
+  const year = Number(taken[3]);
+  if (!month || !day || !year) return map;
+  const titleMonth = Number(titleDate[2]);
+  const titleDay = Number(titleDate[3]);
+  const titleYear = Number(titleDate[4]);
+  if (titleMonth === month && titleDay === day && titleYear === year) return map;
+  return { ...map, title: `${titleDate[1]}${month}/${day}/${year}` };
+}
+
 function visibleMaps(maps: MmeMap[]) {
   if (!mmePublicMode()) return maps;
   return maps.filter((map) => !PRIVATE_GATES.has(map.review_gate));
@@ -68,7 +90,7 @@ async function readStoreMaps(): Promise<MmeMap[] | null> {
   const path = process.env.MME_CATALOG_PATH || STORE_CATALOG;
   try {
     const parsed = JSON.parse(await readFile(path, "utf8")) as { maps?: unknown[] };
-    const maps = (parsed.maps ?? []).map(parseMap).filter((map): map is MmeMap => Boolean(map));
+    const maps = (parsed.maps ?? []).map(parseMap).filter((map): map is MmeMap => Boolean(map)).map(reconcileMmeFlightDate);
     return maps.length ? maps : null;
   } catch {
     return null;
@@ -81,7 +103,7 @@ export async function loadMmeMaps(): Promise<{ maps: MmeMap[]; source: "store" |
     return { maps, source: cached.source, privateIncluded: maps.some((map) => PRIVATE_GATES.has(map.review_gate)) };
   }
   const storeMaps = await readStoreMaps();
-  const fallback = (publicSafe.maps as unknown[]).map(parseMap).filter((map): map is MmeMap => map !== null && map.review_gate === "public_safe");
+  const fallback = (publicSafe.maps as unknown[]).map(parseMap).filter((map): map is MmeMap => map !== null && map.review_gate === "public_safe").map(reconcileMmeFlightDate);
   const source = storeMaps ? "store" : "public_safe";
   const maps = storeMaps ?? fallback;
   cached = { at: Date.now(), maps, source };

@@ -563,7 +563,7 @@ a { color: var(--copper-dark); }
 }
 .photo-enlarge:hover .photo-enlarge-cue, .photo-enlarge:focus-visible .photo-enlarge-cue { opacity: 1; }
 .lightbox {
-  position: absolute; inset: 0; z-index: 12;
+  position: absolute; inset: 0; z-index: 40;
   background: rgba(10, 8, 6, 0.88);
   display: flex; align-items: center; justify-content: center; padding: 28px;
 }
@@ -921,7 +921,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   background: rgba(246, 240, 228, 0.94); border: 1px solid var(--line);
   box-shadow: var(--shadow); padding: 12px;
 }
-.guide-panel { top: calc(var(--header-offset) + 8px); left: 14px; right: auto; bottom: 10px; width: min(320px, calc(100vw - 28px)); overflow: hidden; }
+.guide-panel { top: calc(var(--header-offset) + 8px); left: 14px; right: auto; bottom: 10px; width: min(320px, calc(100vw - 28px)); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .app-shell.guide-open .panel { left: 348px; }
 .mode-panel { top: calc(var(--header-offset) + 8px); left: 14px; bottom: 82px; width: min(340px, calc(100vw - 28px)); border-top: 4px solid var(--mode-accent, #1b1712); }
 .app-shell.guide-open .mode-panel.cascade-col-2,
@@ -1209,7 +1209,20 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   gap: 12px; flex: 1 1 auto; min-height: 0; align-items: stretch;
 }
 .listening-player-col { position: sticky; top: 0; align-self: start; min-width: 0; max-height: 100%; overflow: auto; }
-.listening-player { min-height: 180px; background: #1e1b4b; border-radius: 10px; padding: 8px; }
+.listening-player { min-height: 180px; background: #1e1b4b; border-radius: 10px; padding: 8px; color: #f5f3ff; }
+.listening-player .help { color: #ede9fe; }
+.listening-player .song-miniplayer.is-docked { color: #f5f3ff; }
+.listening-player .song-miniplayer-bar button,
+.listening-player .song-miniplayer-actions button {
+  color: #1e1b4b; background: #f5f3ff; border-color: #c4b5fd;
+}
+.top10-form input, .top10-row button, .atlas-panel .row button, .atlas-buffer button {
+  color: #1e1b4b; background: #fff; border: 1px solid #c4b5fd;
+}
+.top10-row button:first-child { color: #1e1b4b; background: #fff; }
+.top10-form .primary, .atlas-buffer .primary { color: #fff; background: #5b21b6; border-color: #5b21b6; }
+.listening-tabs button { color: #2e1065; background: #fff; border: 1px solid #c4b5fd; }
+.listening-tabs button.on { color: #fff; background: #6d28d9; border-color: #6d28d9; }
 .listening-player .song-player iframe,
 .listening-player .song-player > div { width: 100%; aspect-ratio: 16 / 9; height: auto; min-height: 220px; }
 .listening-notes-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -1278,4 +1291,197 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .listening-notes { max-height: 28vh; }
   .listening-head-spacer { width: 0; }
   .song-map-caption { left: 12px; top: calc(62% + 8px); max-width: calc(100vw - 24px); }
+}
+
+/* Phone QA: 390×844 and other widths at or below the phone chrome breakpoint. Desktop rules above stay unchanged. */
+@media (max-width: 767px) {
+  .phone-bar {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 6px;
+  }
+  .phone-bar strong {
+    flex: 1 0 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .phone-bar button,
+  .phone-worlds button,
+  .chip,
+  .guide-cards button,
+  .guide-foot button,
+  .guide-fold,
+  .guide-tab,
+  .timeline-handle,
+  .panel-collapse,
+  .events-day,
+  .events-month-nav button,
+  .cascade-actions button,
+  .atlas-buffer button,
+  .listening-tabs button,
+  .top10-row button,
+  .phone-sheet button,
+  .panel button {
+    min-height: 40px;
+  }
+  .phone-bar button { flex: 1 1 auto; padding: 8px 10px; }
+  .phone-worlds { top: 86px; }
+  .phone-sheet, .panel, .saved-panel, .pass4-panel, .more-worlds-sheet {
+    top: 132px;
+    z-index: 16;
+  }
+  .phone-sheet, .panel {
+    max-height: calc(100dvh - 148px);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .guide-panel {
+    max-height: min(62dvh, calc(100dvh - 180px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    z-index: 8;
+  }
+  .app-shell.layers-open .guide-panel,
+  .app-shell.menu-open .guide-panel,
+  .app-shell.filters-open .guide-panel,
+  .app-shell.layers-open .guide-tab,
+  .app-shell.menu-open .guide-tab,
+  .app-shell.filters-open .guide-tab { display: none; }
+  .guide-tab { z-index: 18; }
+  .app-shell.drawer-open .guide-tab { bottom: calc(46vh + 78px); }
+  .drawer {
+    z-index: 17;
+    pointer-events: auto;
+  }
+  .photo-enlarge, .photo-enlarge-cue, .video-enlarge {
+    position: relative;
+    z-index: 2;
+    pointer-events: auto;
+  }
+  .photo-enlarge-cue { position: absolute; }
+  .events-drawer.cascade-col-2,
+  .app-shell.guide-open .events-drawer.cascade-col-2 {
+    top: 132px;
+    bottom: 72px;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 14;
+  }
+  .events-day { min-height: 44px; }
+  .event-day-dialog {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 78px;
+    transform: none;
+    width: auto;
+    max-height: min(58dvh, 460px);
+    z-index: 30;
+  }
+  .event-map-popup {
+    left: 8px;
+    right: 8px;
+    bottom: 214px;
+    width: auto;
+    max-height: 28dvh;
+    z-index: 22;
+  }
+  .ltk-map-badge { z-index: 6; bottom: 8px; right: 8px; }
+  .app-shell.maps-open .ltk-map-badge,
+  .app-shell.layers-open .ltk-map-badge,
+  .app-shell.menu-open .ltk-map-badge,
+  .app-shell.filters-open .ltk-map-badge,
+  .app-shell.drawer-open .ltk-map-badge,
+  .app-shell.cascade-open .ltk-map-badge,
+  .app-shell.listening .ltk-map-badge,
+  .app-shell.gis-open .ltk-map-badge { display: none; }
+  .app-shell .mode-panel,
+  .app-shell .mode-panel.cascade-col-2,
+  .app-shell .mode-panel.panel-gis,
+  .app-shell.guide-open .mode-panel.cascade-col-2,
+  .app-shell.cascade-open:not(.guide-open) .mode-panel.cascade-col-2 {
+    bottom: 56px;
+    max-height: calc(100dvh - 196px);
+  }
+  .pass4-panel.historic-maps-panel,
+  .app-shell.maps-open .pass4-panel {
+    bottom: 56px;
+    max-height: calc(100dvh - 196px);
+  }
+  .listening-room {
+    top: 132px;
+    bottom: 36%;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100vw;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .listening-room .chip, .atlas-buffer button { max-width: 100%; }
+  .app-shell.listening .map-root { top: 64%; height: 36%; }
+  .listening-picker-controls,
+  .listening-playlist,
+  .atlas-list { max-height: none; overflow: visible; }
+  .listening-stage {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+  .listening-player-col {
+    position: static;
+    max-height: none;
+    min-height: 220px;
+    overflow: visible;
+  }
+  .listening-player { min-height: 220px; }
+  .listening-player .song-player iframe,
+  .listening-player .song-player > div {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    min-height: 200px;
+  }
+  .listening-notes { max-height: none; overflow: visible; }
+  .atlas-buffer, .atlas-panel .chip-row { position: relative; z-index: 3; }
+  .song-map-caption { top: calc(64% + 8px); }
+  .timeline,
+  .timeline.is-collapsed,
+  .app-shell.guide-open .timeline,
+  .app-shell.guide-open .timeline.is-collapsed {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .timeline.is-collapsed {
+    justify-content: stretch;
+    overflow: visible;
+  }
+  .timeline-handle { width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .carto-scale {
+    left: 8px;
+    right: auto;
+    bottom: 118px;
+    max-width: calc(100vw - 86px);
+    min-width: 0;
+    padding: 5px 10px 4px;
+    overflow: hidden;
+  }
+  .carto-scale-labels .start { transform: none; }
+  .carto-scale-labels .end { transform: translateX(-100%); }
+  .app-shell.timeline-open .carto-scale { left: 8px; right: auto; bottom: 168px; }
+  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 8px; bottom: 168px; }
+  .app-shell.timeline-open .north-arrow { right: 10px; bottom: 248px; }
+  .storymap-copy { padding-bottom: 72px; }
+  .storymap-jumps { padding-bottom: 28px; }
+  .story-stop:last-child { padding-bottom: 36px; scroll-margin-bottom: 48px; }
 }

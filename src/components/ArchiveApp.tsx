@@ -1423,7 +1423,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -2193,9 +2193,16 @@ export function ArchiveApp() {
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
         <button type="button" onClick={() => { setGuideOpen((value) => !value); if (guideMode && guideMode !== "all") setGuideStepsOpen(true); }}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
-        <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); }}>Layers</button>
-        <button type="button" className={filtersOpen ? "active" : ""} onClick={() => { setFiltersOpen((value) => !value); setLayersOpen(false); setMenuOpen(false); }}>Filters</button>
-        <button type="button" className={menuOpen ? "active" : ""} onClick={() => { setMenuOpen((value) => !value); setLayersOpen(false); setFiltersOpen(false); }}>Menu</button>
+        <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); setGuideOpen(false); }}>Layers</button>
+        <button type="button" className={filtersOpen && !filtersCollapsed ? "active" : ""} onClick={() => {
+          const open = !(filtersOpen && !filtersCollapsed);
+          setFiltersOpen(open);
+          setFiltersCollapsed(!open);
+          setLayersOpen(false);
+          setMenuOpen(false);
+          if (open) setGuideOpen(false);
+        }}>Filters</button>
+        <button type="button" className={menuOpen ? "active" : ""} onClick={() => { setMenuOpen((value) => !value); setLayersOpen(false); setFiltersOpen(false); setGuideOpen(false); }}>Menu</button>
       </div>
 
       <div className="phone-worlds" role="group" aria-label="World switcher">
