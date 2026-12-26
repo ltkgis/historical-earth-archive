@@ -1000,6 +1000,13 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .source-badge.substack { background: #FF6719; color: white; }
 .source-badge.x-article { background: #0F1419; color: #FFFFFF; border: 1px solid #FFFFFF; }
 .source-badge.youtube { background: #7C3AED; color: white; }
+.source-badge.book { background: #7c4a1e; color: #fff8ee; }
+.book-masthead { display: grid; gap: 6px; margin: 8px 0 12px; }
+.book-era { display: inline-flex; width: fit-content; border-radius: 999px; padding: 2px 8px; background: #f3e6c4; color: #1b1712; font-size: 0.78rem; font-weight: 700; }
+.x-article-reader { display: grid; gap: 12px; }
+.x-article-reader p { margin: 0; line-height: 1.55; }
+.x-article-reader img, .story-stop img { width: 100%; height: auto; border-radius: 8px; }
+.x-article-reader figure, .story-stop figure { margin: 8px 0; }
 .chip.substack-chip { background: #FF6719; color: white; border-color: #FF6719; }
 .chip.x-chip { background: #0F1419; color: #FFFFFF; border-color: #0F1419; }
 .pin.pin-substack .dot { background: #FF6719 !important; box-shadow: 0 0 0 2px #FF6719; }
@@ -1215,6 +1222,9 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .drone-jump { width: 100%; margin: 0 0 8px; border: 1.5px solid #2563EB; color: #1e3a8a; background: #eff6ff; }
 .drone-controls { margin: 8px 0; padding: 8px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
 .drone-controls label { display: grid; gap: 4px; margin-top: 6px; }
+.drone-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.drone-summary .help { margin: 0; }
+.drone-summary button { flex: 0 0 auto; padding: 4px 8px; font-size: 0.78rem; }
 .drone-card {
   position: absolute; right: 16px; top: 120px; z-index: 7; width: min(320px, calc(100vw - 24px));
   padding: 12px; background: rgba(239, 246, 255, 0.96); border: 2px solid #2563EB; box-shadow: var(--shadow);

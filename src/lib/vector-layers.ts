@@ -27,8 +27,8 @@ export type VectorLayerDef = {
 };
 
 export const VECTOR_LAYERS: VectorLayerDef[] = [
-  { id: "us-states", label: "US States", kind: "vector", scope: "us", attribution: "U.S. Census Bureau TIGERweb" },
-  { id: "us-counties", label: "US Counties", kind: "vector", scope: "us", attribution: "U.S. Census Bureau TIGERweb", minZoom: 5, needsBbox: true },
+  { id: "us-states", label: "US States", kind: "vector", scope: "us", attribution: "U.S. Census Bureau cartographic boundaries" },
+  { id: "us-counties", label: "US Counties", kind: "vector", scope: "us", attribution: "U.S. Census Bureau cartographic boundaries", minZoom: 5, needsBbox: true },
   { id: "pad-us", label: "USGS Protected Areas (PAD-US)", kind: "vector", scope: "us", attribution: "USGS PAD-US", minZoom: 4, needsBbox: true },
   { id: "nhd", label: "USGS National Hydrography", kind: "vector", scope: "us", attribution: "USGS National Hydrography Dataset", minZoom: 5, needsBbox: true },
   { id: "us-rail", label: "BTS US Railroads", kind: "vector", scope: "us", attribution: "Bureau of Transportation Statistics, North American Rail Network", minZoom: 5, needsBbox: true },
@@ -68,8 +68,8 @@ export const VECTOR_SWATCH: Record<VectorLayerId, string> = {
 };
 
 export const VECTOR_LEGEND: Record<VectorLayerId, string> = {
-  "us-states": "Cream fill, dark outline · U.S. Census Bureau TIGERweb",
-  "us-counties": "Cream fill, dark outline, from zoom 5 · U.S. Census Bureau TIGERweb",
+  "us-states": "Cream fill, dark outline · U.S. Census Bureau 2023 cartographic boundaries",
+  "us-counties": "Light county lines and names from zoom 7.5 · U.S. Census Bureau 2023 cartographic boundaries",
   "pad-us": "Green protected-area polygons · USGS PAD-US",
   nhd: "Blue river and stream lines · USGS National Hydrography Dataset",
   "us-rail": "Dashed rail lines · Bureau of Transportation Statistics",

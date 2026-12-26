@@ -6,7 +6,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { MediaItem } from "@/lib/types";
 import { GrokMark } from "./BrandPills";
 import {
+  bookRegionEra,
   isArticleStory,
+  isBookItem,
   isSubstackStory,
   splitStoryRoute,
   spreadStoryStops,
@@ -21,6 +23,8 @@ import { SourceBadge } from "./SourceBadge";
 import { GrokLookup, grokHref, grokQuestion } from "./GrokLookup";
 import { annotateArticleStops, type SubstackArticle } from "@/lib/substack";
 import { articlePhotoKey } from "@/lib/article-photo-key";
+import type { BookReader } from "@/lib/book-reader";
+import { paragraphStopIndex, xArticleReader } from "@/lib/x-article-reader";
 
 type StoryPhoto = { url: string; caption: string; alt?: string; paragraph?: string; lat: number | null; lng: number | null; keep?: boolean };
 
@@ -76,6 +80,7 @@ export function StoryMapView({ slug }: { slug: string }) {
   const [readerTab, setReaderTab] = useState<"story" | "grok">("story");
   const [article, setArticle] = useState<SubstackArticle | null>(null);
   const [articleNote, setArticleNote] = useState("");
+  const [book, setBook] = useState<BookReader | null>(null);
   const [photos, setPhotos] = useState<StoryPhoto[]>([]);
   const [activePhoto, setActivePhoto] = useState<string | null>(null);
   const [grokAsk, setGrokAsk] = useState("");
@@ -125,14 +130,38 @@ export function StoryMapView({ slug }: { slug: string }) {
   }, [item]);
 
   useEffect(() => {
-    if (!item || (!isSubstackStory(item) && !isArticleStory(item))) {
+    if (!item || (!isSubstackStory(item) && !isArticleStory(item) && !isBookItem(item))) {
       setPhotos([]);
       return;
     }
+    if (isBookItem(item) || isArticleStory(item)) return;
     fetch(`/api/article-photos?item=${encodeURIComponent(item.id)}`)
       .then((res) => res.json())
       .then((data) => setPhotos(Array.isArray(data.photos) ? data.photos : []))
       .catch(() => setPhotos([]));
+  }, [item]);
+
+  useEffect(() => {
+    if (!item || !isBookItem(item)) {
+      setBook(null);
+      return;
+    }
+    fetch(`/api/book-reader?item=${encodeURIComponent(item.id)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.chapters) {
+          setBook(null);
+          setArticleNote(data.error || "The book reader could not be loaded.");
+          return;
+        }
+        setBook(data as BookReader);
+        setPhotos(Array.isArray(data.photos) ? data.photos : []);
+        setArticleNote(data.note || "");
+      })
+      .catch(() => {
+        setBook(null);
+        setArticleNote("The book reader could not be loaded. Showing the archive stops.");
+      });
   }, [item]);
 
   const stops = useMemo(() => (item ? storyStops(item) : []), [item]);
@@ -140,6 +169,21 @@ export function StoryMapView({ slug }: { slug: string }) {
   const route = useMemo(() => (item ? storyRoute(item) : []), [item]);
   const intro = useMemo(() => (item ? storyIntro(item) : []), [item]);
   const annotatedHtml = useMemo(() => (article ? annotateArticleStops(article.html, stops) : ""), [article, stops]);
+  const xArticle = useMemo(() => (item && isArticleStory(item) ? xArticleReader(item.source_url) : null), [item]);
+
+  useEffect(() => {
+    if (!item || !xArticle) return;
+    const anchor = stops[0];
+    const urls = [xArticle.coverImageUrl, ...xArticle.inlineImageUrls].filter(Boolean);
+    setPhotos(urls.map((url, index) => ({
+      url,
+      caption: index === 0 ? `${xArticle.title} cover` : `${xArticle.title} photo ${index}`,
+      alt: xArticle.title,
+      lat: anchor?.lat ?? null,
+      lng: anchor?.lng ?? null,
+      keep: true,
+    })));
+  }, [item, xArticle, stops]);
 
   useEffect(() => {
     const host = articleHostRef.current;
@@ -149,7 +193,7 @@ export function StoryMapView({ slug }: { slug: string }) {
       writtenHtmlRef.current = annotatedHtml;
     }
   }, [annotatedHtml, readerTab]);
-  const accent = item && isSubstackStory(item) ? "#FF6719" : item && isArticleStory(item) ? "#E7E9EA" : "#c45c26";
+  const accent = item && isSubstackStory(item) ? "#FF6719" : item && isArticleStory(item) ? "#E7E9EA" : item && isBookItem(item) ? "#7c4a1e" : "#c45c26";
 
   useEffect(() => {
     if (!item || !mapNode.current || mapRef.current) return;
@@ -501,7 +545,7 @@ export function StoryMapView({ slug }: { slug: string }) {
   if (!item) return <main className="storymap storymap-status"><p>Loading story…</p></main>;
 
   return (
-    <main className={`storymap ${isSubstackStory(item) ? "substack-story" : isArticleStory(item) ? "x-story" : ""}`}>
+    <main className={`storymap ${isSubstackStory(item) ? "substack-story" : isArticleStory(item) ? "x-story" : isBookItem(item) ? "book-story" : ""}`}>
       <div
         className="storymap-copy"
         ref={scrollRef}
@@ -528,9 +572,10 @@ export function StoryMapView({ slug }: { slug: string }) {
         }}
       >
         <a className="storymap-back" href="/">← Back to Map</a>
-        <p className="help">Scrollytelling StoryMap</p>
+        <p className="help">{isBookItem(item) ? "Book StoryMap" : "Scrollytelling StoryMap"}</p>
         {isSubstackStory(item) && <SourceBadge kind="substack" />}
         {isArticleStory(item) && <SourceBadge kind="x" />}
+        {isBookItem(item) && <SourceBadge kind="book" />}
         <div className="chip-row">
           <button type="button" className={`chip ${readerTab === "story" ? "on" : ""}`} onClick={() => setReaderTab("story")}>Story</button>
           <button type="button" className={`chip ${readerTab === "grok" ? "on" : ""}`} onClick={() => setReaderTab("grok")}>Grok</button>
@@ -539,24 +584,72 @@ export function StoryMapView({ slug }: { slug: string }) {
           <GrokLookup title={item.title} era={item.date_label || item.capture_date || ""} place={storyTown(item) || stops[active]?.name} presetAsk={grokAsk} />
         )}
         <h1>{item.title}</h1>
-        <p className="storymap-byline">
-          <strong>{item.contributor_name}</strong>
-          {item.contributor_handle ? ` · ${item.contributor_handle}` : ""}
-        </p>
-        <p className="help">{item.date_label || item.capture_date || "Date unknown"}</p>
-        {item.source_url && (
-          <p>
-            <a href={item.source_url} target="_blank" rel="noopener noreferrer">{isSubstackStory(item) ? "View original on Substack" : storySourceLabel(item)}</a>
-          </p>
+        {isBookItem(item) ? (
+          <div className="book-masthead">
+            <p className="storymap-byline"><strong>{book?.author || "Author"}</strong></p>
+            <p className="help">{item.date_label || item.capture_year || "Publication year unknown"}</p>
+            <span className="book-era">{bookRegionEra(item)}</span>
+            {(book?.sourceUrl || item.gutenberg_url || item.source_url) && (
+              <p>
+                <a href={book?.sourceUrl || item.gutenberg_url || item.source_url || "#"} target="_blank" rel="noopener noreferrer">Original source ↗</a>
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="storymap-byline">
+              <strong>{item.contributor_name}</strong>
+              {item.contributor_handle ? ` · ${item.contributor_handle}` : ""}
+            </p>
+            <p className="help">{item.date_label || item.capture_date || "Date unknown"}</p>
+            {item.source_url && (
+              <p>
+                <a href={item.source_url} target="_blank" rel="noopener noreferrer">Original source ↗</a>
+              </p>
+            )}
+          </>
         )}
         {articleNote && <p className="help">{articleNote}</p>}
+        {xArticle && readerTab === "story" && (
+          <article className="x-article-reader">
+            {xArticle.coverImageUrl && (
+              <figure className="story-photo-figure">
+                <img src={xArticle.coverImageUrl} alt={`${xArticle.title} cover`} />
+                <figcaption>{xArticle.title}</figcaption>
+              </figure>
+            )}
+            {xArticle.paragraphs.map((paragraph, index) => {
+              const stopIndex = paragraphStopIndex(paragraph, stops, xArticle.places);
+              const inlineIndex = xArticle.inlineImageUrls.findIndex((_, imageIndex) => {
+                const slot = Math.round(((imageIndex + 1) / (xArticle.inlineImageUrls.length + 1)) * (xArticle.paragraphs.length - 1));
+                return slot === index;
+              });
+              const inline = inlineIndex >= 0 ? xArticle.inlineImageUrls[inlineIndex] : "";
+              return (
+                <section
+                  key={`${index}-${paragraph.slice(0, 24)}`}
+                  className="article-stop"
+                  {...(stopIndex >= 0 ? { "data-stop": stopIndex, "data-story-anchor": stopIndex } : {})}
+                >
+                  <p>{paragraph}</p>
+                  {inline && (
+                    <figure className="story-photo-figure">
+                      <img src={inline} alt={`${xArticle.title} photo`} />
+                    </figure>
+                  )}
+                </section>
+              );
+            })}
+          </article>
+        )}
         {article && readerTab === "story" && (
           <article className="substack-article">
             {article.subtitle && !article.text.startsWith(article.subtitle.slice(0, 40)) && <p className="storymap-intro">{article.subtitle}</p>}
             <div ref={articleHostRef} />
           </article>
         )}
-        {!article && intro.map((paragraph) => <p key={paragraph} className="storymap-intro">{paragraph}</p>)}
+        {!article && !isBookItem(item) && !xArticle && intro.map((paragraph) => <p key={paragraph} className="storymap-intro">{paragraph}</p>)}
+        {isBookItem(item) && item.excerpt && <p className="storymap-intro">{item.excerpt}</p>}
         <nav className="storymap-jumps" aria-label="Story stops">
           {stops.map((stop, index) => (
             <button key={`${stop.name}-${index}`} type="button" className={index === active ? "active" : ""} onClick={() => jumpTo(index)}>
@@ -564,19 +657,50 @@ export function StoryMapView({ slug }: { slug: string }) {
             </button>
           ))}
         </nav>
-        {!article && stops.map((stop, index) => (
-          <section key={`${stop.name}-${index}`} className={`story-stop ${index === active ? "is-active" : ""}`} data-stop={index} data-story-anchor={index}>
-            <p className="help">Stop {index + 1} of {stops.length}</p>
-            <h2>{stop.name}</h2>
-            <p>{stop.snippet || item.description}</p>
-            {stop.note && stop.note !== stop.snippet && <p className="help">{stop.note}</p>}
-            {stop.confidence && <p className="help">Location confidence: {stop.confidence}</p>}
-            <button type="button" onClick={() => jumpTo(index)}>Show this stop on the map</button>
-          </section>
-        ))}
-        {item.source_url && (
+        {!article && isBookItem(item) && book?.chapters.length ? book.chapters.map((chapter, index) => {
+          const stop = stops[chapter.stopIndex] ?? stops[0];
+          const photo = index === 0 || book.chapters[index - 1]?.stopIndex !== chapter.stopIndex
+            ? photos.find((entry) => stop && entry.lat !== null && entry.lng !== null && Math.abs(entry.lat - stop.lat) < 0.0002 && Math.abs(entry.lng - stop.lng) < 0.0002)
+            : undefined;
+          return (
+            <section key={`${chapter.title}-${index}`} className={`story-stop ${chapter.stopIndex === active ? "is-active" : ""}`} data-stop={chapter.stopIndex} data-story-anchor={chapter.stopIndex}>
+              <p className="help">Chapter {index + 1} of {book.chapters.length}</p>
+              <h2>{chapter.title}</h2>
+              {stop && <p className="help">{stop.name}</p>}
+              {photo && (
+                <figure className="story-photo-figure">
+                  <img src={photo.url} alt={photo.alt || photo.caption || chapter.title} />
+                  <figcaption>{photo.caption}</figcaption>
+                </figure>
+              )}
+              {chapter.excerpt.split(/\n\n+/).map((paragraph, paragraphIndex) => <p key={`${index}-${paragraphIndex}`}>{paragraph}</p>)}
+              {stop && <button type="button" onClick={() => jumpTo(chapter.stopIndex)}>Show this stop on the map</button>}
+            </section>
+          );
+        }) : !article && !xArticle && stops.map((stop, index) => {
+          const chapter = book?.chapters.find((entry) => entry.stopIndex === index);
+          const photo = photos.find((entry) => entry.lat !== null && entry.lng !== null && Math.abs(entry.lat - stop.lat) < 0.0002 && Math.abs(entry.lng - stop.lng) < 0.0002);
+          return (
+            <section key={`${stop.name}-${index}`} className={`story-stop ${index === active ? "is-active" : ""}`} data-stop={index} data-story-anchor={index}>
+              <p className="help">{isBookItem(item) ? `Chapter stop ${index + 1} of ${stops.length}` : `Stop ${index + 1} of ${stops.length}`}</p>
+              <h2>{chapter?.title || stop.name}</h2>
+              {isBookItem(item) && <p className="help">{stop.name}</p>}
+              {photo && (
+                <figure className="story-photo-figure">
+                  <img src={photo.url} alt={photo.alt || photo.caption || stop.name} />
+                  <figcaption>{photo.caption}</figcaption>
+                </figure>
+              )}
+              <p>{chapter?.excerpt || stop.snippet || item.description}</p>
+              {stop.note && stop.note !== stop.snippet && <p className="help">{stop.note}</p>}
+              {stop.confidence && <p className="help">Location confidence: {stop.confidence}</p>}
+              <button type="button" onClick={() => jumpTo(index)}>Show this stop on the map</button>
+            </section>
+          );
+        })}
+        {(item.source_url || item.gutenberg_url) && (
           <p>
-            <a href={item.source_url} target="_blank" rel="noreferrer">{storySourceLabel(item)}</a>
+            <a href={item.gutenberg_url || item.source_url || "#"} target="_blank" rel="noreferrer">Original source ↗</a>
           </p>
         )}
         <p className="storymap-credit">Historical Earth Archive · From Street Corners to Deep Sky · LTK GIS Consulting</p>

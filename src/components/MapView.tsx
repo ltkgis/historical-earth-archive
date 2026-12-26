@@ -83,6 +83,8 @@ export type MapFocus = {
   zoom?: number;
   pitch?: number;
   bearing?: number;
+  padding?: number;
+  maxZoom?: number;
   nonce: number;
 };
 
@@ -1343,15 +1345,55 @@ export function MapView({
         id: "pass6-vector-fill",
         type: "fill",
         source: "pass6-vectors",
-        filter: ["==", ["geometry-type"], "Polygon"],
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"]],
         paint: { "fill-color": "#f6f0e4", "fill-opacity": 0.18, "fill-outline-color": "#1b1712" },
       });
       map.addLayer({
         id: "pass6-vector-line",
         type: "line",
         source: "pass6-vectors",
-        filter: ["any", ["==", ["geometry-type"], "LineString"], ["==", ["geometry-type"], "Polygon"]],
+        filter: ["any", ["==", ["geometry-type"], "LineString"], ["all", ["==", ["geometry-type"], "Polygon"], ["!=", ["get", "_layer"], "us-counties"]]],
         paint: { "line-color": "#f6f0e4", "line-width": 1.4, "line-opacity": 0.9 },
+      });
+      map.addLayer({
+        id: "pass6-county-fill",
+        type: "fill",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
+        paint: { "fill-color": "#f6f0e4", "fill-opacity": 0.04 },
+      });
+      map.addLayer({
+        id: "pass6-county-halo",
+        type: "line",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
+        paint: { "line-color": "#1b1712", "line-width": 2.1, "line-opacity": 0.28 },
+      });
+      map.addLayer({
+        id: "pass6-county-line",
+        type: "line",
+        source: "pass6-vectors",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
+        paint: { "line-color": "#f3e6c4", "line-width": 1.15, "line-opacity": 0.92 },
+      });
+      map.addLayer({
+        id: "pass6-county-label",
+        type: "symbol",
+        source: "pass6-vectors",
+        minzoom: 7.5,
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "_layer"], "us-counties"]],
+        layout: {
+          "text-field": ["get", "_name"],
+          "text-font": ["Open Sans Regular"],
+          "text-size": 11,
+          "text-padding": 6,
+          "text-max-width": 8,
+        },
+        paint: {
+          "text-color": "#f8f1e3",
+          "text-halo-color": "rgba(27, 23, 18, 0.78)",
+          "text-halo-width": 1.2,
+        },
       });
       map.addLayer({
         id: "pass6-vector-point",
@@ -1745,7 +1787,7 @@ export function MapView({
       map.setLayoutProperty("lidar-3dep", "visibility", historic.lidarOn ? "visible" : "none");
       map.setPaintProperty("lidar-3dep", "raster-opacity", historic.lidarOn && !historic.lidarSwipe ? historic.lidarOpacity : 0);
     }
-    const before = ["pass6-vector-fill", "pass6-vector-line", "archive-clusters", "archive-unclustered", "archive-pin-labels"].find((id) => map.getLayer(id));
+    const before = ["pass6-vector-fill", "pass6-county-fill", "pass6-vector-line", "archive-clusters", "archive-unclustered", "archive-pin-labels"].find((id) => map.getLayer(id));
     for (const id of ["htmc", "lidar-3dep", "nlcd"]) {
       if (before && map.getLayer(id)) map.moveLayer(id, before);
     }
@@ -1879,7 +1921,7 @@ export function MapView({
           return;
         }
       }
-      const vectorLayers = ["pass6-vector-fill", "pass6-vector-line", "pass6-vector-point"].filter((id) => map.getLayer(id));
+      const vectorLayers = ["pass6-vector-fill", "pass6-county-fill", "pass6-vector-line", "pass6-county-line", "pass6-vector-point"].filter((id) => map.getLayer(id));
       if (vectorLayers.length) {
         const vectorHits = map.queryRenderedFeatures(event.point, { layers: vectorLayers });
         const hit = vectorHits[0];
@@ -2306,8 +2348,8 @@ export function MapView({
       }
       if (!focus.bounds) return;
       map.fitBounds(focus.bounds, {
-        padding: { top: 170, bottom: 190, left: 48, right: 48 },
-        maxZoom: 18,
+        padding: focus.padding ?? { top: 170, bottom: 190, left: 48, right: 48 },
+        maxZoom: focus.maxZoom ?? 18,
         duration: 1400,
       });
     };

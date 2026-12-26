@@ -10,14 +10,38 @@ export function isArticleStory(item: MediaItem) {
   return (item.media_type === "story" || item.culture_kind === "story") && (haystack.includes("@ltkak") || haystack.includes("x.com/ltkak") || haystack.includes("x articles"));
 }
 
+export function isBookItem(item: MediaItem) {
+  return item.media_type === "novel" || item.culture_kind === "novel" || Boolean(item.gutenberg_url);
+}
+
 export function isStoryMapItem(item: MediaItem) {
-  return isSubstackStory(item) || isArticleStory(item);
+  return isSubstackStory(item) || isArticleStory(item) || isBookItem(item);
+}
+
+export function storyReadLabel(item: MediaItem) {
+  return isBookItem(item) ? "Read in StoryMap Viewer" : "Read Full StoryMap";
+}
+
+export function bookAuthor(item: MediaItem) {
+  const known: Record<string, string> = {
+    "novel-huck-finn": "Mark Twain",
+    "novel-call-of-the-wild": "Jack London",
+    "novel-around-the-world": "Jules Verne",
+  };
+  if (known[item.id]) return known[item.id];
+  if (item.contributor_name && item.contributor_name !== "Historical Earth Archive") return item.contributor_name;
+  return "Author unknown";
+}
+
+export function bookRegionEra(item: MediaItem) {
+  const region = item.related_places[0]?.name || item.collection_name || "Place linked";
+  const era = item.date_label || (item.capture_year ? String(item.capture_year) : "Year unknown");
+  return `${region} · ${era}`;
 }
 
 export function storySourceLabel(item: MediaItem) {
-  if (isSubstackStory(item)) return "View original on Substack";
-  if (isArticleStory(item)) return "Read the original X Article";
-  return "Original source";
+  if (isSubstackStory(item) || isArticleStory(item) || isBookItem(item)) return "Original source ↗";
+  return "Original source ↗";
 }
 
 export function storyText(item: MediaItem) {

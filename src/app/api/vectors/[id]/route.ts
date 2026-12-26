@@ -1,3 +1,4 @@
+import { censusBoundaries } from "@/lib/census-boundaries";
 import { isVectorLayerId, type VectorLayerId } from "@/lib/vector-layers";
 
 export const dynamic = "force-dynamic";
@@ -78,25 +79,11 @@ function tag(collection: FeatureCollection, layer: VectorLayerId, nameKeys: stri
 async function loadLayer(id: VectorLayerId, bbox: ReturnType<typeof bboxParam>): Promise<FeatureCollection> {
   const offset = offsetFor(bbox);
   if (id === "us-states") {
-    const data = asCollection(await fetchJson(arcgisUrl(
-      "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0/query",
-      "NAME,STUSAB,GEOID",
-      bbox,
-      "1=1",
-      bbox ? offset : 0.04,
-    )));
-    return tag(data, id, ["NAME"]);
+    return tag(await censusBoundaries("states", bbox), id, ["NAME"]);
   }
   if (id === "us-counties") {
     if (!bbox) throw new Error("Zoom in to load counties");
-    const data = asCollection(await fetchJson(arcgisUrl(
-      "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query",
-      "NAME,GEOID,STATE",
-      bbox,
-      "1=1",
-      offset,
-    )));
-    return tag(data, id, ["NAME"]);
+    return tag(await censusBoundaries("counties", bbox), id, ["NAME"]);
   }
   if (id === "pad-us") {
     if (!bbox) throw new Error("Zoom in to load protected areas");

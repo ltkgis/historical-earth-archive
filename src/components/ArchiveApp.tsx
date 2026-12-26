@@ -19,7 +19,7 @@ import { archiveCredit, itemLocation, mediaTypeLabel, pinCreditLine } from "@/li
 import { parseRouteCoords, type RouteCoord } from "@/lib/route";
 import { SUMMIT_COLLECTION_NAME } from "@/lib/summit-seed";
 import { GROK_BOT_PROMPT } from "@/lib/grok-prompt";
-import { isArticleStory, isStoryMapItem, isSubstackStory, storySourceLabel, storyText } from "@/lib/stories";
+import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel, storySourceLabel, storyText } from "@/lib/stories";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -751,7 +751,7 @@ export function ArchiveApp() {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
 
-  function toggleStorySource(source: "substack" | "articles") {
+  function toggleStorySource(source: "substack" | "articles" | "books") {
     const turningOn = !filters.sources.includes(source);
     setFilters((current) => ({ ...current, sources: toggle(current.sources, source) }));
     if (!turningOn) return;
@@ -759,7 +759,7 @@ export function ArchiveApp() {
     setFilterByView(false);
     setFiltersOpen(true);
     setFiltersCollapsed(false);
-    const pins = items.filter((item) => source === "substack" ? isSubstackStory(item) : isArticleStory(item));
+    const pins = items.filter((item) => source === "substack" ? isSubstackStory(item) : source === "books" ? isBookItem(item) : isArticleStory(item));
     const located = pins.filter((item) => item.lat !== null && item.lon !== null);
     if (!located.length) return;
     const lons = located.map((item) => item.lon as number);
@@ -1129,6 +1129,43 @@ export function ArchiveApp() {
       nonce: Date.now(),
     });
   }
+
+  function zoomToDroneSelection() {
+    const coords: number[][] = [];
+    for (const feature of filteredDroneTracks?.features ?? []) {
+      if (feature.geometry?.type === "LineString") coords.push(...feature.geometry.coordinates);
+    }
+    if (!coords.length) {
+      for (const feature of filteredDronePoints?.features ?? []) {
+        if (feature.geometry?.type === "Point") coords.push(feature.geometry.coordinates);
+      }
+    }
+    if (!coords.length) return;
+    const lons = coords.map((coord) => Number(coord[0]));
+    const lats = coords.map((coord) => Number(coord[1]));
+    setFocus({
+      bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      padding: 60,
+      maxZoom: 13,
+      nonce: Date.now(),
+    });
+  }
+
+  const droneFilterKey = `${droneFilters.region}|${droneFilters.year}|${droneFilters.drone}|${filters.yearStart}|${filters.yearEnd}|${filteredDronePoints?.features.length ?? 0}`;
+  const droneFitReady = useRef(false);
+  useEffect(() => {
+    if (!droneOn || !filteredDronePoints) {
+      droneFitReady.current = false;
+      return;
+    }
+    if (!droneFitReady.current) {
+      droneFitReady.current = true;
+      return;
+    }
+    zoomToDroneSelection();
+    // Fit only when the drone filter result changes, not on every render of the bounds helper.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [droneOn, droneFilterKey, filteredDronePoints]);
 
   const selected = detail?.item;
   const links = selected ? compareLinks(selected) : null;
@@ -1663,6 +1700,7 @@ export function ArchiveApp() {
           onDroneFilters={setDroneFilters}
           droneOptions={droneOptions}
           droneCount={filteredDronePoints?.features.length ?? 0}
+          onZoomDroneSelection={zoomToDroneSelection}
           mmeOn={mmeOn}
           onToggleMme={() => setMmeOn((value) => !value)}
           mmeCount={mmeMaps.length}
@@ -2038,7 +2076,10 @@ export function ArchiveApp() {
             )}
             {droneOn && (
               <div className="drone-controls">
-                <p className="help">{filteredDronePoints?.features.length ?? 0} flights · timeline {filters.yearStart}–{filters.yearEnd}</p>
+                <div className="drone-summary">
+                  <p className="help">{filteredDronePoints?.features.length ?? 0} flights · timeline {filters.yearStart}–{filters.yearEnd}</p>
+                  <button type="button" onClick={zoomToDroneSelection} disabled={!filteredDronePoints?.features.length}>Zoom to selection</button>
+                </div>
                 <label>Region
                   <select value={droneFilters.region} onChange={(event) => setDroneFilters((current) => ({ ...current, region: event.target.value }))}>
                     <option value="">All regions</option>
@@ -2204,6 +2245,9 @@ export function ArchiveApp() {
             <button type="button" className={`chip x-chip ${filters.sources.includes("articles") ? "on" : ""}`} onClick={() => toggleStorySource("articles")}>
               X Articles ({items.filter(isArticleStory).length})
             </button>
+            <button type="button" className={`chip ${filters.sources.includes("books") ? "on" : ""}`} onClick={() => toggleStorySource("books")}>
+              Books ({items.filter(isBookItem).length})
+            </button>
           </div>
           <label>Media type</label>
           <div className="chip-row">
@@ -2231,7 +2275,7 @@ export function ArchiveApp() {
                   if (isStoryMapItem(item)) window.location.href = `/stories/${encodeURIComponent(item.id)}`;
                   else setSelectedId(item.id);
                 }}>{item.title}</button>
-                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a>}
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>{storyReadLabel(item)}</a>}
               </li>
             ))}
           </ul>
@@ -2319,13 +2363,13 @@ export function ArchiveApp() {
         >
           <div className="sheet-handle" aria-hidden="true" />
           {isStoryMapItem(selected) && (
-            <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a></p>
+            <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>{storyReadLabel(selected)}</a></p>
           )}
           <div className="drawer-actions">
             <button className="ghost" onClick={() => setSelectedId(null)}>Close</button>
             {!phone && <button className="ghost" onClick={() => setDrawerCollapsed(true)}>Collapse</button>}
             <button className="ghost" onClick={() => toggleItemBookmark(selected)}>{savedItems.some((row) => row.item_id === selected.id) ? "Saved" : "Bookmark"}</button>
-            {isStoryMapItem(selected) && <a className="primary" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a>}
+            {isStoryMapItem(selected) && <a className="primary" href={`/stories/${encodeURIComponent(selected.id)}`}>{storyReadLabel(selected)}</a>}
             {selected.lat !== null && selected.lon !== null && (
               <button className={isStoryMapItem(selected) ? "ghost" : "primary"} onClick={zoomToSelected}>{phone ? "Zoom in" : "Zoom to location"}</button>
             )}
@@ -2350,11 +2394,12 @@ export function ArchiveApp() {
           </div>
           {isSubstackStory(selected) && <SourceBadge kind="substack" />}
           {isArticleStory(selected) && <SourceBadge kind="x" />}
+          {isBookItem(selected) && <SourceBadge kind="book" />}
           {selected.culture_kind === "song" && <SourceBadge kind="youtube" />}
           {(selected.media_type === "story" || selected.culture_kind === "story") && (
             <article className="story-reader">
               <p className="help">Story Reader</p>
-              {isStoryMapItem(selected) && <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>Read Full StoryMap</a></p>}
+              {isStoryMapItem(selected) && <p><a className="primary story-read" href={`/stories/${encodeURIComponent(selected.id)}`}>{storyReadLabel(selected)}</a></p>}
               {selected.source_url && <p><a href={selected.source_url} target="_blank" rel="noreferrer">{storySourceLabel(selected)}</a></p>}
               <p><strong>{selected.contributor_name}</strong>{selected.contributor_handle ? ` · ${selected.contributor_handle}` : ""}</p>
               <p className="help">{selected.date_label || selected.capture_date || "Date unknown"}</p>
@@ -3069,7 +3114,7 @@ export function ArchiveApp() {
                   if (isStoryMapItem(item)) window.location.href = `/stories/${encodeURIComponent(item.id)}`;
                   else { setSelectedId(item.id); setLinkedPlace(null); }
                 }}>{item.title}</button>
-                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a>}
+                {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>{storyReadLabel(item)}</a>}
               </li>
             ))}
           </ul>
@@ -3324,7 +3369,7 @@ function pinInBounds(item: MediaItem, bounds: MapBounds) {
 }
 
 function sourceEnabled(item: MediaItem, sources: string[]) {
-  return (sources.includes("substack") && isSubstackStory(item)) || (sources.includes("articles") && isArticleStory(item));
+  return (sources.includes("substack") && isSubstackStory(item)) || (sources.includes("articles") && isArticleStory(item)) || (sources.includes("books") && isBookItem(item));
 }
 
 function storyInBounds(item: MediaItem, bounds: MapBounds) {

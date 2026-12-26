@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import type { MediaItem } from "@/lib/types";
-import { isArticleStory, isStoryMapItem, isSubstackStory } from "@/lib/stories";
+import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
 import { EVENT_COLORS, EVENT_KEY_LABELS, downloadIcs, eventCoversDay, eventOverlapsMonth, formatAgendaDate, isLongEvent, type CommunityEvent } from "@/lib/events";
 import { DEFAULT_CATEGORIES, emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
@@ -119,11 +119,15 @@ export function StoriesShelf({
       <p className="help">Pick a story to preview it, then Show on Map or open the StoryMap.</p>
       <ul className="mode-list">
         {stories.map((item) => (
-          <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : ""}`}>
-            <button type="button" className={selectedId === item.id ? "active" : ""} onClick={() => onSelect(item)}>
+          <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : isBookItem(item) ? "book" : ""}`}>
+            <button type="button" className={selectedId === item.id ? "active" : ""} onClick={() => {
+              if (isStoryMapItem(item)) window.location.href = `/stories/${encodeURIComponent(item.id)}`;
+              else onSelect(item);
+            }}>
               <strong>{item.title}</strong>
             </button>
-            {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : <span className="help">{item.culture_kind === "novel" ? "Novel" : "Story"}</span>}
+            {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : isBookItem(item) ? <SourceBadge kind="book" /> : <span className="help">Story</span>}
+            {isStoryMapItem(item) && <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>{storyReadLabel(item)}</a>}
           </li>
         ))}
       </ul>
@@ -144,12 +148,12 @@ export function StoryPreview({
   onShowOnMap: () => void;
 }) {
   return (
-    <section className={`mode-panel cascade-col-3 panel-stories story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : ""}`}>
+    <section className={`mode-panel cascade-col-3 panel-stories story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : isBookItem(item) ? "book" : ""}`}>
       <h2>{item.title}</h2>
-      {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : <span className="help">{item.culture_kind === "novel" ? "Novel" : "Story"}</span>}
+      {isSubstackStory(item) ? <SourceBadge kind="substack" /> : isArticleStory(item) ? <SourceBadge kind="x" /> : isBookItem(item) ? <SourceBadge kind="book" /> : <span className="help">Story</span>}
       {item.excerpt && <p>{item.excerpt}</p>}
       {item.date_label && <p className="help">{item.date_label}</p>}
-      {isStoryMapItem(item) ? <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>Read Full StoryMap</a> : item.gutenberg_url ? <a href={item.gutenberg_url} target="_blank" rel="noreferrer">Project Gutenberg</a> : null}
+      {isStoryMapItem(item) ? <a className="story-read" href={`/stories/${encodeURIComponent(item.id)}`}>{storyReadLabel(item)}</a> : null}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );
@@ -213,6 +217,7 @@ export function LayerManager({
   onDroneFilters,
   droneOptions,
   droneCount,
+  onZoomDroneSelection,
   mmeOn,
   onToggleMme,
   mmeCount,
@@ -240,6 +245,7 @@ export function LayerManager({
   onDroneFilters?: (next: { region: string; year: string; drone: string }) => void;
   droneOptions?: { regions: string[]; years: string[]; drones: string[] };
   droneCount?: number;
+  onZoomDroneSelection?: () => void;
   mmeOn?: boolean;
   onToggleMme?: () => void;
   mmeCount?: number;
@@ -299,7 +305,12 @@ export function LayerManager({
           />
           {droneOn && droneFilters && onDroneFilters && droneOptions && (
             <>
-              <p className="help">{droneCount ?? 0} flights in the current filters and timeline</p>
+              <div className="drone-summary">
+                <p className="help">{droneCount ?? 0} flights in the current filters and timeline</p>
+                {onZoomDroneSelection && (
+                  <button type="button" onClick={onZoomDroneSelection} disabled={!droneCount}>Zoom to selection</button>
+                )}
+              </div>
               <label>Region
                 <select value={droneFilters.region} onChange={(event) => onDroneFilters({ ...droneFilters, region: event.target.value })}>
                   <option value="">All regions</option>
