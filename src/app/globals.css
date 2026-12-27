@@ -1583,3 +1583,79 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     padding: 8px 14px;
   }
 }
+
+@media (max-width: 768px) {
+  .listening-player-col { display: none; }
+  .listening-room.song-view-open {
+    top: 132px;
+    bottom: 0;
+    padding: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .song-phone-view {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    gap: 8px;
+  }
+  .song-phone-head, .song-phone-actions, .song-phone-toggle {
+    display: flex; flex-wrap: nowrap; gap: 6px; align-items: center;
+  }
+  .song-phone-head button, .song-phone-actions button, .song-phone-actions a, .song-phone-youtube, .song-phone-fallback a {
+    min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 8px 8px; box-sizing: border-box; white-space: nowrap; font-size: 0.78rem;
+  }
+  .song-phone-youtube { margin-left: auto; }
+  .song-phone-toggle button.on { background: #5b21b6; color: #fff; border-color: #5b21b6; }
+  .song-phone-youtube, .song-phone-fallback a {
+    background: #5b21b6; color: #fff; border-radius: 4px; text-decoration: none; font-weight: 700;
+  }
+  .song-phone-stage { flex: 0 0 auto; min-width: 0; }
+  .song-phone-stage.is-map { height: 44vh; }
+  .song-phone-video {
+    width: 100%; max-width: 100%; min-width: 0;
+    background: #1e1b4b; color: #f5f3ff;
+    box-sizing: border-box; overflow: hidden;
+  }
+  .song-phone-video.is-playing-hidden {
+    position: fixed; left: -10000px; top: 0;
+    width: min(390px, 100vw); height: 220px;
+    opacity: 0; pointer-events: none;
+  }
+  .song-phone-video .song-miniplayer,
+  .song-phone-video .song-player,
+  .song-phone-video .song-player > div,
+  .song-phone-video iframe {
+    width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+  }
+  .song-phone-video .song-player iframe,
+  .song-phone-video .song-player > div {
+    aspect-ratio: 16 / 9; height: auto; min-height: 210px;
+  }
+  .song-phone-status, .song-phone-fallback { padding: 16px 12px; }
+  .song-phone-notes {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    background: #f5f3ff; padding: 4px 2px 12px;
+  }
+  .song-phone-notes h3 { margin: 6px 0 4px; }
+  .app-shell.song-phone-map .map-root {
+    top: 188px;
+    left: 8px;
+    width: calc(100% - 16px);
+    height: 44vh;
+    z-index: 8;
+  }
+  .app-shell.song-phone-map .listening-room.song-view-open {
+    background: transparent;
+    pointer-events: none;
+  }
+  .app-shell.song-phone-map .song-phone-head,
+  .app-shell.song-phone-map .song-phone-notes {
+    pointer-events: auto;
+    background: #f5f3ff;
+  }
+}

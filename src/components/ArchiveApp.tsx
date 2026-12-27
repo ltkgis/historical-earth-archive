@@ -183,6 +183,13 @@ export function ArchiveApp() {
   const [printOpen, setPrintOpen] = useState(false);
   const [songsMode, setSongsMode] = useState(false);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
+  const [songPhoneView, setSongPhoneView] = useState<{ open: boolean; zone: "video" | "map" }>({ open: false, zone: "video" });
+  const onPhoneSongView = useCallback((state: { open: boolean; zone: "video" | "map"; target: { lat: number; lng: number } | null }) => {
+    setSongPhoneView({ open: state.open, zone: state.zone });
+    if (state.open && state.zone === "map" && state.target) {
+      setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+    }
+  }, []);
   const songPlayerRef = useRef<SongPlayerHandle | null>(null);
   const urlReady = useRef(false);
   const cleanSnapshot = useRef<{
@@ -1438,7 +1445,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1675,7 +1682,9 @@ export function ArchiveApp() {
           birthYear={birthYear}
           onBirthYear={setBirthYear}
           placesSongs={items.filter((item) => item.culture_kind === "song")}
-          onHome={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); }}
+          onPhoneSongView={onPhoneSongView}
+          onStopPlayback={() => setNowPlaying(null)}
+          onHome={() => { setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); }}
           player={nowPlaying ? (
             <SongPlayer
               ref={songPlayerRef}

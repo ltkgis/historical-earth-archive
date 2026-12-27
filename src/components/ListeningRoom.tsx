@@ -50,6 +50,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   onAtlasMap,
   onAtlasFocus,
   onBufferClear,
+  onPhoneSongView,
+  onStopPlayback,
   tabRequest = null,
   atlasRequest = null,
 }: {
@@ -64,6 +66,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   onAtlasMap?: (state: { pins: AtlasPin[]; buffer: { lat: number; lng: number; miles: number } | null; pickMode: boolean }) => void;
   onAtlasFocus?: (pin: AtlasPin) => void;
   onBufferClear?: () => void;
+  onPhoneSongView?: (state: { open: boolean; zone: "video" | "map"; target: { lat: number; lng: number } | null }) => void;
+  onStopPlayback?: () => void;
   tabRequest?: (typeof TABS)[number]["id"] | null;
   atlasRequest?: "places" | "birthplaces" | "both" | null;
 }) {
@@ -95,6 +99,39 @@ export const ListeningRoom = memo(function ListeningRoom({
   const [askPill, setAskPill] = useState<{ text: string; top: number; left: number } | null>(null);
   const notesRef = useRef<HTMLDivElement | null>(null);
   const manualScroll = useRef(false);
+  const [phonePlayer, setPhonePlayer] = useState(false);
+  const [songViewOpen, setSongViewOpen] = useState(false);
+  const [songZone, setSongZone] = useState<"video" | "map">("video");
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [mapTarget, setMapTarget] = useState<{ lat: number; lng: number } | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 768px)");
+    const apply = () => setPhonePlayer(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    if (!songViewOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeSongView();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [songViewOpen]);
+  useEffect(() => {
+    onPhoneSongView?.({ open: phonePlayer && songViewOpen, zone: songZone, target: mapTarget });
+  }, [phonePlayer, songViewOpen, songZone, mapTarget, onPhoneSongView]);
+
+  function closeSongView() {
+    setSongViewOpen(false);
+    setSongZone("video");
+    onStopPlayback?.();
+  }
+  function openSongView() {
+    setSongZone("video");
+    setSongViewOpen(true);
+  }
 
   useEffect(() => {
     if (tab === "places") return;
@@ -219,6 +256,9 @@ export const ListeningRoom = memo(function ListeningRoom({
   async function pickSong(song: MadeYouSong) {
     setSelected(song);
     setContext(null);
+    setMapTarget(null);
+    openSongView();
+    setVideoLoading(!song.videoId);
     manualScroll.current = false;
     void loadNotes(song.title, song.artist, song.year);
     let videoId = song.videoId;
@@ -226,12 +266,17 @@ export const ListeningRoom = memo(function ListeningRoom({
       const video = await fetch(`/api/songs-that-made-you?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`).then((res) => res.json()).catch(() => null);
       videoId = video?.videoId ?? null;
     }
+    setSelected((current) => current && current.id === song.id ? { ...current, videoId } : current);
+    setVideoLoading(false);
     onContext(null, { title: song.title, artist: song.artist, videoId, cues: [] });
     const res = await fetch(`/api/song-context?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`);
     const data = await res.json();
     if (data.songSummary) {
       setContext(data);
       onContext(data, { title: song.title, artist: song.artist, videoId, cues: [] });
+    }
+    if (data?.hometownLat != null && data?.hometownLng != null) {
+      setMapTarget({ lat: data.hometownLat, lng: data.hometownLng });
     }
   }
 
@@ -271,6 +316,9 @@ export const ListeningRoom = memo(function ListeningRoom({
     };
     setSelected(song);
     setContext(null);
+    setMapTarget(Number.isFinite(pin.lat) && Number.isFinite(pin.lng) ? { lat: pin.lat, lng: pin.lng } : null);
+    openSongView();
+    setVideoLoading(!pin.youtubeId);
     manualScroll.current = false;
     void loadNotes(pin.title, pin.artist, pin.year || null);
     onAtlasFocus?.(pin);
@@ -279,6 +327,8 @@ export const ListeningRoom = memo(function ListeningRoom({
       const video = await fetch(`/api/songs-that-made-you?title=${encodeURIComponent(pin.title)}&artist=${encodeURIComponent(pin.artist)}`).then((res) => res.json()).catch(() => null);
       videoId = video?.videoId ?? null;
     }
+    setSelected((current) => current && current.id === pin.id ? { ...current, videoId } : current);
+    setVideoLoading(false);
     onContext(null, { title: pin.title, artist: pin.artist, videoId, cues: [] });
   }
 
@@ -297,9 +347,24 @@ export const ListeningRoom = memo(function ListeningRoom({
       videoId: song.youtube_id ?? null,
     });
     setContext(null);
+    setMapTarget(song.lat !== null && song.lon !== null ? { lat: song.lat, lng: song.lon } : null);
+    openSongView();
+    setVideoLoading(!song.youtube_id);
     manualScroll.current = false;
     void loadNotes(title, artist, song.capture_year);
     onPickPlacesSong(song);
+    if (song.youtube_id) onContext(null, { title, artist, videoId: song.youtube_id, cues: song.place_cues });
+    if (!song.youtube_id) {
+      void fetch(`/api/songs-that-made-you?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`)
+        .then((res) => res.json())
+        .then((video) => {
+          const videoId = video?.videoId ?? null;
+          setSelected((current) => current && current.id === song.id ? { ...current, videoId } : current);
+          setVideoLoading(false);
+          onContext(null, { title, artist, videoId, cues: song.place_cues });
+        })
+        .catch(() => setVideoLoading(false));
+    }
   }
 
   function readSelection() {
@@ -314,7 +379,71 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   return (
-    <section className="listening-room" aria-label="Songs That Made You Listening Room">
+    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""}`} aria-label="Songs That Made You Listening Room">
+      {phonePlayer && songViewOpen && selected ? (
+        <div className="song-phone-view">
+          <header className="song-phone-head">
+            <button type="button" onClick={closeSongView}>← Go Back</button>
+            <div className="song-phone-toggle" role="group" aria-label="Video or map">
+              <button type="button" className={songZone === "video" ? "on" : ""} aria-pressed={songZone === "video"} onClick={() => setSongZone("video")}>Video</button>
+              <button type="button" className={songZone === "map" ? "on" : ""} aria-pressed={songZone === "map"} onClick={() => setSongZone("map")}>Map</button>
+            </div>
+            <a
+              className="song-phone-youtube"
+              href={selected.videoId ? `https://www.youtube.com/watch?v=${selected.videoId}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >Open in YouTube</a>
+          </header>
+          <div className={`song-phone-stage ${songZone === "map" ? "is-map" : ""}`}>
+            <div className={`song-phone-video ${songZone === "map" ? "is-playing-hidden" : ""}`}>
+              {videoLoading && <p className="song-phone-status">Loading YouTube video…</p>}
+              {!videoLoading && selected.videoId && player}
+              {!videoLoading && !selected.videoId && (
+                <div className="song-phone-fallback">
+                  <p>No embeddable YouTube video was found for this song.</p>
+                  <a
+                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >Open in YouTube</a>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="song-phone-notes">
+            <h3>{selected.title}</h3>
+            <p className="help">{selected.artist}{selected.year ? ` · ${selected.year}` : ""}</p>
+            <div className="song-phone-actions">
+              <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
+              {tab !== "top10" && (
+                <button type="button" onClick={() => {
+                  const entry = lifeFromSelected();
+                  if (entry) addLifeSong(entry);
+                }}>+ My Top 10</button>
+              )}
+            </div>
+            {notesLoading && <p className="help">Loading song and artist notes…</p>}
+            {selected && !notesLoading && (
+              <>
+                <section className="song-note-block">
+                  <h3>About the Song</h3>
+                  {notes?.song?.paragraphs.length
+                    ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
+                    : <p>No Wikipedia song history was found for this title.</p>}
+                </section>
+                <section className="song-note-block">
+                  <h3>About the Artist</h3>
+                  {notes?.artistBio?.paragraphs.length
+                    ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
+                    : <p>No Wikipedia artist biography was found.</p>}
+                </section>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       <div className="listening-head">
         <button type="button" className="home-map" onClick={onHome}>← Home Map</button>
         <div className="listening-head-title">
@@ -485,7 +614,7 @@ export const ListeningRoom = memo(function ListeningRoom({
       </div>
       <div className="listening-stage">
         <div className="listening-player-col">
-          <div className="listening-player">{player}</div>
+          <div className="listening-player">{phonePlayer ? null : player}</div>
         </div>
         <div className="listening-notes-col">
           <div className="listening-tools">
@@ -550,6 +679,8 @@ export const ListeningRoom = memo(function ListeningRoom({
           </div>
         </div>
       </div>
+      </>
+      )}
       {askPill && (
         <button
           type="button"
