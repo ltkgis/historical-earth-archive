@@ -2236,7 +2236,7 @@ export function ArchiveApp() {
           </div>
         )}
         <div className="path-bar" role="group" aria-label="Study Maps or Have Fun">
-          <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
+          <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Want to Study Maps?</button>
           <div className="path-bar-foot">
             <button type="button" onClick={() => { setGuideMode("all"); setGuideOpen(false); setStudyOpen(false); setFunOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}>Skip to Full Map</button>
             <label>
@@ -2249,7 +2249,7 @@ export function ArchiveApp() {
               Don’t show on startup
             </label>
           </div>
-          <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
+          <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>♫ Want to Have Fun?</button>
         </div>
         </div>
         <div className={`masthead-cards fun ${funOpen ? "" : "is-off"}`} aria-hidden={!funOpen}>
@@ -2297,8 +2297,8 @@ export function ArchiveApp() {
         <button type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
       </div>
       <div className="phone-path-bar" role="group" aria-label="Study Maps or Have Fun">
-        <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
-        <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
+        <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Want to Study Maps?</button>
+        <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>♫ Want to Have Fun?</button>
       </div>
       {moreWorldsOpen && phone && (
         <div className="phone-sheet more-worlds-sheet">
