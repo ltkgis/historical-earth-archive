@@ -24,12 +24,14 @@ export type NowPlaying = {
   videoId: string | null;
   start: number;
   title: string;
+  rank?: number | null;
   spotifyUrl: string | null;
   cues: { at: number; end?: number; label: string; lat: number; lng: number }[];
 };
 
 export type SongPlayerHandle = {
   playClip: (cue: { at: number; end?: number; label: string; lat: number; lng: number }) => void;
+  playFull: () => void;
 };
 
 function clipEnd(cue: { at: number; end?: number }) {
@@ -40,7 +42,8 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
   track: NowPlaying;
   onCue: (cue: { lat: number; lng: number; label: string }) => void;
   onClose: () => void;
-}>(function SongPlayer({ track, onCue, onClose }, ref) {
+  docked?: boolean;
+}>(function SongPlayer({ track, onCue, onClose, docked = false }, ref) {
   const host = useRef<HTMLDivElement | null>(null);
   const cueRef = useRef(onCue);
   const cuesRef = useRef(track.cues);
@@ -70,7 +73,16 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
     cueRef.current(cue);
   };
 
-  useImperativeHandle(ref, () => ({ playClip: startClip }));
+  useImperativeHandle(ref, () => ({
+    playClip: startClip,
+    playFull: () => {
+      loopRef.current = false;
+      clipRef.current = null;
+      setLoopClip(false);
+      setClipLabel("");
+      playerRef.current?.playVideo?.();
+    },
+  }));
   useEffect(() => {
     if (!track.videoId || !host.current) return;
     const node = host.current;
@@ -134,7 +146,7 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
   if (!mountKey) return null;
   return (
     <div
-      className={`song-miniplayer ${minimized ? "is-minimized" : ""}`}
+      className={`song-miniplayer ${minimized ? "is-minimized" : ""} ${docked ? "is-docked" : ""}`}
       role="region"
       aria-label="Song player"
       data-loop={loopClip ? "on" : "off"}
@@ -142,7 +154,7 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
       data-time={playhead.toFixed(1)}
     >
       <div className="song-miniplayer-bar">
-        <strong>{track.title}</strong>
+        <strong>{track.rank ? <span className="song-rank">#{track.rank}</span> : null}{track.title}</strong>
         <button type="button" onClick={() => setMinimized((value) => !value)}>{minimized ? "Expand" : "Minimize"}</button>
         <button type="button" onClick={onClose}>Close</button>
       </div>
@@ -319,7 +331,7 @@ export function HistoricPanel({
   onClose: () => void;
 }) {
   return (
-    <div className="pass4-panel">
+    <div className="pass4-panel historic-maps-panel">
       <button type="button" className="ghost panel-close" onClick={onClose}>Close</button>
       <h2>Historic maps</h2>
       <h3>USGS 3DEP LiDAR</h3>

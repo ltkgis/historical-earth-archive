@@ -10,8 +10,8 @@ type SeedRow = {
   culture_kind: string;
   capture_year: number;
   date_label: string;
-  lat: number;
-  lon: number;
+  lat: number | null;
+  lon: number | null;
   description: string;
   excerpt: string;
   source_url: string;
@@ -182,6 +182,26 @@ const SEEDS: SeedRow[] = [
     ],
   },
   {
+    id: "story-psychology-birds-1",
+    title: "\"Psychology is for the Birds\" I-On Being Born",
+    media_type: "story",
+    culture_kind: "story",
+    capture_year: 1965,
+    date_label: "1965",
+    lat: null,
+    lon: null,
+    description: "Timothy publishes his grandmother Alice Jane Venglarcik’s 1965 essay, written under the pen name A.J. Van, with a note on the family losses and national events of 1963–65 that shaped it.",
+    excerpt: "A.J. Van’s 1965 essay On Being Born, published as an X Article.",
+    source_url: "https://x.com/LTKAK/status/2081626391444111857",
+    contributor_name: "Timothy King",
+    contributor_handle: "@LTKAK",
+    collection_name: "LTKAK X Articles",
+    category: "home_movies_family",
+    verification_status: "candidate",
+    evidence_notes: "Named places in the catalog record were not geocoded.",
+    related_places: [],
+  },
+  {
     id: "story-crying-my-sound",
     title: "CRYING, MY SOUND",
     media_type: "story",
@@ -260,6 +280,46 @@ const SEEDS: SeedRow[] = [
       place("Youngstown, OH", 41.10358, -80.65202, "high", "Youngstown."),
       place("Baton Rouge, LA", 30.44942, -91.18697, "high", "Baton Rouge."),
     ],
+  },
+  {
+    id: "story-psychology-birds-2",
+    title: "\"Psychology is for the Birds\"- II On Being a Kid",
+    media_type: "story",
+    culture_kind: "story",
+    capture_year: 1965,
+    date_label: "1965",
+    lat: null,
+    lon: null,
+    description: "Second chapter of his grandmother’s 1965 Psychology is for the Birds, introduced with the same family and 1960s context as Part I.",
+    excerpt: "A.J. Van’s 1965 essay On Being a Kid, published as an X Article.",
+    source_url: "https://x.com/LTKAK/status/2109492727490736603",
+    contributor_name: "Timothy King",
+    contributor_handle: "@LTKAK",
+    collection_name: "LTKAK X Articles",
+    category: "home_movies_family",
+    verification_status: "candidate",
+    evidence_notes: "The catalog record mentions New York publishing houses only; that mention was not geocoded.",
+    related_places: [],
+  },
+  {
+    id: "story-wedding-urn",
+    title: "THE WEDDING URN",
+    media_type: "story",
+    culture_kind: "story",
+    capture_year: 1970,
+    date_label: "1970",
+    lat: null,
+    lon: null,
+    description: "Timothy publishes his grandmother’s unpublished comic story, written in an Irish brogue under a man’s name, about Clancy, Molly, and a silver urn.",
+    excerpt: "An unpublished comic story by A.J. Van, published as an X Article.",
+    source_url: "https://x.com/LTKAK/status/2112757090817302978",
+    contributor_name: "Timothy King",
+    contributor_handle: "@LTKAK",
+    collection_name: "LTKAK X Articles",
+    category: "home_movies_family",
+    verification_status: "candidate",
+    evidence_notes: "No specific real-world street is named in the catalog record.",
+    related_places: [],
   },
   {
     id: "story-songs-that-made-you",
@@ -397,7 +457,7 @@ const SONGS: SeedRow[] = [
 
 const SCREENS: SeedRow[] = [
   screen("screen-bugs-albuquerque", "Bugs Bunny — left turn at Albuquerque", 1953, 35.0844, -106.6504, "Albuquerque, NM", "https://www.youtube.com/watch?v=6KlHNCZ1tvU", "6KlHNCZ1tvU", 953, "Official TCM compilation. The Albuquerque gag is in Bully for Bugs, about 15:53."),
-  screen("screen-route-66-tv", "Route 66 TV series", 1960, 41.8781, -87.6298, "Chicago, IL", "https://en.wikipedia.org/wiki/Route_66_(TV_series)", "", 0, "Setting and filming route from Chicago toward the Southwest. No unofficial clip is embedded."),
+  screen("screen-route-66-tv", "Route 66 TV series", 1960, 41.8781, -87.6298, "Chicago, IL", "https://grokipedia.com/page/Route_66_(TV_series)", "", 0, "Setting and filming route from Chicago toward the Southwest. No unofficial clip is embedded."),
   screen("screen-andy-griffith", "The Andy Griffith Show — Mount Airy", 1960, 36.4993, -80.6073, "Mount Airy, NC", "https://www.youtube.com/@TheAndyGriffithShowTV", "", 0, "Mayberry is fictional; Mount Airy is Andy Griffith's hometown and the town's public stand-in. Official channel linked."),
   screen("screen-cheers", "Cheers — Boston", 1982, 42.3554, -71.0617, "Boston, MA", "https://www.youtube.com/watch?v=aGCoa_bKZ4o", "aGCoa_bKZ4o", 0, "Official Paramount Plus clip. Setting pin is the Beacon Hill bar exterior area."),
   screen("screen-breaking-bad", "Breaking Bad — Albuquerque", 2008, 35.0844, -106.6504, "Albuquerque, NM", "https://www.youtube.com/watch?v=VaOt6tXyf2Y", "VaOt6tXyf2Y", 0, "Official Breaking Bad & Beyond trailer. Filming city pin."),

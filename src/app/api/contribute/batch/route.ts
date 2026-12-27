@@ -11,7 +11,7 @@ type GeoFeature = {
 };
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "batch", 6, 60_000);
+  const limited = rateLimit(request, "batch", 3, 60_000);
   if (limited) return limited;
   await ensureDb();
   try {

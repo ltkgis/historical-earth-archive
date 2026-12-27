@@ -1,0 +1,522 @@
+[
+  {
+    "fips": "01",
+    "usps": "AL",
+    "name": "Alabama",
+    "population": 5157699,
+    "landSqMi": 50651.031,
+    "density": 101.8,
+    "medianAge": 39.3,
+    "nationalParks": 0
+  },
+  {
+    "fips": "02",
+    "usps": "AK",
+    "name": "Alaska",
+    "population": 740133,
+    "landSqMi": 571241.632,
+    "density": 1.3,
+    "medianAge": 35.6,
+    "nationalParks": 8
+  },
+  {
+    "fips": "04",
+    "usps": "AZ",
+    "name": "Arizona",
+    "population": 7582384,
+    "landSqMi": 113655.399,
+    "density": 66.7,
+    "medianAge": 38.8,
+    "nationalParks": 3
+  },
+  {
+    "fips": "05",
+    "usps": "AR",
+    "name": "Arkansas",
+    "population": 3088354,
+    "landSqMi": 51991.947,
+    "density": 59.4,
+    "medianAge": 38.4,
+    "nationalParks": 1
+  },
+  {
+    "fips": "06",
+    "usps": "CA",
+    "name": "California",
+    "population": 39431263,
+    "landSqMi": 155859.191,
+    "density": 253.0,
+    "medianAge": 37.6,
+    "nationalParks": 9
+  },
+  {
+    "fips": "08",
+    "usps": "CO",
+    "name": "Colorado",
+    "population": 5957493,
+    "landSqMi": 103637.149,
+    "density": 57.5,
+    "medianAge": 37.5,
+    "nationalParks": 4
+  },
+  {
+    "fips": "09",
+    "usps": "CT",
+    "name": "Connecticut",
+    "population": 3675069,
+    "landSqMi": 4842.493,
+    "density": 758.9,
+    "medianAge": 41.2,
+    "nationalParks": 0
+  },
+  {
+    "fips": "10",
+    "usps": "DE",
+    "name": "Delaware",
+    "population": 1051917,
+    "landSqMi": 1948.539,
+    "density": 539.8,
+    "medianAge": 41.5,
+    "nationalParks": 0
+  },
+  {
+    "fips": "11",
+    "usps": "DC",
+    "name": "District of Columbia",
+    "population": 702250,
+    "landSqMi": 61.126,
+    "density": 11488.6,
+    "medianAge": 34.9,
+    "nationalParks": 1
+  },
+  {
+    "fips": "12",
+    "usps": "FL",
+    "name": "Florida",
+    "population": 23372215,
+    "landSqMi": 53654.835,
+    "density": 435.6,
+    "medianAge": 42.6,
+    "nationalParks": 4
+  },
+  {
+    "fips": "13",
+    "usps": "GA",
+    "name": "Georgia",
+    "population": 11180878,
+    "landSqMi": 57716.778,
+    "density": 193.7,
+    "medianAge": 37.4,
+    "nationalParks": 0
+  },
+  {
+    "fips": "15",
+    "usps": "HI",
+    "name": "Hawaii",
+    "population": 1446146,
+    "landSqMi": 6422.587,
+    "density": 225.2,
+    "medianAge": 40.6,
+    "nationalParks": 2
+  },
+  {
+    "fips": "16",
+    "usps": "ID",
+    "name": "Idaho",
+    "population": 2001619,
+    "landSqMi": 82645.365,
+    "density": 24.2,
+    "medianAge": 37.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "17",
+    "usps": "IL",
+    "name": "Illinois",
+    "population": 12710158,
+    "landSqMi": 55513.078,
+    "density": 229.0,
+    "medianAge": 38.9,
+    "nationalParks": 0
+  },
+  {
+    "fips": "18",
+    "usps": "IN",
+    "name": "Indiana",
+    "population": 6924275,
+    "landSqMi": 35825.145,
+    "density": 193.3,
+    "medianAge": 38.0,
+    "nationalParks": 1
+  },
+  {
+    "fips": "19",
+    "usps": "IA",
+    "name": "Iowa",
+    "population": 3241488,
+    "landSqMi": 55853.674,
+    "density": 58.0,
+    "medianAge": 38.6,
+    "nationalParks": 0
+  },
+  {
+    "fips": "20",
+    "usps": "KS",
+    "name": "Kansas",
+    "population": 2970606,
+    "landSqMi": 81758.611,
+    "density": 36.3,
+    "medianAge": 37.2,
+    "nationalParks": 0
+  },
+  {
+    "fips": "21",
+    "usps": "KY",
+    "name": "Kentucky",
+    "population": 4588372,
+    "landSqMi": 39485.417,
+    "density": 116.2,
+    "medianAge": 39.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "22",
+    "usps": "LA",
+    "name": "Louisiana",
+    "population": 4597740,
+    "landSqMi": 43212.89,
+    "density": 106.4,
+    "medianAge": 37.8,
+    "nationalParks": 0
+  },
+  {
+    "fips": "23",
+    "usps": "ME",
+    "name": "Maine",
+    "population": 1405012,
+    "landSqMi": 30845.084,
+    "density": 45.6,
+    "medianAge": 44.8,
+    "nationalParks": 1
+  },
+  {
+    "fips": "24",
+    "usps": "MD",
+    "name": "Maryland",
+    "population": 6263220,
+    "landSqMi": 9710.942,
+    "density": 645.0,
+    "medianAge": 39.3,
+    "nationalParks": 1
+  },
+  {
+    "fips": "25",
+    "usps": "MA",
+    "name": "Massachusetts",
+    "population": 7136171,
+    "landSqMi": 7800.963,
+    "density": 914.8,
+    "medianAge": 40.0,
+    "nationalParks": 0
+  },
+  {
+    "fips": "26",
+    "usps": "MI",
+    "name": "Michigan",
+    "population": 10140459,
+    "landSqMi": 56610.961,
+    "density": 179.1,
+    "medianAge": 40.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "27",
+    "usps": "MN",
+    "name": "Minnesota",
+    "population": 5793151,
+    "landSqMi": 79631.562,
+    "density": 72.7,
+    "medianAge": 38.6,
+    "nationalParks": 1
+  },
+  {
+    "fips": "28",
+    "usps": "MS",
+    "name": "Mississippi",
+    "population": 2943045,
+    "landSqMi": 46924.587,
+    "density": 62.7,
+    "medianAge": 38.4,
+    "nationalParks": 0
+  },
+  {
+    "fips": "29",
+    "usps": "MO",
+    "name": "Missouri",
+    "population": 6245466,
+    "landSqMi": 68746.42,
+    "density": 90.8,
+    "medianAge": 38.9,
+    "nationalParks": 1
+  },
+  {
+    "fips": "30",
+    "usps": "MT",
+    "name": "Montana",
+    "population": 1137233,
+    "landSqMi": 145550.251,
+    "density": 7.8,
+    "medianAge": 40.2,
+    "nationalParks": 2
+  },
+  {
+    "fips": "31",
+    "usps": "NE",
+    "name": "Nebraska",
+    "population": 2005465,
+    "landSqMi": 76815.01,
+    "density": 26.1,
+    "medianAge": 37.1,
+    "nationalParks": 0
+  },
+  {
+    "fips": "32",
+    "usps": "NV",
+    "name": "Nevada",
+    "population": 3267467,
+    "landSqMi": 109860.372,
+    "density": 29.7,
+    "medianAge": 38.9,
+    "nationalParks": 2
+  },
+  {
+    "fips": "33",
+    "usps": "NH",
+    "name": "New Hampshire",
+    "population": 1409032,
+    "landSqMi": 8953.791,
+    "density": 157.4,
+    "medianAge": 43.2,
+    "nationalParks": 0
+  },
+  {
+    "fips": "34",
+    "usps": "NJ",
+    "name": "New Jersey",
+    "population": 9500851,
+    "landSqMi": 7354.949,
+    "density": 1291.8,
+    "medianAge": 40.1,
+    "nationalParks": 0
+  },
+  {
+    "fips": "35",
+    "usps": "NM",
+    "name": "New Mexico",
+    "population": 2130256,
+    "landSqMi": 121312.732,
+    "density": 17.6,
+    "medianAge": 39.2,
+    "nationalParks": 3
+  },
+  {
+    "fips": "36",
+    "usps": "NY",
+    "name": "New York",
+    "population": 19867248,
+    "landSqMi": 47123.445,
+    "density": 421.6,
+    "medianAge": 39.6,
+    "nationalParks": 0
+  },
+  {
+    "fips": "37",
+    "usps": "NC",
+    "name": "North Carolina",
+    "population": 11046024,
+    "landSqMi": 48624.15,
+    "density": 227.2,
+    "medianAge": 39.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "38",
+    "usps": "ND",
+    "name": "North Dakota",
+    "population": 796568,
+    "landSqMi": 68994.266,
+    "density": 11.5,
+    "medianAge": 35.7,
+    "nationalParks": 1
+  },
+  {
+    "fips": "39",
+    "usps": "OH",
+    "name": "Ohio",
+    "population": 11883304,
+    "landSqMi": 40858.927,
+    "density": 290.8,
+    "medianAge": 39.6,
+    "nationalParks": 1
+  },
+  {
+    "fips": "40",
+    "usps": "OK",
+    "name": "Oklahoma",
+    "population": 4095393,
+    "landSqMi": 68596.7,
+    "density": 59.7,
+    "medianAge": 36.9,
+    "nationalParks": 0
+  },
+  {
+    "fips": "41",
+    "usps": "OR",
+    "name": "Oregon",
+    "population": 4272371,
+    "landSqMi": 95996.746,
+    "density": 44.5,
+    "medianAge": 40.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "42",
+    "usps": "PA",
+    "name": "Pennsylvania",
+    "population": 13078751,
+    "landSqMi": 44742.09,
+    "density": 292.3,
+    "medianAge": 40.9,
+    "nationalParks": 0
+  },
+  {
+    "fips": "44",
+    "usps": "RI",
+    "name": "Rhode Island",
+    "population": 1112308,
+    "landSqMi": 1033.892,
+    "density": 1075.8,
+    "medianAge": 40.5,
+    "nationalParks": 0
+  },
+  {
+    "fips": "45",
+    "usps": "SC",
+    "name": "South Carolina",
+    "population": 5478831,
+    "landSqMi": 30064.102,
+    "density": 182.2,
+    "medianAge": 40.1,
+    "nationalParks": 1
+  },
+  {
+    "fips": "46",
+    "usps": "SD",
+    "name": "South Dakota",
+    "population": 924669,
+    "landSqMi": 75807.946,
+    "density": 12.2,
+    "medianAge": 37.7,
+    "nationalParks": 2
+  },
+  {
+    "fips": "47",
+    "usps": "TN",
+    "name": "Tennessee",
+    "population": 7227750,
+    "landSqMi": 41224.339,
+    "density": 175.3,
+    "medianAge": 38.9,
+    "nationalParks": 1
+  },
+  {
+    "fips": "48",
+    "usps": "TX",
+    "name": "Texas",
+    "population": 31290831,
+    "landSqMi": 261258.624,
+    "density": 119.8,
+    "medianAge": 35.5,
+    "nationalParks": 2
+  },
+  {
+    "fips": "49",
+    "usps": "UT",
+    "name": "Utah",
+    "population": 3503613,
+    "landSqMi": 82595.704,
+    "density": 42.4,
+    "medianAge": 31.7,
+    "nationalParks": 5
+  },
+  {
+    "fips": "50",
+    "usps": "VT",
+    "name": "Vermont",
+    "population": 648493,
+    "landSqMi": 9217.261,
+    "density": 70.4,
+    "medianAge": 43.0,
+    "nationalParks": 0
+  },
+  {
+    "fips": "51",
+    "usps": "VA",
+    "name": "Virginia",
+    "population": 8811195,
+    "landSqMi": 39481.396,
+    "density": 223.2,
+    "medianAge": 38.8,
+    "nationalParks": 7
+  },
+  {
+    "fips": "53",
+    "usps": "WA",
+    "name": "Washington",
+    "population": 7958180,
+    "landSqMi": 66455.442,
+    "density": 119.8,
+    "medianAge": 38.2,
+    "nationalParks": 3
+  },
+  {
+    "fips": "54",
+    "usps": "WV",
+    "name": "West Virginia",
+    "population": 1769979,
+    "landSqMi": 24041.236,
+    "density": 73.6,
+    "medianAge": 42.7,
+    "nationalParks": 0
+  },
+  {
+    "fips": "55",
+    "usps": "WI",
+    "name": "Wisconsin",
+    "population": 5960975,
+    "landSqMi": 54168.033,
+    "density": 110.0,
+    "medianAge": 40.1,
+    "nationalParks": 0
+  },
+  {
+    "fips": "56",
+    "usps": "WY",
+    "name": "Wyoming",
+    "population": 587618,
+    "landSqMi": 97088.554,
+    "density": 6.1,
+    "medianAge": 38.8,
+    "nationalParks": 2
+  },
+  {
+    "fips": "72",
+    "usps": "PR",
+    "name": "Puerto Rico",
+    "population": 3203295,
+    "landSqMi": 3424.541,
+    "density": 935.4,
+    "medianAge": 44.2,
+    "nationalParks": 0
+  }
+]
