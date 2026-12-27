@@ -153,7 +153,8 @@ export async function fetchGrokipediaPage(title: string) {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) return null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Grokipedia returned ${response.status}`);
   return response.text();
 }
 

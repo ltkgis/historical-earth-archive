@@ -21,6 +21,7 @@ export type SongNotes = {
 const cache = new Map<string, { at: number; data: SongNotes }>();
 const pageCache = new Map<string, { title: string; paragraphs: string[] } | null>();
 const PAGE_CACHE_LIMIT = 80;
+const NOTES_CACHE_LIMIT = 80;
 
 function rememberPage(key: string, page: { title: string; paragraphs: string[] } | null) {
   if (pageCache.size >= PAGE_CACHE_LIMIT) {
@@ -141,7 +142,12 @@ function artistCandidates(artist: string) {
 async function loadPage(candidate: string) {
   const key = candidate.toLowerCase();
   if (pageCache.has(key)) return pageCache.get(key) ?? null;
-  const html = await fetchGrokipediaPage(candidate).catch(() => null);
+  let html: string | null;
+  try {
+    html = await fetchGrokipediaPage(candidate);
+  } catch {
+    return null;
+  }
   const page = html && pageExists(html) ? { title: pageTitle(html, candidate), paragraphs: leadParagraphs(html, 2) } : null;
   rememberPage(key, page);
   return page;
@@ -212,6 +218,12 @@ export async function loadSongNotes(title: string, artist: string, year: number 
     songSearchUrl: grokipediaSearch(`${title} ${artist}`.trim()),
     artistSearchUrl: grokipediaSearch(artist || title),
   };
-  if (song || artistBio) cache.set(key, { at: Date.now(), data });
+  if (song || artistBio) {
+    if (cache.size >= NOTES_CACHE_LIMIT) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
+    cache.set(key, { at: Date.now(), data });
+  }
   return data;
 }

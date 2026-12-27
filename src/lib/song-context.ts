@@ -1,8 +1,6 @@
 export type SongContext = {
   title: string;
   artist: string;
-  songSummary: string;
-  artistSummary: string;
   hometown: string;
   hometownKind: "birthplace" | "hometown" | "";
   hometownLat: number | null;
@@ -68,8 +66,6 @@ export async function loadSongContext(title: string, artist: string): Promise<So
   const data: SongContext = {
     title,
     artist,
-    songSummary: songSummary || "No Grokipedia entry found",
-    artistSummary: artistSummary || "No Grokipedia entry found",
     hometown,
     hometownKind,
     hometownLat: point?.lat ?? null,

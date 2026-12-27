@@ -400,7 +400,7 @@ export const ListeningRoom = memo(function ListeningRoom({
     const res = await fetch(`/api/song-context?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`);
     const data = await res.json();
     if (contextRequest.current !== requestId) return;
-    if (data.songSummary) {
+    if (res.ok && data && !data.error) {
       setContext(data);
       onContext(data, { title: song.title, artist: song.artist, videoId, cues: [], rank: song.rank });
     }
@@ -569,20 +569,17 @@ export const ListeningRoom = memo(function ListeningRoom({
               <>
                 <section className="song-note-block">
                   <h3>About the Song</h3>
-                  {notes?.song?.url ? <p className="help"><a href={notes.song.url} target="_blank" rel="noreferrer">Grokipedia</a></p> : null}
                   {notes?.song?.paragraphs.length
                     ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
                     : <p>No Grokipedia entry found. <a href={notes?.songSearchUrl || grokipediaSearch(`${selected.title} ${selected.artist}`)} target="_blank" rel="noreferrer">Search Grokipedia</a></p>}
-                  {notes?.song?.url ? <p className="help">Excerpt from <a href={notes.song.url} target="_blank" rel="noreferrer">Grokipedia</a>.</p> : null}
                 </section>
                 <section className="song-note-block">
                   <h3>About the Artist</h3>
-                  {notes?.artistBio?.url ? <p className="help"><a href={notes.artistBio.url} target="_blank" rel="noreferrer">Grokipedia</a></p> : null}
                   {notes?.artistBio?.paragraphs.length
                     ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
                     : <p>No Grokipedia entry found. <a href={notes?.artistSearchUrl || grokipediaSearch(selected.artist || selected.title)} target="_blank" rel="noreferrer">Search Grokipedia</a></p>}
-                  {notes?.artistBio?.url ? <p className="help">Excerpt from <a href={notes.artistBio.url} target="_blank" rel="noreferrer">Grokipedia</a>.</p> : null}
                 </section>
+                <GrokipediaCredit songUrl={notes?.song?.url} artistUrl={notes?.artistBio?.url} songTitle={selected.title} artistName={selected.artist} />
               </>
             )}
           </div>
@@ -859,20 +856,19 @@ export const ListeningRoom = memo(function ListeningRoom({
               <>
                 <section className="song-note-block">
                   <h3>About the Song</h3>
-                  <p className="help">{selected.title}{selected.year ? ` · ${selected.year}` : ""}{notes?.song?.url ? <> · <a href={notes.song.url} target="_blank" rel="noreferrer">Grokipedia</a></> : null}</p>
+                  <p className="help">{selected.title}{selected.year ? ` · ${selected.year}` : ""}</p>
                   {notes?.song?.paragraphs.length
                     ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
                     : <p>No Grokipedia entry found. <a href={notes?.songSearchUrl || grokipediaSearch(`${selected.title} ${selected.artist}`)} target="_blank" rel="noreferrer">Search Grokipedia</a></p>}
-                  {notes?.song?.url ? <p className="help">Excerpt from <a href={notes.song.url} target="_blank" rel="noreferrer">Grokipedia</a>. Text is used under the Grokipedia Community License; some articles are also CC BY-SA 4.0.</p> : null}
                 </section>
                 <section className="song-note-block">
                   <h3>About the Artist</h3>
-                  <p className="help">{selected.artist || "Artist unknown"}{notes?.artistBio?.url ? <> · <a href={notes.artistBio.url} target="_blank" rel="noreferrer">Grokipedia</a></> : null}</p>
+                  <p className="help">{selected.artist || "Artist unknown"}</p>
                   {notes?.artistBio?.paragraphs.length
                     ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
                     : <p>No Grokipedia entry found. <a href={notes?.artistSearchUrl || grokipediaSearch(selected.artist || selected.title)} target="_blank" rel="noreferrer">Search Grokipedia</a></p>}
-                  {notes?.artistBio?.url ? <p className="help">Excerpt from <a href={notes.artistBio.url} target="_blank" rel="noreferrer">Grokipedia</a>. Text is used under the Grokipedia Community License; some articles are also CC BY-SA 4.0.</p> : null}
                 </section>
+                <GrokipediaCredit songUrl={notes?.song?.url} artistUrl={notes?.artistBio?.url} songTitle={selected.title} artistName={selected.artist} />
               </>
             )}
             {context?.hometown && <p className="help">{context.hometownKind === "birthplace" ? "Artist birthplace" : "Artist hometown"}: {context.hometown}</p>}
@@ -974,39 +970,45 @@ export function ArtistBirthplacePopup({
   );
 }
 
+function GrokipediaCredit({
+  songUrl,
+  artistUrl,
+  songTitle,
+  artistName,
+}: {
+  songUrl?: string;
+  artistUrl?: string;
+  songTitle: string;
+  artistName: string;
+}) {
+  if (!songUrl && !artistUrl) return null;
+  return (
+    <aside className="grokipedia-credit">
+      <strong>Powered by xAI</strong>
+      <p>
+        {songUrl ? <a href={songUrl} target="_blank" rel="noreferrer">{songTitle} on Grokipedia</a> : null}
+        {songUrl && artistUrl ? " · " : null}
+        {artistUrl ? <a href={artistUrl} target="_blank" rel="noreferrer">{artistName || "Artist"} on Grokipedia</a> : null}
+      </p>
+      <p>This product includes materials licensed under the xAI Community License. All rights reserved. Copyright © xAI 2026.</p>
+      <p>
+        <a href="https://huggingface.co/xai-org/grok-2/blob/main/LICENSE" target="_blank" rel="noreferrer">xAI Community License Agreement</a>
+        {" · "}
+        Some Grokipedia content may also be under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.
+      </p>
+    </aside>
+  );
+}
+
 function monogram(artist: string) {
   const parts = artist.replace(/^the\s+/i, "").split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] || "A") + (parts[1]?.[0] || parts[0]?.[1] || "")).toUpperCase();
 }
 
 function ArtistPortrait({ artist }: { artist: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [credit, setCredit] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setUrl(null);
-    setCredit(null);
-    setFailed(false);
-    fetch(`/api/artist-portrait?artist=${encodeURIComponent(artist)}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled) return;
-        setUrl(typeof data?.url === "string" ? data.url : null);
-        setCredit(typeof data?.credit === "string" ? data.credit : null);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => { cancelled = true; };
-  }, [artist]);
   return (
-    <span className="artist-portrait-wrap">
-      <span className="artist-portrait" title={credit || undefined}>
-        {monogram(artist)}
-        {url && !failed ? <img src={url} alt={credit || ""} onError={() => setFailed(true)} /> : null}
-      </span>
-      {url && !failed && credit ? <span className="artist-portrait-credit">{credit}</span> : null}
+    <span className="artist-portrait" aria-hidden="true">
+      {monogram(artist)}
     </span>
   );
 }
