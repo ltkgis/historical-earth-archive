@@ -692,7 +692,7 @@ function MapViewInner({
     markers.current.forEach((marker) => marker.remove());
     markers.current = [];
     const clusteredOut = clusterRef.current && map.getZoom() <= CLUSTER_MAX_ZOOM;
-    if (clusteredOut) return;
+    if (clusteredOut || (atlasPinsRef.current ?? []).length) return;
     const located = itemsRef.current.filter((item) => item.lat !== null && item.lon !== null);
     const screen = located.map((item) => ({ item, point: map.project([item.lon as number, item.lat as number]) }));
     const parent = screen.map((_, index) => index);
@@ -1735,7 +1735,7 @@ function MapViewInner({
         type: "circle",
         source: "atlas-pins",
         paint: {
-          "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, 6],
+          "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, ["==", ["get", "kind"], "birthplace"], 8, 6],
           "circle-color": ["match", ["get", "kind"], "birthplace", "#0f766e", "top10", "#b45309", "#7C3AED"],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
@@ -1771,6 +1771,8 @@ function MapViewInner({
         paint: { "line-color": "#5b21b6", "line-width": 2 },
       });
     }
+    if (map.getLayer("atlas-pins")) map.moveLayer("atlas-pins");
+    if (map.getLayer("atlas-labels")) map.moveLayer("atlas-labels");
   };
 
   const syncAll = (map: Map) => {
@@ -1972,7 +1974,14 @@ function MapViewInner({
         return;
       }
       if (map.getLayer("atlas-pins")) {
-        const atlasHits = map.queryRenderedFeatures(event.point, { layers: ["atlas-pins", "atlas-labels"] });
+        const atlasLayers = ["atlas-pins", "atlas-labels"].filter((layer) => map.getLayer(layer));
+        const atlasHits = map.queryRenderedFeatures(
+          [
+            [event.point.x - 10, event.point.y - 10],
+            [event.point.x + 10, event.point.y + 10],
+          ],
+          { layers: atlasLayers },
+        );
         const atlasId = atlasHits[0]?.properties?.id;
         if (typeof atlasId === "string") {
           onAtlasSelectRef.current?.(atlasId);

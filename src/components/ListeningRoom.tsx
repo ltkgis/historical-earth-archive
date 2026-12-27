@@ -54,6 +54,9 @@ export const ListeningRoom = memo(function ListeningRoom({
   onStopPlayback,
   tabRequest = null,
   atlasRequest = null,
+  artistFilterId = null,
+  playAtlasId = null,
+  onClearArtistFilter,
 }: {
   birthYear: number;
   onBirthYear: (year: number) => void;
@@ -70,6 +73,9 @@ export const ListeningRoom = memo(function ListeningRoom({
   onStopPlayback?: () => void;
   tabRequest?: (typeof TABS)[number]["id"] | null;
   atlasRequest?: "places" | "birthplaces" | "both" | null;
+  artistFilterId?: string | null;
+  playAtlasId?: string | null;
+  onClearArtistFilter?: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(generationFor(birthYear));
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
@@ -78,6 +84,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   const [notes, setNotes] = useState<SongNotes | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const notesRequest = useRef(0);
+  const contextRequest = useRef(0);
   const onAtlasMapRef = useRef(onAtlasMap);
   onAtlasMapRef.current = onAtlasMap;
   const [autoScroll, setAutoScroll] = useState(true);
@@ -225,12 +232,50 @@ export const ListeningRoom = memo(function ListeningRoom({
         pins.push({ id: song.id, kind: "top10", title: song.title, artist: song.artist, year: song.year ?? 0, place: song.place, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId, rank: index + 1 });
       });
     }
-    if (!bufferCenter || (tab !== "places" && tab !== "top10")) return pins;
-    return pins
-      .map((pin) => ({ ...pin, distanceMi: milesBetween(bufferCenter.lat, bufferCenter.lng, pin.lat, pin.lng) }))
-      .filter((pin) => (pin.distanceMi ?? 0) <= bufferMiles)
-      .sort((a, b) => (a.distanceMi ?? 0) - (b.distanceMi ?? 0));
+    if (bufferCenter && (tab === "places" || tab === "top10")) {
+      return pins
+        .map((pin) => ({ ...pin, distanceMi: milesBetween(bufferCenter.lat, bufferCenter.lng, pin.lat, pin.lng) }))
+        .filter((pin) => (pin.distanceMi ?? 0) <= bufferMiles)
+        .sort((a, b) => (a.distanceMi ?? 0) - (b.distanceMi ?? 0));
+    }
+    return pins;
   }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs, atlasReady]);
+
+  const visibleAtlasPins = useMemo((): AtlasPin[] => {
+    if (!artistFilterId) return atlasPins;
+    const artist = ARTIST_BIRTHPLACES.find((entry) => entry.id === artistFilterId);
+    if (!artist) return atlasPins.filter((pin) => pin.id === artistFilterId);
+    const needle = artist.artist.toLowerCase().replace(/^the\s+/, "");
+    const birth = atlasPins.filter((pin) => pin.kind === "birthplace" && pin.id === artist.id);
+    const songs = PLACE_SONGS.filter((song) => song.artist.toLowerCase().replace(/^the\s+/, "") === needle).map((song) => ({
+      id: song.id,
+      kind: "place" as const,
+      title: song.title,
+      artist: song.artist,
+      year: song.year,
+      place: song.placeName,
+      lat: song.lat,
+      lng: song.lng,
+      youtubeId: song.youtubeId,
+    }));
+    const archive = placesSongs.filter((song) => song.title.toLowerCase().includes(needle) || (song.excerpt || "").toLowerCase().includes(needle)).map((song) => ({
+      id: song.id,
+      kind: "place" as const,
+      title: song.title,
+      artist: artist.artist,
+      year: song.capture_year ?? 0,
+      place: song.related_places[0]?.name || artist.birthplace,
+      lat: song.lat ?? artist.lat,
+      lng: song.lon ?? artist.lng,
+      youtubeId: song.youtube_id,
+    }));
+    const seen = new Set<string>();
+    return [...birth, ...songs, ...archive].filter((pin) => {
+      if (seen.has(pin.id)) return false;
+      seen.add(pin.id);
+      return true;
+    });
+  }, [artistFilterId, atlasPins, placesSongs, atlasReady]);
 
   useEffect(() => {
     onAtlasMapRef.current?.({
@@ -254,6 +299,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   async function pickSong(song: MadeYouSong) {
+    const requestId = contextRequest.current + 1;
+    contextRequest.current = requestId;
     setSelected(song);
     setContext(null);
     setMapTarget(null);
@@ -264,13 +311,16 @@ export const ListeningRoom = memo(function ListeningRoom({
     let videoId = song.videoId;
     if (!videoId) {
       const video = await fetch(`/api/songs-that-made-you?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`).then((res) => res.json()).catch(() => null);
+      if (contextRequest.current !== requestId) return;
       videoId = video?.videoId ?? null;
     }
+    if (contextRequest.current !== requestId) return;
     setSelected((current) => current && current.id === song.id ? { ...current, videoId } : current);
     setVideoLoading(false);
     onContext(null, { title: song.title, artist: song.artist, videoId, cues: [] });
     const res = await fetch(`/api/song-context?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`);
     const data = await res.json();
+    if (contextRequest.current !== requestId) return;
     if (data.songSummary) {
       setContext(data);
       onContext(data, { title: song.title, artist: song.artist, videoId, cues: [] });
@@ -304,6 +354,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   async function playAtlas(pin: AtlasPin) {
+    contextRequest.current += 1;
     const song: MadeYouSong = {
       id: pin.id,
       year: pin.year,
@@ -331,6 +382,12 @@ export const ListeningRoom = memo(function ListeningRoom({
     setVideoLoading(false);
     onContext(null, { title: pin.title, artist: pin.artist, videoId, cues: [] });
   }
+
+  useEffect(() => {
+    if (!playAtlasId) return;
+    const pin = visibleAtlasPins.find((entry) => entry.id === playAtlasId) || atlasPins.find((entry) => entry.id === playAtlasId);
+    if (pin) void playAtlas(pin);
+  }, [playAtlasId]);
 
   function pickPlacesSong(song: MediaItem) {
     const [titlePart, ...artistParts] = song.title.split(/\s+[—–-]\s+/);
@@ -379,7 +436,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   return (
-    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""}`} aria-label="Songs That Made You Listening Room">
+    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"}`} aria-label="Songs That Made You Listening Room">
       {phonePlayer && songViewOpen && selected ? (
         <div className="song-phone-view">
           <header className="song-phone-head">
@@ -444,8 +501,9 @@ export const ListeningRoom = memo(function ListeningRoom({
         </div>
       ) : (
       <>
+      <div className="listening-topbar">
       <div className="listening-head">
-        <button type="button" className="home-map" onClick={onHome}>← Home Map</button>
+        <button type="button" className="home-map" onClick={onHome}>Back to Map</button>
         <div className="listening-head-title">
           <p>
             <a href={madeYouHref} target="_blank" rel="noopener noreferrer">Songs That Made You</a>
@@ -575,7 +633,7 @@ export const ListeningRoom = memo(function ListeningRoom({
         <div className="listening-picker-list">
           {tab === "places" ? (
             <ul className="listening-playlist atlas-list">
-              {atlasPins.map((pin) => (
+              {visibleAtlasPins.map((pin) => (
                 <li key={pin.id}>
                   <button type="button" className={selected?.id === pin.id ? "active" : ""} onClick={() => void playAtlas(pin)}>
                     <strong>{pin.kind === "birthplace" ? pin.artist : pin.title}</strong>
@@ -612,9 +670,25 @@ export const ListeningRoom = memo(function ListeningRoom({
           )}
         </div>
       </div>
+      {artistFilterId && (
+        <div className="artist-filter-bar">
+          <span className="chip on">{ARTIST_BIRTHPLACES.find((entry) => entry.id === artistFilterId)?.artist ?? "Artist"}</span>
+          <button type="button" className="chip" onClick={() => onClearArtistFilter?.()}>Show All</button>
+        </div>
+      )}
+      </div>
       <div className="listening-stage">
         <div className="listening-player-col">
           <div className="listening-player">{phonePlayer ? null : player}</div>
+          {selected && (
+            <div className="listening-player-actions">
+              <a
+                href={selected.videoId ? `https://www.youtube.com/watch?v=${selected.videoId}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >Open in YouTube</a>
+            </div>
+          )}
         </div>
         <div className="listening-notes-col">
           <div className="listening-tools">
@@ -700,3 +774,55 @@ export const ListeningRoom = memo(function ListeningRoom({
     </section>
   );
 });
+
+export function ArtistBirthplacePopup({
+  artistId,
+  fallback,
+  archiveSongs,
+  onClose,
+  onPlay,
+}: {
+  artistId: string;
+  fallback: AtlasPin | null;
+  archiveSongs: MediaItem[];
+  onClose: () => void;
+  onPlay: (id: string) => void;
+}) {
+  const [ready, setReady] = useState(ARTIST_BIRTHPLACES.length > 0);
+  useEffect(() => {
+    let cancelled = false;
+    loadMusicAtlas().then(() => {
+      if (!cancelled) setReady(true);
+    }).catch(() => {
+      if (!cancelled) setReady(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const artist = ARTIST_BIRTHPLACES.find((entry) => entry.id === artistId);
+  if (!ready && !artist && !fallback) return null;
+  const name = artist?.artist ?? fallback?.artist ?? "Artist";
+  const needle = name.toLowerCase().replace(/^the\s+/, "");
+  const placeSongs = PLACE_SONGS.filter((song) => song.artist.toLowerCase().replace(/^the\s+/, "") === needle);
+  const archive = archiveSongs.filter((song) => song.title.toLowerCase().includes(needle) || (song.excerpt || song.description || "").toLowerCase().includes(needle));
+  const playId = artist?.youtubeId || placeSongs.find((song) => song.youtubeId)?.id || artist?.id || fallback?.id || null;
+  const canPlay = Boolean(artist?.youtubeId || artist?.signatureWork || placeSongs.length || archive.some((song) => song.youtube_id));
+  return (
+    <div className="artist-popup" role="dialog" aria-label={`${name} artist info`}>
+      <header>
+        <h2>{name}</h2>
+        <button type="button" className="artist-popup-close" aria-label="Close" onClick={onClose}>×</button>
+      </header>
+      <p className="help">{artist?.birthplace ?? fallback?.place}{artist?.country && !(artist.birthplace || "").includes(artist.country) ? ` · ${artist.country}` : ""}</p>
+      {(artist?.birthYear || artist?.genre) && <p className="help">{[artist?.birthYear ? `Born ${artist.birthYear}` : "", artist?.genre].filter(Boolean).join(" · ")}</p>}
+      {artist?.bio && <p>{artist.bio}</p>}
+      {artist?.signatureWork && <p className="help">Signature work: {artist.signatureWork}</p>}
+      {(placeSongs.length > 0 || archive.length > 0) && (
+        <ul className="artist-popup-songs">
+          {placeSongs.map((song) => <li key={song.id}>{song.title}{song.year ? ` · ${song.year}` : ""} · {song.placeName}</li>)}
+          {archive.map((song) => <li key={song.id}>{song.title}</li>)}
+        </ul>
+      )}
+      {canPlay && playId && <button type="button" className="primary" onClick={() => onPlay(playId)}>Play</button>}
+    </div>
+  );
+}

@@ -1,17 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CATEGORIES, type MediaItem } from "@/lib/types";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  forest_ecology: "#3B8C5A",
-  glaciers_snowpack: "#2E8BC0",
-  coastlines_hydrology: "#1F9D8B",
-  urban_architecture: "#D97706",
-  home_movies_family: "#C94A7C",
-  landmarks_roads: "#8d4328",
-  civic_property_land_use: "#6d4aa8",
-};
+import { CATEGORIES, CATEGORY_COLORS, type MediaItem } from "@/lib/types";
 
 export function ExplorePanel({
   items,
@@ -71,7 +61,7 @@ export function ExplorePanel({
       </div>
       <div className="chip-row">
         {([["all", "All"], ["photo", "Photos"], ["film", "Home Movies"], ["scan", "3D Scans"]] as const).map(([id, label]) => (
-          <button key={id} type="button" className={`chip ${mediaTab === id ? "on" : ""}`} onClick={() => onMediaTab(id)}>{label}</button>
+          <button key={id} type="button" className={`chip keyword-chip ${mediaTab === id ? "on" : ""}`} style={{ ["--keyword" as string]: id === "film" ? "#C94A7C" : id === "scan" ? "#FF3158" : "#D97706" }} onClick={() => onMediaTab(id)}>{label}</button>
         ))}
       </div>
       <p className="help">{filtered.length} shown</p>

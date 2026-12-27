@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
@@ -471,14 +471,37 @@ export function EventsCalendar({
   const today = new Date().toISOString().slice(0, 10);
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [dayDrawerOpen, setDayDrawerOpen] = useState(false);
+  const dayCloseTimer = useRef<number | null>(null);
+  function closeDayDrawer() {
+    setDayDrawerOpen(false);
+    if (dayCloseTimer.current) window.clearTimeout(dayCloseTimer.current);
+    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    dayCloseTimer.current = window.setTimeout(() => setSelectedDay(null), reduce ? 0 : 220);
+  }
+  function chooseDay(key: string) {
+    if (selectedDay === key && dayDrawerOpen) {
+      closeDayDrawer();
+      return;
+    }
+    if (dayCloseTimer.current) window.clearTimeout(dayCloseTimer.current);
+    setSelectedDay(key);
+    if (!dayDrawerOpen) {
+      setDayDrawerOpen(false);
+      requestAnimationFrame(() => setDayDrawerOpen(true));
+    }
+  }
   useEffect(() => {
     if (!selectedDay) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedDay(null);
+      if (event.key === "Escape") closeDayDrawer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedDay]);
+  }, [selectedDay, dayDrawerOpen]);
+  useEffect(() => () => {
+    if (dayCloseTimer.current) window.clearTimeout(dayCloseTimer.current);
+  }, []);
   const [addOpen, setAddOpen] = useState(false);
   const days = useMemo(() => {
     const [year, mon] = month.split("-").map(Number);
@@ -542,7 +565,7 @@ export function EventsCalendar({
                     key={key}
                     type="button"
                     className={`events-day ${hits.length ? "has-events" : ""} ${selectedDay === key ? "active" : ""}`}
-                    onClick={() => setSelectedDay(key)}
+                    onClick={() => chooseDay(key)}
                   >
                     <span className="events-day-num">{day}</span>
                     <span className="events-pills">
@@ -598,12 +621,10 @@ export function EventsCalendar({
       )}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
       {selectedDay && typeof document !== "undefined" && createPortal(
-        <>
-        <button type="button" className="event-day-backdrop" aria-label="Close event list" onClick={() => setSelectedDay(null)} />
-        <div className="event-day-dialog" role="dialog" aria-modal="true" aria-label={`Events on ${formatAgendaDate(selectedDay)}`}>
+        <div className={`event-day-dialog event-day-drawer ${dayDrawerOpen ? "is-open" : ""}`} role="dialog" aria-label={`Events on ${formatAgendaDate(selectedDay)}`}>
           <header>
             <h3>{formatAgendaDate(selectedDay)}</h3>
-            <button type="button" className="ghost event-day-close" aria-label="Close" onClick={() => setSelectedDay(null)}>× Close</button>
+            <button type="button" className="ghost event-day-close" aria-label="Close" onClick={() => closeDayDrawer()}>× Close</button>
           </header>
           {events.filter((event) => eventCoversDay(event, selectedDay)).length === 0 && <p className="help">No events on this date.</p>}
           {events.filter((event) => eventCoversDay(event, selectedDay)).map((event) => {
@@ -614,12 +635,11 @@ export function EventsCalendar({
                 <p className="help">{[event.time, event.place || event.venue].filter(Boolean).join(" · ")}</p>
                 {detail && <p>{detail}</p>}
                 {event.url && <p><a href={event.url} target="_blank" rel="noreferrer">Source</a></p>}
-                <button type="button" className="primary" onClick={() => { setSelectedDay(null); onSeeOnMap(event); }}>See on Map</button>
+                <button type="button" className="primary" onClick={() => { setSelectedDay(null); setDayDrawerOpen(false); onSeeOnMap(event); }}>See on Map</button>
               </article>
             );
           })}
-        </div>
-        </>,
+        </div>,
         document.body,
       )}
     </section>

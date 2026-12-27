@@ -9,6 +9,36 @@ export const SUBJECT_TAGS = [
   "agriculture",
 ] as const;
 
+export const SUBJECT_TAG_COLORS: Record<(typeof SUBJECT_TAGS)[number], string> = {
+  glacier: "#2E8BC0",
+  coastline: "#1F9D8B",
+  forest: "#3B8C5A",
+  river: "#1d5f9a",
+  urban: "#D97706",
+  geology: "#2563EB",
+  monument: "#8d4328",
+  agriculture: "#0D9488",
+};
+
+export const CATEGORY_COLORS: Record<string, string> = {
+  forest_ecology: "#3B8C5A",
+  glaciers_snowpack: "#2E8BC0",
+  coastlines_hydrology: "#1F9D8B",
+  urban_architecture: "#D97706",
+  home_movies_family: "#C94A7C",
+  landmarks_roads: "#8d4328",
+  civic_property_land_use: "#6d4aa8",
+};
+
+export const MEDIA_KEYWORD_COLORS: Record<string, string> = {
+  photo: "#D97706",
+  film_clip: "#C94A7C",
+  film_still: "#C94A7C",
+  story: "#15803D",
+  song: "#7C3AED",
+  novel: "#15803D",
+};
+
 export const MEDIA_TYPES = ["photo", "film_clip", "film_still", "story", "song", "screen", "novel", "supply"] as const;
 export const CULTURE_KINDS = ["story", "song", "screen", "novel", "supply"] as const;
 export const PLACE_CONFIDENCE = ["high", "medium", "needs-check"] as const;

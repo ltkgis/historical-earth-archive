@@ -22,8 +22,11 @@ import { GROK_BOT_PROMPT } from "@/lib/grok-prompt";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel, storySourceLabel, storyText } from "@/lib/stories";
 import {
   CATEGORIES,
+  CATEGORY_COLORS,
   CATEGORY_LABELS,
   LICENSE_LABELS,
+  MEDIA_KEYWORD_COLORS,
+  SUBJECT_TAG_COLORS,
   SUBJECT_TAGS,
   type ContributorRoll,
   type License,
@@ -50,7 +53,7 @@ import { GUIDE_CARDS, GuidePanel, MastheadPillRow, guideColor, type GuideMode } 
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
-import { ListeningRoom } from "./ListeningRoom";
+import { ArtistBirthplacePopup, ListeningRoom } from "./ListeningRoom";
 import { OrthomosaicPanel } from "./OrthomosaicPanel";
 import type { MmeMap, MmeReviewGate } from "@/lib/mme-types";
 import { ExplorePanel } from "./ExplorePanel";
@@ -307,6 +310,9 @@ export function ArchiveApp() {
   const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
   const [songMapCaption, setSongMapCaption] = useState("");
   const [atlasPins, setAtlasPins] = useState<import("@/lib/music-atlas").AtlasPin[]>([]);
+  const [artistPopupId, setArtistPopupId] = useState<string | null>(null);
+  const [artistFilterId, setArtistFilterId] = useState<string | null>(null);
+  const [playAtlasId, setPlayAtlasId] = useState<string | null>(null);
   const [atlasBuffer, setAtlasBuffer] = useState<{ lat: number; lng: number; miles: number } | null>(null);
   const [atlasPick, setAtlasPick] = useState(false);
   const [atlasBufferCenter, setAtlasBufferCenter] = useState<{ lat: number; lng: number } | null>(null);
@@ -1571,9 +1577,14 @@ export function ArchiveApp() {
         </div>
       )}
 
-      {guideMode === "songs" && guideStepsOpen && songMapCaption && (
+      {guideMode === "songs" && guideStepsOpen && songMapCaption && !artistPopupId && (
         <div className="song-map-caption">{songMapCaption}</div>
       )}
+      {guideMode === "songs" && guideStepsOpen && artistPopupId && (() => {
+        const artist = atlasPins.find((pin) => pin.id === artistPopupId);
+        const catalog = artistPopupId;
+        return <ArtistBirthplacePopup artistId={catalog} fallback={artist ?? null} archiveSongs={items.filter((item) => item.culture_kind === "song")} onClose={() => { setArtistPopupId(null); setArtistFilterId(null); }} onPlay={(id) => setPlayAtlasId(id)} />;
+      })()}
       <a className="ltk-map-badge" href="https://www.ltkgisconsulting.com/" target="_blank" rel="noopener noreferrer" title="LTK GIS Consulting LLC">
         <img src="/images/ltk-logo.svg" alt="LTK GIS Consulting LLC" />
       </a>
@@ -1647,6 +1658,12 @@ export function ArchiveApp() {
           if (!pin) return;
           setSongMapCaption(pin.kind === "birthplace" ? `Artist birthplace: ${pin.place}` : pin.kind === "top10" ? `Top 10 place: ${pin.place || pin.title}` : `Place in song: ${pin.place}`);
           setFocus({ center: [pin.lng, pin.lat], zoom: 6, nonce: Date.now() });
+          if (pin.kind === "birthplace") {
+            setArtistPopupId(pin.id);
+            setArtistFilterId(pin.id);
+            setListeningTab("places");
+            setListeningAtlas((current) => current === "places" ? "birthplaces" : current);
+          }
         }}
         onMmeSelect={(id) => {
           const map = mmeMaps.find((entry) => entry.map_id === id);
@@ -1764,12 +1781,15 @@ export function ArchiveApp() {
         <ListeningRoom
           tabRequest={listeningTab}
           atlasRequest={listeningAtlas}
+          artistFilterId={artistFilterId}
+          playAtlasId={playAtlasId}
+          onClearArtistFilter={() => { setArtistFilterId(null); setArtistPopupId(null); setPlayAtlasId(null); }}
           birthYear={birthYear}
           onBirthYear={setBirthYear}
           placesSongs={items.filter((item) => item.culture_kind === "song")}
           onPhoneSongView={onPhoneSongView}
           onStopPlayback={() => setNowPlaying(null)}
-          onHome={() => { setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); }}
+          onHome={() => { setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); setArtistPopupId(null); setArtistFilterId(null); setPlayAtlasId(null); }}
           player={nowPlaying ? (
             <SongPlayer
               ref={songPlayerRef}
@@ -2584,13 +2604,13 @@ export function ArchiveApp() {
           <label>Category</label>
           <div className="chip-row">
             {CATEGORIES.map((category) => (
-              <button key={category.id} className={pillClass(filters.categories.includes(category.id), countInView(inViewItems, (item) => item.category === category.id))} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
+              <button key={category.id} type="button" className={`chip keyword-chip ${filters.categories.includes(category.id) ? "on" : ""}`} style={{ ["--keyword" as string]: CATEGORY_COLORS[category.id] }} onClick={() => setFilters((f) => ({ ...f, categories: toggle(f.categories, category.id) }))}>{category.label} ({countInView(inViewItems, (item) => item.category === category.id)})</button>
             ))}
           </div>
           <label>Subject tags</label>
           <div className="chip-row">
             {SUBJECT_TAGS.map((tag) => (
-              <button key={tag} className={pillClass(filters.tags.includes(tag), countInView(inViewItems, (item) => item.subject_tags.includes(tag)))} onClick={() => setFilters((f) => ({ ...f, tags: toggle(f.tags, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.subject_tags.includes(tag))})</button>
+              <button key={tag} type="button" className={`chip keyword-chip ${filters.tags.includes(tag) ? "on" : ""}`} style={{ ["--keyword" as string]: SUBJECT_TAG_COLORS[tag] }} onClick={() => setFilters((f) => ({ ...f, tags: toggle(f.tags, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.subject_tags.includes(tag))})</button>
             ))}
           </div>
           <label>Stories</label>
@@ -2608,7 +2628,7 @@ export function ArchiveApp() {
           <label>Media type</label>
           <div className="chip-row">
             {["photo", "film_clip", "film_still", "story"].map((tag) => (
-              <button key={tag} className={pillClass(filters.media.includes(tag), countInView(inViewItems, (item) => item.media_type === tag))} onClick={() => setFilters((f) => ({ ...f, media: toggle(f.media, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.media_type === tag)})</button>
+              <button key={tag} type="button" className={`chip keyword-chip ${filters.media.includes(tag) ? "on" : ""}`} style={{ ["--keyword" as string]: MEDIA_KEYWORD_COLORS[tag] ?? "#D97706" }} onClick={() => setFilters((f) => ({ ...f, media: toggle(f.media, tag) }))}>{tag} ({countInView(inViewItems, (item) => item.media_type === tag)})</button>
             ))}
           </div>
           <label>Alteration</label>
@@ -2924,6 +2944,7 @@ export function ArchiveApp() {
             <dt>Field of view</dt><dd>{selected.fov_deg !== null ? `${selected.fov_deg}°` : "—"}</dd>
             <dt>Format</dt><dd>{selected.original_format ?? "—"}</dd>
             <dt>Category</dt><dd>{selected.category ? CATEGORY_LABELS[selected.category] ?? selected.category : "—"}</dd>
+            <dt>Keywords</dt><dd>{selected.subject_tags.length ? <span className="chip-row keyword-card-tags">{selected.subject_tags.map((tag) => <span key={tag} className="chip keyword-chip" style={{ ["--keyword" as string]: SUBJECT_TAG_COLORS[tag as keyof typeof SUBJECT_TAG_COLORS] ?? "#D97706" }}>{tag}</span>)}</span> : "—"}</dd>
             <dt>Media</dt><dd>{mediaTypeLabel(selected.media_type)}</dd>
             <dt>Alteration</dt><dd>{selected.alteration_flag}</dd>
             <dt>Status</dt><dd>{STATUS_LABEL[selected.verification_status]}</dd>
@@ -3285,7 +3306,7 @@ export function ArchiveApp() {
                     <label>Subject tags</label>
                     <div className="chip-row">
                       {SUBJECT_TAGS.map((tag) => (
-                        <button type="button" key={tag} className={`chip ${form.tags.includes(tag) ? "on" : ""}`} onClick={() => setForm({ ...form, tags: toggle(form.tags, tag) })}>{tag}</button>
+                        <button type="button" key={tag} className={`chip keyword-chip ${form.tags.includes(tag) ? "on" : ""}`} style={{ ["--keyword" as string]: SUBJECT_TAG_COLORS[tag] }} onClick={() => setForm({ ...form, tags: toggle(form.tags, tag) })}>{tag}</button>
                       ))}
                     </div>
                     <div className="field"><label>Upload still (JPEG/PNG/WebP, max 2 MB)</label><input key={`still-${fileInputKey}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} /></div>
