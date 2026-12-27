@@ -8,6 +8,7 @@ import type { SongNotes } from "@/lib/song-notes";
 import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, loadMusicAtlas, milesBetween, type AtlasPin } from "@/lib/music-atlas";
 import { originCountry } from "@/lib/artist-origins";
 import { flagBackground } from "@/lib/country-flags";
+import { genreColor, genreForArtist } from "@/lib/music-genres";
 import { grokipediaFromWikipediaUrl } from "@/lib/grokipedia";
 import { GrokMark } from "./BrandPills";
 
@@ -170,7 +171,10 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
   function openMapBrowse() {
     setMapBrowse(true);
-    onMapBrowse?.({ open: true, target: songMapTarget() });
+    const atlasTarget = selected && Number.isFinite(mapTarget?.lat) && Number.isFinite(mapTarget?.lng)
+      ? mapTarget
+      : songMapTarget();
+    onMapBrowse?.({ open: true, target: atlasTarget });
   }
   function closeMapBrowse() {
     setMapBrowse(false);
@@ -257,13 +261,13 @@ export const ListeningRoom = memo(function ListeningRoom({
     if (tab === "places" && (atlasMode === "places" || atlasMode === "both")) {
       for (const song of PLACE_SONGS) {
         if (region !== "All" && song.region !== region) continue;
-        pins.push({ id: song.id, kind: "place", title: song.title, artist: song.artist, year: song.year, place: song.placeName, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId });
+        pins.push({ id: song.id, kind: "place", title: song.title, artist: song.artist, year: song.year, place: song.placeName, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId, genre: genreForArtist(song.artist, findBirthplace(song.artist)?.genre, song.year), country: findBirthplace(song.artist)?.country || originCountry(song.artist) || song.country || undefined });
       }
     }
     if ((tab === "places" && (atlasMode === "birthplaces" || atlasMode === "both")) || mapBrowse) {
       for (const artist of ARTIST_BIRTHPLACES) {
         if (genre !== "All" && artist.genre !== genre) continue;
-        pins.push({ id: artist.id, kind: "birthplace", title: artist.signatureWork, artist: artist.artist, year: artist.birthYear, place: artist.birthplace, lat: artist.lat, lng: artist.lng, youtubeId: artist.youtubeId });
+        pins.push({ id: artist.id, kind: "birthplace", title: artist.signatureWork, artist: artist.artist, year: artist.birthYear, place: artist.birthplace, lat: artist.lat, lng: artist.lng, youtubeId: artist.youtubeId, genre: genreForArtist(artist.artist, artist.genre, artist.birthYear), country: artist.country });
       }
     }
     if (tab === "top10") {
@@ -297,6 +301,8 @@ export const ListeningRoom = memo(function ListeningRoom({
       lat: song.lat,
       lng: song.lng,
       youtubeId: song.youtubeId,
+      genre: genreForArtist(song.artist, findBirthplace(song.artist)?.genre, song.year),
+      country: findBirthplace(song.artist)?.country || originCountry(song.artist) || song.country || undefined,
     }));
     const archive = placesSongs.filter((song) => song.title.toLowerCase().includes(needle) || (song.excerpt || "").toLowerCase().includes(needle)).map((song) => ({
       id: song.id,
@@ -477,8 +483,10 @@ export const ListeningRoom = memo(function ListeningRoom({
 
   return (
     <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"} ${mapBrowse ? "map-browse" : ""}`} aria-label="Songs That Made You Listening Room">
-      {mapBrowse && !phonePlayer && (
-        <button type="button" className="back-to-video" onClick={closeMapBrowse}>← Back to Video & Info</button>
+      {mapBrowse && (
+        <button type="button" className={tab === "places" || tab === "top10" ? "show-atlas-list" : "back-to-video"} onClick={closeMapBrowse}>
+          {tab === "places" || tab === "top10" ? "Show List" : "← Back to Video & Info"}
+        </button>
       )}
       {phonePlayer && songViewOpen && selected ? (
         <div className="song-phone-view">
@@ -594,6 +602,12 @@ export const ListeningRoom = memo(function ListeningRoom({
       </div>
       {tab === "places" && (
         <div className="atlas-panel">
+          <div className="atlas-panel-head">
+            <strong>{atlasMode === "birthplaces" ? "Artist Birthplaces" : atlasMode === "both" ? "Places & Birthplaces" : "Places in Songs"}</strong>
+            <button type="button" className="atlas-map-toggle" onClick={mapBrowse ? closeMapBrowse : openMapBrowse}>
+              {mapBrowse ? "Show List" : "Full-Screen Map"}
+            </button>
+          </div>
           <div className="chip-row">
             <button type="button" className={`chip ${atlasMode === "places" ? "on" : ""}`} onClick={() => setAtlasMode("places")}>Places in Songs ({PLACE_SONGS.length})</button>
             <button type="button" className={`chip ${atlasMode === "birthplaces" ? "on" : ""}`} onClick={() => setAtlasMode("birthplaces")}>Artist Birthplaces ({ARTIST_BIRTHPLACES.length})</button>
@@ -680,15 +694,27 @@ export const ListeningRoom = memo(function ListeningRoom({
         </div>
         <div className="listening-picker-list">
           {tab === "places" ? (
-            <ul className="listening-playlist atlas-list">
-              {visibleAtlasPins.map((pin) => (
+            <ul className="listening-playlist atlas-list atlas-cards">
+              {visibleAtlasPins.map((pin) => {
+                const flag = flagBackground(pin.country);
+                const color = genreColor(pin.genre);
+                return (
                 <li key={pin.id}>
-                  <button type="button" className={selected?.id === pin.id ? "active" : ""} onClick={() => void playAtlas(pin)}>
-                    <strong>{pin.kind === "birthplace" ? pin.artist : pin.title}</strong>
-                    <span>{pin.kind === "birthplace" ? `${pin.place} · ${pin.year}` : `${pin.artist} · ${pin.place}`}{pin.distanceMi !== undefined ? ` · ${pin.distanceMi.toFixed(1)} mi` : ""}</span>
+                  <button
+                    type="button"
+                    className={`atlas-card ${selected?.id === pin.id ? "active" : ""}`}
+                    onClick={() => void playAtlas(pin)}
+                    style={{ ["--genre" as string]: color, ...(flag ? { ["--song-flag" as string]: `url("${flag}")` } : {}) }}
+                  >
+                    <span className="genre-badge">{pin.genre || "Classical/Other"}</span>
+                    <span className="atlas-card-copy">
+                      <strong>{pin.kind === "birthplace" ? pin.artist : pin.title}</strong>
+                      <span>{pin.kind === "birthplace" ? `${pin.place} · ${pin.year}` : `${pin.artist} · ${pin.place}`}{pin.distanceMi !== undefined ? ` · ${pin.distanceMi.toFixed(1)} mi` : ""}</span>
+                    </span>
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : tab === "top10" ? (
             <ul className="listening-playlist atlas-list">
@@ -709,15 +735,18 @@ export const ListeningRoom = memo(function ListeningRoom({
               {songs.map((song) => {
                 const country = countryForArtist(song.artist);
                 const flag = flagBackground(country);
+                const genreName = genreForArtist(song.artist, findBirthplace(song.artist)?.genre, song.year);
+                const color = genreColor(genreName);
                 return (
                 <li key={song.id}>
                   <button
                     type="button"
                     className={`song-card ${selected?.id === song.id ? "active" : ""}`}
                     onClick={() => void pickSong(song)}
-                    style={flag ? { ["--song-flag" as string]: `url("${flag}")` } : undefined}
+                    style={{ ["--genre" as string]: color, ...(flag ? { ["--song-flag" as string]: `url("${flag}")` } : {}) }}
                   >
                     <span className="song-rank">#{song.rank}</span>
+                    <span className="genre-badge">{genreName}</span>
                     <span className="song-card-copy">
                       <strong>{song.title}</strong>
                       <span>{song.artist} · {song.year}</span>
@@ -861,24 +890,31 @@ export function ArtistBirthplacePopup({
     });
     return () => { cancelled = true; };
   }, []);
-  const artist = ARTIST_BIRTHPLACES.find((entry) => entry.id === artistId);
-  if (!ready && !artist && !fallback) return null;
-  const name = artist?.artist ?? fallback?.artist ?? "Artist";
+  const placeSong = PLACE_SONGS.find((entry) => entry.id === artistId);
+  const artist = ARTIST_BIRTHPLACES.find((entry) => entry.id === artistId) || (placeSong ? findBirthplace(placeSong.artist) : null) || (fallback ? findBirthplace(fallback.artist) : null);
+  if (!ready && !artist && !fallback && !placeSong) return null;
+  const name = artist?.artist ?? placeSong?.artist ?? fallback?.artist ?? "Artist";
   const needle = name.toLowerCase().replace(/^the\s+/, "");
   const placeSongs = PLACE_SONGS.filter((song) => song.artist.toLowerCase().replace(/^the\s+/, "") === needle);
   const archive = archiveSongs.filter((song) => song.title.toLowerCase().includes(needle) || (song.excerpt || song.description || "").toLowerCase().includes(needle));
-  const playId = artist?.youtubeId || placeSongs.find((song) => song.youtubeId)?.id || artist?.id || fallback?.id || null;
-  const canPlay = Boolean(artist?.youtubeId || artist?.signatureWork || placeSongs.length || archive.some((song) => song.youtube_id));
+  const playId = placeSong?.id || artist?.youtubeId || placeSongs.find((song) => song.youtubeId)?.id || artist?.id || fallback?.id || null;
+  const canPlay = Boolean(placeSong || artist?.youtubeId || artist?.signatureWork || placeSongs.length || archive.some((song) => song.youtube_id) || fallback);
+  const heading = placeSong || fallback?.kind === "place" ? (placeSong?.title || fallback?.title || name) : name;
   return (
     <div className="artist-popup" role="dialog" aria-label={`${name} artist info`}>
       <header>
-        <h2>{name}</h2>
+        <div className="artist-popup-identity">
+          <ArtistPortrait artist={name} />
+          <h2>{heading}</h2>
+        </div>
         <button type="button" className="artist-popup-close" aria-label="Close" onClick={onClose}>×</button>
       </header>
-      <p className="help">{artist?.birthplace ?? fallback?.place}{artist?.country && !(artist.birthplace || "").includes(artist.country) ? ` · ${artist.country}` : ""}</p>
-      {(artist?.birthYear || artist?.genre) && <p className="help">{[artist?.birthYear ? `Born ${artist.birthYear}` : "", artist?.genre].filter(Boolean).join(" · ")}</p>}
-      {artist?.bio && <p>{artist.bio}</p>}
-      {artist?.signatureWork && <p className="help">Signature work: {artist.signatureWork}</p>}
+      {(placeSong || fallback?.kind === "place") && <p className="help">{name}{placeSong?.year || fallback?.year ? ` · ${placeSong?.year || fallback?.year}` : ""}</p>}
+      <p className="help">{placeSong?.placeName ?? (fallback?.kind === "place" ? fallback.place : artist?.birthplace ?? fallback?.place)}{artist?.country && !(artist.birthplace || "").includes(artist.country) && fallback?.kind !== "place" && !placeSong ? ` · ${artist.country}` : ""}</p>
+      {(artist?.birthYear || artist?.genre || fallback?.genre) && fallback?.kind !== "place" && !placeSong && <p className="help">{[artist?.birthYear ? `Born ${artist.birthYear}` : "", artist?.genre || fallback?.genre].filter(Boolean).join(" · ")}</p>}
+      {placeSong?.story && <p>{placeSong.story}</p>}
+      {!placeSong && artist?.bio && <p>{artist.bio}</p>}
+      {artist?.signatureWork && !placeSong && <p className="help">Signature work: {artist.signatureWork}</p>}
       {(placeSongs.length > 0 || archive.length > 0) && (
         <ul className="artist-popup-songs">
           {placeSongs.map((song) => <li key={song.id}>{song.title}{song.year ? ` · ${song.year}` : ""} · {song.placeName}</li>)}
@@ -887,5 +923,35 @@ export function ArtistBirthplacePopup({
       )}
       {canPlay && playId && <button type="button" className="primary" onClick={() => onPlay(playId)}>Play</button>}
     </div>
+  );
+}
+
+function monogram(artist: string) {
+  const parts = artist.replace(/^the\s+/i, "").split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "A") + (parts[1]?.[0] || parts[0]?.[1] || "")).toUpperCase();
+}
+
+function ArtistPortrait({ artist }: { artist: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setUrl(null);
+    setFailed(false);
+    fetch(`/api/artist-portrait?artist=${encodeURIComponent(artist)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setUrl(typeof data?.url === "string" ? data.url : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [artist]);
+  return (
+    <span className="artist-portrait" aria-hidden="true">
+      {monogram(artist)}
+      {url && !failed ? <img src={url} alt="" onError={() => setFailed(true)} /> : null}
+    </span>
   );
 }

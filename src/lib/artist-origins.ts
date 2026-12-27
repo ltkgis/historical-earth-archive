@@ -1,5 +1,81 @@
 const ORIGINS: Record<string, string> = {
   "a-ha": "Norway",
+  "alan jackson": "United States",
+  "andrews sisters": "United States",
+  "arlo guthrie": "United States",
+  "beastie boys": "United States",
+  "bill monroe": "United States",
+  "bob marley & the wailers": "Jamaica",
+  "bob wills and his texas playboys": "United States",
+  "bobbie gentry": "United States",
+  "camila cabello": "Cuba",
+  "charlie daniels band": "United States",
+  "creedence clearwater revival": "United States",
+  "crosby, stills & nash": "United States",
+  "crosby, stills, nash & young": "United States",
+  "don ho": "United States",
+  "don williams": "United States",
+  "doors": "United States",
+  "drifters": "United States",
+  "dropkick murphys": "United States",
+  "eddy grant": "Guyana",
+  "freddie mercury and montserrat caballe": "United Kingdom",
+  "george ezra": "United Kingdom",
+  "george hamilton iv": "United States",
+  "george strait": "United States",
+  "gerry and the pacemakers": "United Kingdom",
+  "gerry rafferty": "United Kingdom",
+  "gladys knight & the pips": "United States",
+  "glen campbell": "United States",
+  "hank williams": "United States",
+  "harry belafonte": "United States",
+  "jack guthrie": "United States",
+  "jan and dean": "United States",
+  "jay-z featuring alicia keys": "United States",
+  "jimmie rodgers": "United States",
+  "john denver": "United States",
+  "john mellencamp": "United States",
+  "john prine": "United States",
+  "johnny cash": "United States",
+  "johnny horton": "United States",
+  "katy perry featuring snoop dogg": "United States",
+  "kiss": "United States",
+  "leonard cohen": "Canada",
+  "little feat": "United States",
+  "lonnie donegan": "United Kingdom",
+  "loretta lynn": "United States",
+  "lovin' spoonful": "United States",
+  "lynyrd skynyrd": "United States",
+  "mamas & the papas": "United States",
+  "marc cohn": "United States",
+  "marty robbins": "United States",
+  "men at work": "Australia",
+  "merle haggard": "United States",
+  "michelle shocked": "United States",
+  "murray head": "United Kingdom",
+  "old crow medicine show": "United States",
+  "osborne brothers": "United States",
+  "patti page": "United States",
+  "paul simon": "United States",
+  "pogues": "United Kingdom",
+  "pretenders": "United Kingdom",
+  "proclaimers": "United Kingdom",
+  "queensryche": "United States",
+  "r.e.m.": "United States",
+  "randy newman": "United States",
+  "red hot chili peppers": "United States",
+  "robert johnson": "United States",
+  "scott mckenzie": "United States",
+  "simon & garfunkel": "United States",
+  "standells": "United States",
+  "tom petty": "United States",
+  "toto": "United States",
+  "ub40": "United Kingdom",
+  "warren zevon": "United States",
+  "waylon jennings": "United States",
+  "weird al yankovic": "United States",
+  "will smith": "United States",
+  "wings": "United Kingdom",
   "abba": "Sweden",
   "ac/dc": "Australia",
   "ace of base": "Sweden",
@@ -32,7 +108,6 @@ const ORIGINS: Record<string, string> = {
   "blood, sweat & tears": "United States",
   "bob dylan": "United States",
   "bob marley": "Jamaica",
-  "bob marley & the wailers": "Jamaica",
   "bobby darin": "United States",
   "bobby goldsboro": "United States",
   "bobby mcferrin": "United States",
@@ -65,8 +140,6 @@ const ORIGINS: Record<string, string> = {
   "connie francis": "United States",
   "corey hart": "Canada",
   "cream": "United Kingdom",
-  "creedence clearwater revival": "United States",
-  "crosby, stills & nash": "United States",
   "crowded house": "New Zealand",
   "culture club": "United Kingdom",
   "cyndi lauper": "United States",
@@ -109,7 +182,6 @@ const ORIGINS: Record<string, string> = {
   "gerry & the pacemakers": "United Kingdom",
   "gilbert o'sullivan": "Ireland",
   "gilberto gil": "Brazil",
-  "glen campbell": "United States",
   "glenn miller": "United States",
   "gloria estefan": "United States",
   "gloria gaynor": "United States",
@@ -118,7 +190,6 @@ const ORIGINS: Record<string, string> = {
   "guns n' roses": "United States",
   "hall & oates": "United States",
   "hammer": "United States",
-  "hank williams": "United States",
   "harry chapin": "United States",
   "harry nilsson": "United States",
   "heart": "United States",
@@ -142,10 +213,8 @@ const ORIGINS: Record<string, string> = {
   "joan jett & the blackhearts": "United States",
   "joe tex": "United States",
   "john barry": "United Kingdom",
-  "john denver": "United States",
   "john lennon": "United Kingdom",
   "john williams": "United States",
-  "johnny cash": "United States",
   "johnny hallyday": "France",
   "johnny mathis": "United States",
   "joni mitchell": "Canada",
@@ -169,14 +238,12 @@ const ORIGINS: Record<string, string> = {
   "louis armstrong": "United States",
   "luis miguel": "Mexico",
   "lulu": "United Kingdom",
-  "lynyrd skynyrd": "United States",
   "mac davis": "United States",
   "madonna": "United States",
   "mantovani": "United Kingdom",
   "marvin gaye": "United States",
   "mc hammer": "United States",
   "melanie": "United States",
-  "men at work": "Australia",
   "miami sound machine": "United States",
   "michael jackson": "United States",
   "mike + the mechanics": "United Kingdom",
@@ -240,7 +307,6 @@ const ORIGINS: Record<string, string> = {
   "sex pistols": "United Kingdom",
   "shakira": "Colombia",
   "shania twain": "Canada",
-  "simon & garfunkel": "United States",
   "simon and garfunkel": "United States",
   "simple minds": "United Kingdom",
   "simply red": "United Kingdom",
@@ -328,17 +394,56 @@ const ORIGINS: Record<string, string> = {
   "wham!": "United Kingdom",
   "whitney houston": "United States",
   "willie nelson": "United States",
-  "wings": "United Kingdom",
   "yoko ono": "Japan",
   "young mc": "United Kingdom",
   "zz top": "United States",
+  "johnny mercer and the pied pipers": "United States",
+  "gary p. nunn": "United States",
+  "hilo hawaiian orchestra": "United States",
+  "ian hunter": "United Kingdom",
+  "wilbert harrison": "United States",
+  "robert preston": "United States",
+  "bertie higgins": "United States",
+  "gene austin": "United States",
+  "mfsb featuring the three degrees": "United States",
+  "mfsb": "United States",
+  "sting": "United Kingdom",
+  "dionne warwick": "United States",
+  "aliotta haynes jeremiah": "United States",
+  "vera lynn": "United Kingdom",
+  "four lads": "Canada",
+  "stan getz and joao gilberto featuring astrud gilberto": "United States",
+  "stan getz and joão gilberto featuring astrud gilberto": "United States",
+  "bastille": "United Kingdom",
+  "madness": "United Kingdom",
 };
 
 export function normalizeArtist(artist: string) {
-  return artist.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ");
+  return foldArtist(artist).replace(/^the\s+/, "");
+}
+
+function foldArtist(artist: string) {
+  return artist
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/["“”']/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function lookupOrigin(key: string) {
+  return ORIGINS[key] ?? ORIGINS[key.replace(/^the\s+/, "")] ?? ORIGINS[`the ${key.replace(/^the\s+/, "")}`] ?? null;
 }
 
 export function originCountry(artist: string) {
-  const key = artist.trim().toLowerCase().replace(/\s+/g, " ");
-  return ORIGINS[key] ?? ORIGINS[normalizeArtist(artist)] ?? ORIGINS[`the ${normalizeArtist(artist)}`] ?? null;
+  const folded = foldArtist(artist);
+  const direct = lookupOrigin(folded);
+  if (direct) return direct;
+  const stripped = folded
+    .replace(/\s+featuring\s+.*$/, "")
+    .replace(/\s+feat\.\s+.*$/, "")
+    .replace(/\s+and (?:his|her) orchestra$/, "")
+    .replace(/\s+and the pied pipers$/, "");
+  return lookupOrigin(stripped);
 }

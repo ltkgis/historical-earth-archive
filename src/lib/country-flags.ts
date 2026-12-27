@@ -32,10 +32,15 @@ const FLAGS: Record<string, string> = {
   Mali: stripes(["#14b53a", "#fcd116", "#ce1126"]),
   Senegal: stripes(["#00853f", "#fdef42", "#e31b23"]),
   Spain: spain(),
+  Guyana: guyana(),
   Tanzania: tanzania(),
   Pakistan: pakistan(),
   Taiwan: taiwan(),
   "Cape Verde": capeVerde(),
+  Hungary: stripes(["#ce2939", "#ffffff", "#477050"], true),
+  Morocco: morocco(),
+  Thailand: thailand(),
+  Turkey: turkey(),
 };
 
 function svg(body: string) {
@@ -127,12 +132,28 @@ function taiwan() {
   return svg(`<rect width="60" height="40" fill="#fe0000"/><rect width="30" height="20" fill="#000095"/><circle cx="15" cy="10" r="5" fill="#ffffff"/>`);
 }
 
+function guyana() {
+  return svg(`<rect width="60" height="40" fill="#009e49"/><path d="M0 0 L60 20 L0 40 Z" fill="#ffffff"/><path d="M0 2 L54 20 L0 38 Z" fill="#fcd116"/><path d="M0 0 L28 20 L0 40 Z" fill="#000000"/><path d="M0 4 L24 20 L0 36 Z" fill="#ce1126"/>`);
+}
+
 function spain() {
   return svg(`<rect width="60" height="40" fill="#c60b1e"/><rect y="10" width="60" height="20" fill="#ffc400"/>`);
 }
 
 function capeVerde() {
   return svg(`<rect width="60" height="40" fill="#003893"/><rect y="16" width="60" height="10" fill="#ffffff"/><rect y="19" width="60" height="4" fill="#cf2027"/>`);
+}
+
+function morocco() {
+  return svg(`<rect width="60" height="40" fill="#c1272d"/><path d="M30 10 L33.2 19.4 L43 19.4 L35.1 25.2 L38.2 34.6 L30 28.8 L21.8 34.6 L24.9 25.2 L17 19.4 L26.8 19.4 Z" fill="none" stroke="#006233" stroke-width="1.6"/>`);
+}
+
+function thailand() {
+  return svg(`<rect width="60" height="40" fill="#a51931"/><rect y="6.5" width="60" height="6.5" fill="#f4f5f8"/><rect y="13" width="60" height="14" fill="#2d2a4a"/><rect y="27" width="60" height="6.5" fill="#f4f5f8"/>`);
+}
+
+function turkey() {
+  return svg(`<rect width="60" height="40" fill="#e30a17"/><circle cx="24" cy="20" r="9" fill="#ffffff"/><circle cx="27.2" cy="20" r="7.2" fill="#e30a17"/><path d="M36.2 20 L39.4 21.1 L38.2 17.8 L40.8 16.1 L37.4 16.1 L36.2 12.8 L35 16.1 L31.6 16.1 L34.2 17.8 L33 21.1 Z" fill="#ffffff"/>`);
 }
 
 export function flagBackground(country: string | null | undefined) {

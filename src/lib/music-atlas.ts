@@ -43,6 +43,8 @@ export type AtlasPin = {
   youtubeId: string | null;
   rank?: number;
   distanceMi?: number;
+  genre?: string;
+  country?: string;
 };
 
 export let PLACE_SONGS: PlaceSong[] = [];

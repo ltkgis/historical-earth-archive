@@ -50,6 +50,7 @@ import {
   confidenceLabel,
 } from "./Pass4Chrome";
 import { GUIDE_CARDS, MastheadPillRow, guideColor, type GuideMode } from "./GuidePanel";
+import { GENRE_COLORS, MUSIC_GENRES } from "@/lib/music-genres";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
@@ -1581,6 +1582,13 @@ export function ArchiveApp() {
       {guideMode === "songs" && guideStepsOpen && songMapCaption && !artistPopupId && (
         <div className="song-map-caption">{songMapCaption}</div>
       )}
+      {guideMode === "songs" && guideStepsOpen && atlasPins.some((pin) => pin.genre) && (
+        <div className="genre-legend" aria-label="Music genre colors">
+          {MUSIC_GENRES.filter((genre) => atlasPins.some((pin) => pin.genre === genre)).map((genre) => (
+            <span key={genre}><i style={{ background: GENRE_COLORS[genre] }} />{genre}</span>
+          ))}
+        </div>
+      )}
       {guideMode === "songs" && guideStepsOpen && artistPopupId && (() => {
         const artist = atlasPins.find((pin) => pin.id === artistPopupId);
         const catalog = artistPopupId;
@@ -1659,11 +1667,13 @@ export function ArchiveApp() {
           if (!pin) return;
           setSongMapCaption(pin.kind === "birthplace" ? `Artist birthplace: ${pin.place}` : pin.kind === "top10" ? `Top 10 place: ${pin.place || pin.title}` : `Place in song: ${pin.place}`);
           setFocus({ center: [pin.lng, pin.lat], zoom: 6, nonce: Date.now() });
-          if (pin.kind === "birthplace") {
+          if (pin.kind === "birthplace" || pin.kind === "place") {
             setArtistPopupId(pin.id);
-            setArtistFilterId(pin.id);
-            setListeningTab("places");
-            setListeningAtlas((current) => current === "places" ? "birthplaces" : current);
+            if (pin.kind === "birthplace") {
+              setArtistFilterId(pin.id);
+              setListeningTab("places");
+              setListeningAtlas((current) => current === "places" ? "birthplaces" : current);
+            }
           }
         }}
         onMmeSelect={(id) => {

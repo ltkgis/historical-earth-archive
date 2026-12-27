@@ -509,7 +509,7 @@ function MapViewInner({
   mmeFootprints?: GeoJSON.FeatureCollection | null;
   mmeOverlay?: { bucket: string; demBucket: string; mapId: string; minzoom: number; maxzoom: number; opacity: number; bounds: [number, number, number, number]; showRgb: boolean; showDem: boolean; demMinzoom: number; demMaxzoom: number; demOpacity: number } | null;
   onMmeSelect?: (id: string) => void;
-  atlasPins?: { id: string; kind: string; title: string; artist: string; place: string; lat: number; lng: number; rank?: number }[];
+  atlasPins?: { id: string; kind: string; title: string; artist: string; place: string; lat: number; lng: number; rank?: number; genre?: string }[];
   atlasBuffer?: { lat: number; lng: number; miles: number } | null;
   atlasPick?: boolean;
   onAtlasPick?: (lat: number, lng: number) => void;
@@ -1722,13 +1722,16 @@ function MapViewInner({
       type: "FeatureCollection",
       features: pins.map((pin) => ({
         type: "Feature",
-        properties: { id: pin.id, kind: pin.kind, title: pin.title, artist: pin.artist, place: pin.place, rank: pin.rank ?? "" },
+        properties: { id: pin.id, kind: pin.kind, title: pin.title, artist: pin.artist, place: pin.place, rank: pin.rank ?? "", genre: pin.genre ?? "" },
         geometry: { type: "Point", coordinates: [pin.lng, pin.lat] },
       })),
     };
     const pinSource = map.getSource("atlas-pins") as GeoJSONSource | undefined;
     if (pinSource) pinSource.setData(pinData);
-    else {
+    if (pinSource && map.getLayer("atlas-pins")) {
+      map.setPaintProperty("atlas-pins", "circle-color", ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz/Blues", "#2563EB", "Folk/Americana", "#15803D", "Electronic/Dance", "#0891B2", "Classical/Other", "#78716C", "#7C3AED"]]);
+    }
+    else if (!pinSource) {
       map.addSource("atlas-pins", { type: "geojson", data: pinData });
       map.addLayer({
         id: "atlas-pins",
@@ -1736,7 +1739,7 @@ function MapViewInner({
         source: "atlas-pins",
         paint: {
           "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, ["==", ["get", "kind"], "birthplace"], 8, 6],
-          "circle-color": ["match", ["get", "kind"], "birthplace", "#0f766e", "top10", "#b45309", "#7C3AED"],
+          "circle-color": ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz/Blues", "#2563EB", "Folk/Americana", "#15803D", "Electronic/Dance", "#0891B2", "Classical/Other", "#78716C", "#7C3AED"]],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
         },
