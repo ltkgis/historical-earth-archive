@@ -414,6 +414,13 @@ a { color: var(--copper-dark); }
 .dual-range-track::before {
   content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 999px; background: #d7ccb6;
 }
+.timeline-range-fill {
+  position: absolute; top: 8px; height: 6px; border-radius: 999px;
+  background: var(--mode-accent, #C2410C);
+  pointer-events: none; z-index: 1;
+}
+.dual-range-track input[type="range"] { z-index: 2; }
+.timeline-ticks { z-index: 1; }
 .year-readout { font-family: var(--serif); min-width: 140px; }
 .timeline-handle, .panel-collapse, .restore-chip, .phone-bar button {
   border: 1px solid var(--line); background: rgba(255, 255, 255, 0.72); color: var(--ink);

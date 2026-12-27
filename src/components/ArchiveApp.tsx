@@ -2553,6 +2553,14 @@ export function ArchiveApp() {
         {timelineOpen && (
           <div className="dual-range" aria-label="Timeline years">
             <div className="dual-range-track">
+              <i
+                className="timeline-range-fill"
+                aria-hidden="true"
+                style={{
+                  left: `calc(8px + ${(filters.yearStart - 1826) / Math.max(1, NOW - 1826)} * (100% - 16px))`,
+                  width: `calc(${(filters.yearEnd - filters.yearStart) / Math.max(1, NOW - 1826)} * (100% - 16px))`,
+                }}
+              />
               <div className="timeline-ticks" aria-hidden="true">
                 {timelineTicks.map((tick) => (
                   <i
