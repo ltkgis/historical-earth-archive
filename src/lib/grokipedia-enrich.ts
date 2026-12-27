@@ -73,18 +73,21 @@ function titleCandidates(name: string) {
   return [...new Set(variants)];
 }
 
-function stripHtml(html: string) {
+export function stripHtml(html: string) {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#34;/g, '"')
+    .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function leadText(html: string) {
+export function leadText(html: string) {
   const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/i)?.[1];
   const text = stripHtml(html);
   const heading = text.indexOf("Fact-checked");
@@ -142,7 +145,7 @@ function literaryGenreFromLead(lead: string): LiteraryGenre | null {
   return null;
 }
 
-async function fetchPage(title: string) {
+export async function fetchGrokipediaPage(title: string) {
   const response = await fetch(grokipediaPage(title), {
     headers: { Accept: "text/html", "User-Agent": USER_AGENT },
     cache: "no-store",
@@ -158,7 +161,7 @@ export async function enrichFromGrokipedia(name: string, kind: "artist" | "autho
   let html: string | null = null;
   let used = name;
   for (const candidate of titleCandidates(name)) {
-    html = await fetchPage(candidate).catch(() => null);
+    html = await fetchGrokipediaPage(candidate).catch(() => null);
     if (html && !/page not found|no article/i.test(html.slice(0, 1500))) {
       used = candidate;
       break;

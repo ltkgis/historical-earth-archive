@@ -20,11 +20,6 @@ async function getJson(url: string) {
   return response.json();
 }
 
-async function wikiSummary(title: string) {
-  const data = await getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-  if (!data || data.type === "disambiguation") return "";
-  return String(data.extract ?? "").slice(0, 900);
-}
 
 async function geocode(name: string) {
   if (!name) return null;
@@ -40,8 +35,10 @@ export async function loadSongContext(title: string, artist: string): Promise<So
   const key = `${title}|${artist}`.toLowerCase();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 12 * 60 * 60_000) return hit.data;
-  const songSummary = (await wikiSummary(`${title} (${artist} song)`)) || (await wikiSummary(title));
-  const artistSummary = await wikiSummary(artist);
+  const { loadSongNotes } = await import("@/lib/song-notes");
+  const notes = await loadSongNotes(title, artist, null);
+  const songSummary = notes.song?.paragraphs.join(" ") ?? "";
+  const artistSummary = notes.artistBio?.paragraphs.join(" ") ?? "";
   let hometown = "";
   let hometownKind: SongContext["hometownKind"] = "";
   try {
@@ -71,8 +68,8 @@ export async function loadSongContext(title: string, artist: string): Promise<So
   const data: SongContext = {
     title,
     artist,
-    songSummary: songSummary || "No public song history was found for this title.",
-    artistSummary: artistSummary || "No public artist biography was found.",
+    songSummary: songSummary || "No Grokipedia entry found",
+    artistSummary: artistSummary || "No Grokipedia entry found",
     hometown,
     hometownKind,
     hometownLat: point?.lat ?? null,

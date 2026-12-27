@@ -17,15 +17,19 @@ function monogram(name: string) {
 
 function DirectorPortrait({ director }: { director: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [credit, setCredit] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setUrl(null);
+    setCredit(null);
     setFailed(false);
     fetch(`/api/artist-portrait?artist=${encodeURIComponent(director)}`)
       .then((res) => res.json())
       .then((data) => {
-        if (!cancelled) setUrl(typeof data?.url === "string" ? data.url : null);
+        if (cancelled) return;
+        setUrl(typeof data?.url === "string" ? data.url : null);
+        setCredit(typeof data?.credit === "string" ? data.credit : null);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -33,9 +37,9 @@ function DirectorPortrait({ director }: { director: string }) {
     return () => { cancelled = true; };
   }, [director]);
   return (
-    <span className="artist-portrait" aria-hidden="true">
+    <span className="artist-portrait" title={credit || undefined}>
       {monogram(director)}
-      {url && !failed ? <img src={url} alt="" onError={() => setFailed(true)} /> : null}
+      {url && !failed ? <img src={url} alt={credit || ""} onError={() => setFailed(true)} /> : null}
     </span>
   );
 }

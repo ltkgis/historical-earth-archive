@@ -107,37 +107,10 @@ function assignStops(chapters: { title: string; excerpt: string }[], stops: { na
   });
 }
 
-async function wikiPhoto(place: string, lat: number, lng: number): Promise<BookPhoto | null> {
-  const queries = [place, place.split(",")[0]?.trim()].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
-  for (const query of queries) {
-    try {
-      const response = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query)}`, {
-        headers: { "User-Agent": AUTHORS, Accept: "application/json" },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) continue;
-      const data = await response.json() as { thumbnail?: { source?: string }; title?: string; description?: string };
-      const url = data.thumbnail?.source;
-      if (!url) continue;
-      return {
-        url,
-        caption: data.title || place,
-        alt: data.description || place,
-        lat,
-        lng,
-        keep: true,
-      };
-    } catch {
-      // Try the shorter place name next.
-    }
-  }
-  return null;
-}
-
 export async function loadBookReader(item: MediaItem): Promise<BookReader> {
   const stops = storyStops(item);
   const sourceUrl = item.gutenberg_url || item.source_url;
-  const photos = (await Promise.all(stops.map((stop) => wikiPhoto(stop.name, stop.lat, stop.lng)))).filter((photo): photo is BookPhoto => Boolean(photo));
+  const photos: BookPhoto[] = [];
   const id = gutenbergId(sourceUrl);
   if (!id) {
     return {
