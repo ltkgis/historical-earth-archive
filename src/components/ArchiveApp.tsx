@@ -295,6 +295,8 @@ export function ArchiveApp() {
   const [drawingRoute, setDrawingRoute] = useState(false);
   const [routePlayback, setRoutePlayback] = useState<{ id: string; progress: number } | null>(null);
   const [guideOpen, setGuideOpen] = useState(true);
+  const [studyOpen, setStudyOpen] = useState(true);
+  const [funOpen, setFunOpen] = useState(true);
   const [hideGuide, setHideGuide] = useState(false);
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
   const [guideStepsOpen, setGuideStepsOpen] = useState(false);
@@ -432,6 +434,8 @@ export function ArchiveApp() {
     const hide = window.localStorage.getItem("hea-guide-hide") === "1";
     setHideGuide(hide);
     setGuideOpen(!hide);
+    setStudyOpen(!hide);
+    setFunOpen(!hide);
   }, []);
 
   useEffect(() => {
@@ -1445,7 +1449,7 @@ export function ArchiveApp() {
   }
 
   return (
-    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open guide-launcher" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1629,26 +1633,21 @@ export function ArchiveApp() {
 
       {!cleanMap && (
         <GuidePanel
-          open={guideOpen}
+          studyOpen={studyOpen}
+          funOpen={funOpen}
           mode={guideMode}
           hideOnStartup={hideGuide}
-          onToggle={() => {
-            setGuideOpen((value) => {
-              const next = !value;
-              if (next && guideMode && guideMode !== "all") setGuideStepsOpen(true);
-              return next;
-            });
-          }}
-          onAllModes={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); }}
-          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
+          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); setStudyOpen(false); setFunOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onHideOnStartup={(value) => {
             setHideGuide(value);
             window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
-            if (value) setGuideOpen(false);
+            if (value) { setGuideOpen(false); setStudyOpen(false); setFunOpen(false); }
           }}
           onChoose={(mode) => {
             setGuideMode(mode);
-            setGuideOpen(true);
+            setGuideOpen(false);
+            setStudyOpen(false);
+            setFunOpen(false);
             setGuideStepsOpen(true);
             setGuidePreview(null);
             setUploadStep(1);
@@ -2017,9 +2016,13 @@ export function ArchiveApp() {
       )}
 
       <div className={`toolbar masthead ${toolbarCollapsed ? "is-collapsed" : ""}`}>
-        <div className="masthead-title">
-          <h1>Historical Earth Archive</h1>
-          <p>From Street Corners to Deep Sky</p>
+        <div className="masthead-title masthead-paths">
+          <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
+          <div>
+            <h1>Historical Earth Archive</h1>
+            <p>From Street Corners to Deep Sky</p>
+          </div>
+          <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
         </div>
         <div className="masthead-worlds">
           <div className="world-switcher" role="group" aria-label="World switcher">
@@ -2215,7 +2218,7 @@ export function ArchiveApp() {
 
       <div className="phone-bar">
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
-        <button type="button" onClick={() => { setGuideOpen((value) => !value); if (guideMode && guideMode !== "all") setGuideStepsOpen(true); }}>Guide</button>
+        <button type="button" onClick={() => { const next = !(studyOpen || funOpen); setStudyOpen(next); setFunOpen(next); setGuideOpen(next); if (guideMode && guideMode !== "all") setGuideStepsOpen(true); }}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); setGuideOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen && !filtersCollapsed ? "active" : ""} onClick={() => {
@@ -2234,6 +2237,10 @@ export function ArchiveApp() {
           <button key={option.id} type="button" data-world={option.id} className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.id === "sky" ? "Sky" : option.label}</button>
         ))}
         <button type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
+      </div>
+      <div className="phone-path-bar" role="group" aria-label="Study Maps or Have Fun">
+        <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
+        <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
       </div>
       {moreWorldsOpen && phone && (
         <div className="phone-sheet more-worlds-sheet">
