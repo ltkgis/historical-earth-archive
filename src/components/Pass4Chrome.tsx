@@ -24,6 +24,7 @@ export type NowPlaying = {
   videoId: string | null;
   start: number;
   title: string;
+  rank?: number | null;
   spotifyUrl: string | null;
   cues: { at: number; end?: number; label: string; lat: number; lng: number }[];
 };
@@ -153,7 +154,7 @@ export const SongPlayer = memo(forwardRef<SongPlayerHandle, {
       data-time={playhead.toFixed(1)}
     >
       <div className="song-miniplayer-bar">
-        <strong>{track.title}</strong>
+        <strong>{track.rank ? <span className="song-rank">#{track.rank}</span> : null}{track.title}</strong>
         <button type="button" onClick={() => setMinimized((value) => !value)}>{minimized ? "Expand" : "Minimize"}</button>
         <button type="button" onClick={onClose}>Close</button>
       </div>

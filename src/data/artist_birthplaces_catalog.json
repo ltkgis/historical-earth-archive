@@ -1916,7 +1916,7 @@
       "bio": "Zach Bryan is an American singer-songwriter born in Yokosuka, Japan, in 1996 and raised in Oologah, Oklahoma.",
       "youtubeId": null,
       "youtubeSearchQuery": "Something in the Orange Zach Bryan",
-      "coordinateNote": "Wikipedia says born in Yokosuka; Wikidata lists Okinawa Prefecture. Oologah is his hometown, not his birthplace."
+      "coordinateNote": "Grokipedia says born in Yokosuka; Wikidata lists Okinawa Prefecture. Oologah is his hometown, not his birthplace."
     },
     {
       "id": "buck-owens",
@@ -2347,7 +2347,7 @@
       "bio": "Ali Farka Touré was a Malian singer and guitarist born in 1939 in the village of Kanau, on the Niger River.",
       "youtubeId": null,
       "youtubeSearchQuery": "Ai Du Ali Farka Touré",
-      "coordinateNote": "Kanau itself was not found in Wikidata, Nominatim, or OpenStreetMap. The pin is Timbuktu, the place Wikidata records, about 65 km from Kanau according to the French Wikipedia account. Treat this pin as regional, not the village."
+      "coordinateNote": "Kanau itself was not found in Wikidata, Nominatim, or OpenStreetMap. The pin is Timbuktu, the place Wikidata records, about 65 km from Kanau according to the French Grokipedia account. Treat this pin as regional, not the village."
     },
     {
       "id": "cesaria-evora",

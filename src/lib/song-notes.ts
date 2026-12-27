@@ -1,3 +1,5 @@
+import { grokipediaPage } from "@/lib/grokipedia";
+
 export type SongNotesSection = {
   pageTitle: string;
   url: string;
@@ -103,7 +105,7 @@ async function extractPage(pageTitle: string, paragraphCount: number): Promise<S
   const title = page.title || pageTitle;
   return {
     pageTitle: title,
-    url: `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`,
+    url: grokipediaPage(title),
     paragraphs,
   };
 }

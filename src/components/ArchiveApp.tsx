@@ -49,7 +49,7 @@ import {
   TourPlayer,
   confidenceLabel,
 } from "./Pass4Chrome";
-import { GUIDE_CARDS, GuidePanel, MastheadPillRow, guideColor, type GuideMode } from "./GuidePanel";
+import { GUIDE_CARDS, MastheadPillRow, guideColor, type GuideMode } from "./GuidePanel";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
@@ -218,7 +218,6 @@ export function ArchiveApp() {
   const [toolbarMenu, setToolbarMenu] = useState<string | null>(null);
   const [listeningTab, setListeningTab] = useState<"silent" | "boomer" | "genx" | "millennial" | "places" | "top10" | null>(null);
   const [listeningAtlas, setListeningAtlas] = useState<"places" | "birthplaces" | "both">("places");
-  const moreWorldsRef = useRef<HTMLButtonElement>(null);
   const closeToolbarMenu = useCallback(() => setToolbarMenu(null), []);
   const closeMoreWorlds = useCallback(() => setMoreWorldsOpen(false), []);
   const [detailTab, setDetailTab] = useState<"info" | "walkthrough" | "grok">("info");
@@ -304,6 +303,7 @@ export function ArchiveApp() {
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
   const [guideStepsOpen, setGuideStepsOpen] = useState(false);
   const [birthYear, setBirthYear] = useState(1968);
+  const [listeningMapOpen, setListeningMapOpen] = useState(false);
   const [roadsNote, setRoadsNote] = useState("");
   const [exploreCategory, setExploreCategory] = useState<string | null>(null);
   const [exploreMediaTab, setExploreMediaTab] = useState<"all" | "photo" | "film" | "scan">("all");
@@ -1019,6 +1019,7 @@ export function ArchiveApp() {
   }
 
   function closeGuideToMap() {
+    if (guideMode === "worlds" && world !== "earth") switchWorld("earth");
     setGuideMode(null);
     setGuideStepsOpen(false);
     setGuidePreview(null);
@@ -1569,7 +1570,7 @@ export function ArchiveApp() {
     : "";
 
   return (
-    <div className={`app-shell ${dockSide} ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open guide-launcher" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${dockSide} ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${guideMode === "songs" && guideStepsOpen && listeningMapOpen ? "listening-map-open" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open guide-launcher" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -1762,21 +1763,6 @@ export function ArchiveApp() {
         }}
       />
 
-      {!cleanMap && (
-        <GuidePanel
-          studyOpen={studyOpen}
-          funOpen={funOpen}
-          mode={guideMode}
-          hideOnStartup={hideGuide}
-          onAllTools={() => { setGuideMode("all"); setGuideOpen(false); setStudyOpen(false); setFunOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
-          onHideOnStartup={(value) => {
-            setHideGuide(value);
-            window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
-            if (value) { setGuideOpen(false); setStudyOpen(false); setFunOpen(false); }
-          }}
-          onChoose={(mode) => openOrToggleGuideCard(mode)}
-        />
-      )}
       {guideStepsOpen && guideMode === "songs" && !cleanMap && (
         <ListeningRoom
           tabRequest={listeningTab}
@@ -1789,7 +1775,11 @@ export function ArchiveApp() {
           placesSongs={items.filter((item) => item.culture_kind === "song")}
           onPhoneSongView={onPhoneSongView}
           onStopPlayback={() => setNowPlaying(null)}
-          onHome={() => { setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); setArtistPopupId(null); setArtistFilterId(null); setPlayAtlasId(null); }}
+          onMapBrowse={(state) => {
+            setListeningMapOpen(state.open);
+            if (state.open && state.target) setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+          }}
+          onHome={() => { setListeningMapOpen(false); setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); setGuideOpen(true); setSongPins([]); setSongMapCaption(""); setNowPlaying(null); setSelectedId(null); setArtistPopupId(null); setArtistFilterId(null); setPlayAtlasId(null); }}
           player={nowPlaying ? (
             <SongPlayer
               ref={songPlayerRef}
@@ -1827,7 +1817,7 @@ export function ArchiveApp() {
             }
             for (const place of context?.places ?? []) pins.push({ name: place.name, lat: place.lat, lng: place.lng, snippet: "Place reference" });
             setSongPins(pins);
-            if (song.videoId) setNowPlaying({ videoId: song.videoId, start: 0, title: `${song.title} — ${song.artist}`, spotifyUrl: null, cues: song.cues });
+            if (song.videoId) setNowPlaying({ videoId: song.videoId, start: 0, title: `${song.title} — ${song.artist}`, rank: song.rank ?? null, spotifyUrl: null, cues: song.cues });
             const focusPin = pins[0];
             if (focusPin) setFocus({ center: [focusPin.lng, focusPin.lat], zoom: 5.5, nonce: Date.now() });
           }}
@@ -1938,7 +1928,7 @@ export function ArchiveApp() {
         <WorldsExplorer
           world={world}
           phone={phone}
-          onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
+          onBack={() => { if (world !== "earth") switchWorld("earth"); setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onWorld={(next) => { switchWorld(next); setGuidePreview({ kind: "world", id: next }); }}
         />
@@ -2130,19 +2120,6 @@ export function ArchiveApp() {
           <p>From Street Corners to Deep Sky</p>
         </div>
         <div className="masthead-worlds">
-          <div className="world-switcher" role="group" aria-label="World switcher">
-            {PRIMARY_WORLDS.map((option) => (
-              <button key={option.id} type="button" data-world={option.id} title={`Show the ${option.label} map`} className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
-            ))}
-            <div className="more-worlds">
-              <button ref={moreWorldsRef} type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) || moreWorldsOpen ? "active" : ""} aria-expanded={moreWorldsOpen} aria-haspopup="menu" title="Open more worlds, including Mercury, Venus, and the outer planets" onClick={() => setMoreWorldsOpen((value) => !value)}>More Worlds ▾</button>
-              <AnchoredMenu open={moreWorldsOpen && !phone} anchorRef={moreWorldsRef} onClose={closeMoreWorlds} className="more-worlds-menu">
-                {MORE_WORLDS.map((option) => (
-                  <button key={option.id} type="button" className={world === option.id ? "active" : ""} onClick={() => switchWorld(option.id)}>{option.label}</button>
-                ))}
-              </AnchoredMenu>
-            </div>
-          </div>
           <button type="button" className="tools-toggle" title={toolbarCollapsed ? "Show the map tools" : "Hide the map tools"} onClick={() => { setToolbarCollapsed((value) => !value); setToolbarMenu(null); setMoreWorldsOpen(false); }}>
             {toolbarCollapsed ? "Show tools" : "Hide tools"}
           </button>
@@ -2171,6 +2148,7 @@ export function ArchiveApp() {
             )}
             {guideMode && guideMode !== "all" && (
               <button type="button" className="home-map" onClick={() => {
+                if (world !== "earth") switchWorld("earth");
                 setGuideMode(null);
                 setGuideStepsOpen(false);
                 setGuidePreview(null);
@@ -2193,22 +2171,6 @@ export function ArchiveApp() {
               }}>← Home Map</button>
             )}
             <button type="button" title="Hide panels and show a clean map" onClick={enterCleanMap}>Clean Map</button>
-            <button type="button" title="Show or hide the Study Maps and Have Fun cards" className={studyOpen || funOpen ? "active" : ""} onClick={() => {
-              if (phone) {
-                setGuideOpen((value) => !value);
-                setGuideMode(null);
-                setGuideStepsOpen(false);
-                setGuidePreview(null);
-                return;
-              }
-              const next = !(studyOpen || funOpen);
-              setStudyOpen(next);
-              setFunOpen(next);
-              setGuideOpen(next);
-              setGuideMode(null);
-              setGuideStepsOpen(false);
-              setGuidePreview(null);
-            }}>Guide</button>
             <a className="ghost" href="/admin" title="Open the archive admin page">Admin</a>
             {world === "earth" && (
               <ToolbarDropdown
@@ -2342,30 +2304,11 @@ export function ArchiveApp() {
           <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Want to Study Maps?</button>
           <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>♫ Want to Have Fun?</button>
         </div>
-        <div className="path-bar-foot">
-          <button type="button" onClick={() => { setGuideMode("all"); setGuideOpen(false); setStudyOpen(false); setFunOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}>Skip to Full Map</button>
-          <label>
-            <input type="checkbox" checked={hideGuide} onChange={(event) => {
-              const value = event.target.checked;
-              setHideGuide(value);
-              window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
-              if (value) { setGuideOpen(false); setStudyOpen(false); setFunOpen(false); }
-            }} />
-            Don’t show on startup
-          </label>
-        </div>
         </div>
       </div>
 
       <div className="phone-bar">
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
-        <button type="button" onClick={() => {
-          const next = !(studyOpen || funOpen);
-          setStudyOpen(next);
-          setFunOpen(next);
-          setGuideOpen(next);
-          if (next && guideMode && guideMode !== "all") setGuideStepsOpen(false);
-        }}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); setGuideOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen && !filtersCollapsed ? "active" : ""} onClick={() => {
@@ -2386,9 +2329,15 @@ export function ArchiveApp() {
         <button type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
       </div>
       <div className="phone-path-bar" role="group" aria-label="Study Maps or Have Fun">
-        <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Want to Study Maps?</button>
-        <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>♫ Want to Have Fun?</button>
+        <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => !value)}>Want to Study Maps?</button>
+        <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => !value)}>♫ Want to Have Fun?</button>
       </div>
+      {phone && !cleanMap && (studyOpen || funOpen) && !(guideStepsOpen && guideMode && guideMode !== "all") && (
+        <div className="phone-pill-rows">
+          {studyOpen && <MastheadPillRow path="study" activeId={guideStepsOpen ? guideMode : null} open={studyOpen} onChoose={openOrToggleGuideCard} />}
+          {funOpen && <MastheadPillRow path="fun" activeId={guideStepsOpen ? guideMode : null} open={funOpen} onChoose={openOrToggleGuideCard} />}
+        </div>
+      )}
       {moreWorldsOpen && phone && (
         <div className="phone-sheet more-worlds-sheet">
           <div className="chip-row">

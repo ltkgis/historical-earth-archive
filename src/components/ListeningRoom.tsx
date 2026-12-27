@@ -6,6 +6,9 @@ import type { MadeYouSong, MadeYouYear } from "@/lib/songs-that-made-you";
 import type { SongContext } from "@/lib/song-context";
 import type { SongNotes } from "@/lib/song-notes";
 import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, loadMusicAtlas, milesBetween, type AtlasPin } from "@/lib/music-atlas";
+import { originCountry } from "@/lib/artist-origins";
+import { flagBackground } from "@/lib/country-flags";
+import { grokipediaFromWikipediaUrl } from "@/lib/grokipedia";
 import { GrokMark } from "./BrandPills";
 
 type LifeSong = {
@@ -38,6 +41,25 @@ function generationFor(year: number) {
   return "millennial";
 }
 
+function topTenSongs(songs: MadeYouSong[], birthYear: number) {
+  const ranked = songs
+    .filter((song) => song.year === birthYear && song.rank >= 1 && song.rank <= 10)
+    .sort((a, b) => a.rank - b.rank);
+  const unique: MadeYouSong[] = [];
+  const seen = new Set<number>();
+  for (const song of ranked) {
+    if (seen.has(song.rank)) continue;
+    seen.add(song.rank);
+    unique.push(song);
+  }
+  if (unique.length >= 10) return unique.slice(0, 10);
+  return [...songs].sort((a, b) => a.rank - b.rank || a.year - b.year).slice(0, 10);
+}
+
+function countryForArtist(artist: string) {
+  return findBirthplace(artist)?.country || originCountry(artist);
+}
+
 export const ListeningRoom = memo(function ListeningRoom({
   birthYear,
   onBirthYear,
@@ -52,6 +74,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   onBufferClear,
   onPhoneSongView,
   onStopPlayback,
+  onMapBrowse,
   tabRequest = null,
   atlasRequest = null,
   artistFilterId = null,
@@ -64,13 +87,14 @@ export const ListeningRoom = memo(function ListeningRoom({
   player: ReactNode;
   onHome: () => void;
   onPickPlacesSong: (song: MediaItem) => void;
-  onContext: (context: SongContext | null, song: { title: string; artist: string; videoId: string | null; cues: MediaItem["place_cues"] }) => void;
+  onContext: (context: SongContext | null, song: { title: string; artist: string; videoId: string | null; cues: MediaItem["place_cues"]; rank?: number }) => void;
   bufferCenter?: { lat: number; lng: number } | null;
   onAtlasMap?: (state: { pins: AtlasPin[]; buffer: { lat: number; lng: number; miles: number } | null; pickMode: boolean }) => void;
   onAtlasFocus?: (pin: AtlasPin) => void;
   onBufferClear?: () => void;
   onPhoneSongView?: (state: { open: boolean; zone: "video" | "map"; target: { lat: number; lng: number } | null }) => void;
   onStopPlayback?: () => void;
+  onMapBrowse?: (state: { open: boolean; target: { lat: number; lng: number } | null }) => void;
   tabRequest?: (typeof TABS)[number]["id"] | null;
   atlasRequest?: "places" | "birthplaces" | "both" | null;
   artistFilterId?: string | null;
@@ -108,6 +132,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   const manualScroll = useRef(false);
   const [phonePlayer, setPhonePlayer] = useState(false);
   const [songViewOpen, setSongViewOpen] = useState(false);
+  const [mapBrowse, setMapBrowse] = useState(false);
   const [songZone, setSongZone] = useState<"video" | "map">("video");
   const [videoLoading, setVideoLoading] = useState(false);
   const [mapTarget, setMapTarget] = useState<{ lat: number; lng: number } | null>(null);
@@ -134,6 +159,22 @@ export const ListeningRoom = memo(function ListeningRoom({
     setSongViewOpen(false);
     setSongZone("video");
     onStopPlayback?.();
+  }
+  function songMapTarget() {
+    if (!selected) return mapTarget;
+    const birth = findBirthplace(selected.artist);
+    if (birth) return { lat: birth.lat, lng: birth.lng };
+    if (mapTarget) return mapTarget;
+    if (context?.hometownLat != null && context.hometownLng != null) return { lat: context.hometownLat, lng: context.hometownLng };
+    return null;
+  }
+  function openMapBrowse() {
+    setMapBrowse(true);
+    onMapBrowse?.({ open: true, target: songMapTarget() });
+  }
+  function closeMapBrowse() {
+    setMapBrowse(false);
+    onMapBrowse?.({ open: false, target: null });
   }
   function openSongView() {
     setSongZone("video");
@@ -175,7 +216,7 @@ export const ListeningRoom = memo(function ListeningRoom({
     return () => window.clearInterval(timer);
   }, [autoScroll, selected, context, notes, notesLoading]);
 
-  const songs = useMemo(() => yearData?.songs ?? [], [yearData]);
+  const songs = useMemo(() => topTenSongs(yearData?.songs ?? [], birthYear), [yearData, birthYear]);
   const madeYouHref = tab === "places" || tab === "top10"
     ? "https://www.summitinnnm.com/songs-that-made-you.html"
     : `https://www.summitinnnm.com/songs-that-made-you/born-in-${birthYear}.html`;
@@ -202,7 +243,6 @@ export const ListeningRoom = memo(function ListeningRoom({
   }, [lifeSongs]);
 
   useEffect(() => {
-    if (tab !== "places" && tab !== "top10") return;
     let cancelled = false;
     loadMusicAtlas().then(() => {
       if (!cancelled) setAtlasReady(true);
@@ -210,7 +250,7 @@ export const ListeningRoom = memo(function ListeningRoom({
       if (!cancelled) setAtlasReady(false);
     });
     return () => { cancelled = true; };
-  }, [tab]);
+  }, []);
 
   const atlasPins = useMemo(() => {
     const pins: AtlasPin[] = [];
@@ -220,7 +260,7 @@ export const ListeningRoom = memo(function ListeningRoom({
         pins.push({ id: song.id, kind: "place", title: song.title, artist: song.artist, year: song.year, place: song.placeName, lat: song.lat, lng: song.lng, youtubeId: song.youtubeId });
       }
     }
-    if (tab === "places" && (atlasMode === "birthplaces" || atlasMode === "both")) {
+    if ((tab === "places" && (atlasMode === "birthplaces" || atlasMode === "both")) || mapBrowse) {
       for (const artist of ARTIST_BIRTHPLACES) {
         if (genre !== "All" && artist.genre !== genre) continue;
         pins.push({ id: artist.id, kind: "birthplace", title: artist.signatureWork, artist: artist.artist, year: artist.birthYear, place: artist.birthplace, lat: artist.lat, lng: artist.lng, youtubeId: artist.youtubeId });
@@ -239,7 +279,7 @@ export const ListeningRoom = memo(function ListeningRoom({
         .sort((a, b) => (a.distanceMi ?? 0) - (b.distanceMi ?? 0));
     }
     return pins;
-  }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs, atlasReady]);
+  }, [tab, atlasMode, region, genre, bufferCenter, bufferMiles, lifeSongs, atlasReady, mapBrowse]);
 
   const visibleAtlasPins = useMemo((): AtlasPin[] => {
     if (!artistFilterId) return atlasPins;
@@ -279,11 +319,11 @@ export const ListeningRoom = memo(function ListeningRoom({
 
   useEffect(() => {
     onAtlasMapRef.current?.({
-      pins: tab === "places" || tab === "top10" ? atlasPins : [],
+      pins: tab === "places" || tab === "top10" || mapBrowse ? atlasPins : [],
       buffer: bufferCenter && bufferOn ? { ...bufferCenter, miles: bufferMiles } : null,
       pickMode: bufferOn && (tab === "places" || tab === "top10"),
     });
-  }, [atlasPins, bufferCenter, bufferMiles, bufferOn, tab]);
+  }, [atlasPins, bufferCenter, bufferMiles, bufferOn, tab, mapBrowse]);
 
   async function loadNotes(title: string, artist: string, year: number | null) {
     const requestId = notesRequest.current + 1;
@@ -317,13 +357,13 @@ export const ListeningRoom = memo(function ListeningRoom({
     if (contextRequest.current !== requestId) return;
     setSelected((current) => current && current.id === song.id ? { ...current, videoId } : current);
     setVideoLoading(false);
-    onContext(null, { title: song.title, artist: song.artist, videoId, cues: [] });
+    onContext(null, { title: song.title, artist: song.artist, videoId, cues: [], rank: song.rank });
     const res = await fetch(`/api/song-context?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`);
     const data = await res.json();
     if (contextRequest.current !== requestId) return;
     if (data.songSummary) {
       setContext(data);
-      onContext(data, { title: song.title, artist: song.artist, videoId, cues: [] });
+      onContext(data, { title: song.title, artist: song.artist, videoId, cues: [], rank: song.rank });
     }
     if (data?.hometownLat != null && data?.hometownLng != null) {
       setMapTarget({ lat: data.hometownLat, lng: data.hometownLng });
@@ -380,7 +420,7 @@ export const ListeningRoom = memo(function ListeningRoom({
     }
     setSelected((current) => current && current.id === pin.id ? { ...current, videoId } : current);
     setVideoLoading(false);
-    onContext(null, { title: pin.title, artist: pin.artist, videoId, cues: [] });
+    onContext(null, { title: pin.title, artist: pin.artist, videoId, cues: [], rank: pin.rank });
   }
 
   useEffect(() => {
@@ -436,7 +476,10 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   return (
-    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"}`} aria-label="Songs That Made You Listening Room">
+    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"} ${mapBrowse ? "map-browse" : ""}`} aria-label="Songs That Made You Listening Room">
+      {mapBrowse && !phonePlayer && (
+        <button type="button" className="back-to-video" onClick={closeMapBrowse}>← Back to Video & Info</button>
+      )}
       {phonePlayer && songViewOpen && selected ? (
         <div className="song-phone-view">
           <header className="song-phone-head">
@@ -469,7 +512,7 @@ export const ListeningRoom = memo(function ListeningRoom({
             </div>
           </div>
           <div className="song-phone-notes">
-            <h3>{selected.title}</h3>
+            <h3>{selected.rank ? <span className="song-rank">#{selected.rank}</span> : null}{selected.title}</h3>
             <p className="help">{selected.artist}{selected.year ? ` · ${selected.year}` : ""}</p>
             <div className="song-phone-actions">
               <a href={`https://genius.com/search?q=${encodeURIComponent(`${selected.title} ${selected.artist}`)}`} target="_blank" rel="noreferrer">Read Full Lyrics (Genius)</a>
@@ -487,13 +530,13 @@ export const ListeningRoom = memo(function ListeningRoom({
                   <h3>About the Song</h3>
                   {notes?.song?.paragraphs.length
                     ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
-                    : <p>No Wikipedia song history was found for this title.</p>}
+                    : <p>No Grokipedia song history was found for this title.</p>}
                 </section>
                 <section className="song-note-block">
                   <h3>About the Artist</h3>
                   {notes?.artistBio?.paragraphs.length
                     ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
-                    : <p>No Wikipedia artist biography was found.</p>}
+                    : <p>No Grokipedia artist biography was found.</p>}
                 </section>
               </>
             )}
@@ -511,7 +554,26 @@ export const ListeningRoom = memo(function ListeningRoom({
           </p>
           <h2>Listening Room</h2>
         </div>
-        <span className="listening-head-spacer" aria-hidden="true" />
+        <div className="listening-head-actions">
+          {!phonePlayer && (
+            <button type="button" className="view-full-map" onClick={openMapBrowse}>View Full Map</button>
+          )}
+          <label className="birth-year-hero">
+            <span>Birth Year</span>
+            <input
+              type="number"
+              min={1928}
+              max={1996}
+              value={birthYear}
+              aria-label="Birth Year"
+              onChange={(event) => {
+                const year = Math.min(1996, Math.max(1928, Number(event.target.value) || 1928));
+                onBirthYear(year);
+                setTab(generationFor(year));
+              }}
+            />
+          </label>
+        </div>
       </div>
       <div className="listening-picker">
         <div className="listening-picker-controls">
@@ -529,20 +591,6 @@ export const ListeningRoom = memo(function ListeningRoom({
             {entry.label}
           </button>
         ))}
-        <label>
-          Birth year
-          <input
-            type="number"
-            min={1928}
-            max={1996}
-            value={birthYear}
-            onChange={(event) => {
-              const year = Math.min(1996, Math.max(1928, Number(event.target.value) || 1928));
-              onBirthYear(year);
-              setTab(generationFor(year));
-            }}
-          />
-        </label>
       </div>
       {tab === "places" && (
         <div className="atlas-panel">
@@ -658,14 +706,26 @@ export const ListeningRoom = memo(function ListeningRoom({
             </ul>
           ) : (
             <ul className="listening-playlist">
-              {songs.map((song) => (
+              {songs.map((song) => {
+                const country = countryForArtist(song.artist);
+                const flag = flagBackground(country);
+                return (
                 <li key={song.id}>
-                  <button type="button" className={selected?.id === song.id ? "active" : ""} onClick={() => void pickSong(song)}>
-                    <strong>{song.title}</strong>
-                    <span>{song.artist} · {song.year} · #{song.rank}</span>
+                  <button
+                    type="button"
+                    className={`song-card ${selected?.id === song.id ? "active" : ""}`}
+                    onClick={() => void pickSong(song)}
+                    style={flag ? { ["--song-flag" as string]: `url("${flag}")` } : undefined}
+                  >
+                    <span className="song-rank">#{song.rank}</span>
+                    <span className="song-card-copy">
+                      <strong>{song.title}</strong>
+                      <span>{song.artist} · {song.year}</span>
+                    </span>
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
@@ -702,6 +762,9 @@ export const ListeningRoom = memo(function ListeningRoom({
                 if (entry) addLifeSong(entry);
               }}>+ Add to My Top 10</button>
             )}
+            {!phonePlayer && selected && (
+              <button type="button" className="show-on-map" onClick={openMapBrowse}>Show on Map</button>
+            )}
           </div>
           <p className="help">
             YouTube’s CC button shows official captions when the video provides them. Full lyrics are not stored here.
@@ -721,17 +784,17 @@ export const ListeningRoom = memo(function ListeningRoom({
               <>
                 <section className="song-note-block">
                   <h3>About the Song</h3>
-                  <p className="help">{selected.title}{selected.year ? ` · ${selected.year}` : ""}{notes?.song?.url ? <> · <a href={notes.song.url} target="_blank" rel="noreferrer">Wikipedia</a></> : null}</p>
+                  <p className="help">{selected.title}{selected.year ? ` · ${selected.year}` : ""}{notes?.song?.url ? <> · <a href={grokipediaFromWikipediaUrl(notes.song.url)} target="_blank" rel="noreferrer">Grokipedia</a></> : null}</p>
                   {notes?.song?.paragraphs.length
                     ? notes.song.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
-                    : <p>No Wikipedia song history was found for this title.</p>}
+                    : <p>No Grokipedia song history was found for this title.</p>}
                 </section>
                 <section className="song-note-block">
                   <h3>About the Artist</h3>
-                  <p className="help">{selected.artist || "Artist unknown"}{notes?.artistBio?.url ? <> · <a href={notes.artistBio.url} target="_blank" rel="noreferrer">Wikipedia</a></> : null}</p>
+                  <p className="help">{selected.artist || "Artist unknown"}{notes?.artistBio?.url ? <> · <a href={grokipediaFromWikipediaUrl(notes.artistBio.url)} target="_blank" rel="noreferrer">Grokipedia</a></> : null}</p>
                   {notes?.artistBio?.paragraphs.length
                     ? notes.artistBio.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)
-                    : <p>No Wikipedia artist biography was found.</p>}
+                    : <p>No Grokipedia artist biography was found.</p>}
                 </section>
               </>
             )}

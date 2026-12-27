@@ -457,7 +457,7 @@ const SONGS: SeedRow[] = [
 
 const SCREENS: SeedRow[] = [
   screen("screen-bugs-albuquerque", "Bugs Bunny — left turn at Albuquerque", 1953, 35.0844, -106.6504, "Albuquerque, NM", "https://www.youtube.com/watch?v=6KlHNCZ1tvU", "6KlHNCZ1tvU", 953, "Official TCM compilation. The Albuquerque gag is in Bully for Bugs, about 15:53."),
-  screen("screen-route-66-tv", "Route 66 TV series", 1960, 41.8781, -87.6298, "Chicago, IL", "https://en.wikipedia.org/wiki/Route_66_(TV_series)", "", 0, "Setting and filming route from Chicago toward the Southwest. No unofficial clip is embedded."),
+  screen("screen-route-66-tv", "Route 66 TV series", 1960, 41.8781, -87.6298, "Chicago, IL", "https://grokipedia.com/page/Route_66_(TV_series)", "", 0, "Setting and filming route from Chicago toward the Southwest. No unofficial clip is embedded."),
   screen("screen-andy-griffith", "The Andy Griffith Show — Mount Airy", 1960, 36.4993, -80.6073, "Mount Airy, NC", "https://www.youtube.com/@TheAndyGriffithShowTV", "", 0, "Mayberry is fictional; Mount Airy is Andy Griffith's hometown and the town's public stand-in. Official channel linked."),
   screen("screen-cheers", "Cheers — Boston", 1982, 42.3554, -71.0617, "Boston, MA", "https://www.youtube.com/watch?v=aGCoa_bKZ4o", "aGCoa_bKZ4o", 0, "Official Paramount Plus clip. Setting pin is the Beacon Hill bar exterior area."),
   screen("screen-breaking-bad", "Breaking Bad — Albuquerque", 2008, 35.0844, -106.6504, "Albuquerque, NM", "https://www.youtube.com/watch?v=VaOt6tXyf2Y", "VaOt6tXyf2Y", 0, "Official Breaking Bad & Beyond trailer. Filming city pin."),

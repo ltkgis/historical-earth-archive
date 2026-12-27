@@ -78,7 +78,7 @@ export async function loadSongContext(title: string, artist: string): Promise<So
     hometownLat: point?.lat ?? null,
     hometownLng: point?.lng ?? null,
     places,
-    credit: "Wikipedia, MusicBrainz, and OpenStreetMap",
+    credit: "Grokipedia, MusicBrainz, and OpenStreetMap",
   };
   if (hometown) cache.set(key, { at: Date.now(), data });
   return data;
