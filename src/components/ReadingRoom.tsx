@@ -4,10 +4,38 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { flagBackground } from "@/lib/country-flags";
 import { grokipediaPage, grokipediaSearch } from "@/lib/grokipedia";
 import { LITERARY_GENRE_COLORS, literaryGenreColor, literaryGenreShort, type LiteraryGenre } from "@/lib/literary-genres";
-import { AUTHOR_BIRTHPLACES, PLACES_IN_BOOKS, isPublicDomainBook, topTenBooks, type MadeYouBook } from "@/lib/books-that-made-you";
+import { AUTHOR_BIRTHPLACES, PLACES_IN_BOOKS, isPublicDomainBook, publicDomainShelf, topTenBooks, type MadeYouBook } from "@/lib/books-that-made-you";
 import type { AtlasPin } from "@/lib/music-atlas";
 
 type BookTab = "top" | "places" | "authors" | "gutenberg";
+
+function BookCover({ title, author }: { title: string; author: string }) {
+  const [cover, setCover] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setCover(null);
+    setFailed(false);
+    void fetch(`/api/book-cover?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setCover(typeof data.coverUrl === "string" ? data.coverUrl : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [title, author]);
+  return (
+    <div className="book-cover" aria-hidden="true">
+      {cover && !failed ? <img src={cover} alt="" onError={() => setFailed(true)} /> : <span>{title.slice(0, 1)}</span>}
+    </div>
+  );
+}
+
+function openLibraryUrl(title: string, author: string) {
+  return `https://openlibrary.org/search?q=${encodeURIComponent(`${title} ${author}`)}`;
+}
 
 export const ReadingRoom = memo(function ReadingRoom({
   birthYear,
@@ -20,7 +48,7 @@ export const ReadingRoom = memo(function ReadingRoom({
   birthYear: number;
   onBirthYear: (year: number) => void;
   onHome: () => void;
-  onMadeYouMode: (mode: "songs" | "books") => void;
+  onMadeYouMode: (mode: "songs" | "books" | "movies") => void;
   onAtlasMap?: (state: { pins: AtlasPin[]; buffer: null; pickMode: boolean }) => void;
   onMapBrowse?: (state: { open: boolean; target: { lat: number; lng: number } | null }) => void;
 }) {
@@ -31,7 +59,7 @@ export const ReadingRoom = memo(function ReadingRoom({
   const [readerText, setReaderText] = useState("");
   const [readerOpen, setReaderOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [results, setResults] = useState<{ id: number; title: string; authors: string[] }[]>([]);
+  const [results, setResults] = useState<{ id: number; title: string; authors: string[] }[]>(() => publicDomainShelf());
   const [enrichment, setEnrichment] = useState<Record<string, { country: string | null; literaryGenre: string | null }>>({});
 
   useEffect(() => {
@@ -133,9 +161,10 @@ export const ReadingRoom = memo(function ReadingRoom({
           <div className="listening-head-title">
             <p>Books That Made You · 1928–1996</p>
             <h2>The Reading Room</h2>
-            <div className="made-you-switch" role="group" aria-label="Listening Room or Reading Room">
+            <div className="made-you-switch" role="group" aria-label="Listening Room, Reading Room, or Viewing Room">
               <button type="button" onClick={() => onMadeYouMode("songs")}>The Listening Room</button>
               <button type="button" className="on" onClick={() => onMadeYouMode("books")}>The Reading Room</button>
+              <button type="button" onClick={() => onMadeYouMode("movies")}>The Viewing Room</button>
             </div>
           </div>
           <div className="listening-head-actions">
@@ -159,7 +188,7 @@ export const ReadingRoom = memo(function ReadingRoom({
               <button type="button" className={tab === "top" ? "on" : ""} onClick={() => setTab("top")}>Top 10 Books</button>
               <button type="button" className={tab === "places" ? "on" : ""} onClick={() => setTab("places")}>Places in Books</button>
               <button type="button" className={tab === "authors" ? "on" : ""} onClick={() => setTab("authors")}>Author Birthplaces</button>
-              <button type="button" className={tab === "gutenberg" ? "on" : ""} onClick={() => setTab("gutenberg")}>Project Gutenberg</button>
+              <button type="button" className={tab === "gutenberg" ? "on" : ""} onClick={() => { setTab("gutenberg"); setResults(publicDomainShelf()); }}>Project Gutenberg</button>
             </div>
             {atlas && (
               <div className="atlas-panel-head">
@@ -173,7 +202,7 @@ export const ReadingRoom = memo(function ReadingRoom({
                 void fetch(`/api/gutenberg?search=${encodeURIComponent(search)}`).then((res) => res.json()).then((data) => setResults(data.results ?? []));
               }}>
                 <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search 75,000+ free Gutenberg books" aria-label="Search Project Gutenberg" />
-                <button type="submit">Search</button>
+                <button type="submit" className="gutenberg-search-button">Search</button>
               </form>
             )}
           </div>
@@ -230,14 +259,14 @@ export const ReadingRoom = memo(function ReadingRoom({
               </ul>
             )}
             {tab === "gutenberg" && (
-              <ul className="listening-playlist atlas-list atlas-cards">
+              <ul className="listening-playlist atlas-list atlas-cards gutenberg-shelf">
                 {results.map((book) => (
                   <li key={book.id}>
                     <button type="button" className="atlas-card" onClick={() => void openReader(book.id)}>
-                      <span className="genre-badge">Free</span>
+                      <BookCover title={book.title} author={book.authors[0] || "Project Gutenberg"} />
                       <span className="atlas-card-copy">
                         <strong>{book.title}</strong>
-                        <span>{book.authors.join(", ") || "Project Gutenberg"}</span>
+                        <span>{book.authors.join(", ") || "Project Gutenberg"} · Free classic</span>
                       </span>
                     </button>
                   </li>
@@ -247,18 +276,20 @@ export const ReadingRoom = memo(function ReadingRoom({
           </div>
         </div>
       </div>
-      {!atlas && selected && (
+      {!atlas && tab !== "gutenberg" && selected && (
         <div className="listening-stage">
           <div className="listening-player-col">
             <div className="book-showcase" style={{ ["--genre" as string]: literaryGenreColor(selected.genre) }}>
+              <BookCover title={selected.title} author={selected.author} />
               <p className="book-rank">#{selected.rank}</p>
               <h3>{selected.title}</h3>
               <p>{selected.author} · {selected.year}</p>
               <p className="help">{selected.setting}</p>
+              <p>{selected.story}</p>
               {isPublicDomainBook(selected) && selected.gutenbergId ? (
                 <button type="button" className="primary" onClick={() => void openReader(selected.gutenbergId!)}>Read Free (Project Gutenberg)</button>
               ) : (
-                <p className="help">This title is still in copyright, so the free reader stays closed.</p>
+                <a className="open-library-link" href={openLibraryUrl(selected.title, selected.author)} target="_blank" rel="noreferrer">Open Library Preview / Borrow</a>
               )}
             </div>
           </div>
@@ -272,6 +303,7 @@ export const ReadingRoom = memo(function ReadingRoom({
               <section className="song-note-block">
                 <h3>About the Book</h3>
                 <p>{selected.story}</p>
+                <p className="help">{selected.author} wrote this in {selected.year}. The setting is {selected.setting}.</p>
               </section>
               <section className="song-note-block">
                 <h3>Setting</h3>

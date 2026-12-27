@@ -1,5 +1,6 @@
 import { ensureDb } from "@/lib/db";
 import { insertPendingItem, saveUpload, saveVideoUpload } from "@/lib/contribute";
+import { getItem } from "@/lib/items";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,8 @@ export async function POST(request: Request) {
       },
       imageUrl,
     );
-    return Response.json({ ok: true, id, moderation_status: "pending" });
+    const item = await getItem(id);
+    return Response.json({ ok: true, id, moderation_status: "pending", item });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not save contribution";
     return Response.json({ error: message }, { status: 400 });

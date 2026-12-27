@@ -103,8 +103,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   artistFilterId?: string | null;
   playAtlasId?: string | null;
   onClearArtistFilter?: () => void;
-  madeYouMode?: "songs" | "books";
-  onMadeYouMode?: (mode: "songs" | "books") => void;
+  madeYouMode?: "songs" | "books" | "movies";
+  onMadeYouMode?: (mode: "songs" | "books" | "movies") => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(generationFor(birthYear));
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
@@ -595,9 +595,10 @@ export const ListeningRoom = memo(function ListeningRoom({
           </p>
           <h2>The Listening Room</h2>
           {onMadeYouMode && (
-            <div className="made-you-switch" role="group" aria-label="Listening Room or Reading Room">
+            <div className="made-you-switch" role="group" aria-label="Listening Room, Reading Room, or Viewing Room">
               <button type="button" className={madeYouMode === "songs" ? "on" : ""} onClick={() => onMadeYouMode("songs")}>The Listening Room</button>
               <button type="button" className={madeYouMode === "books" ? "on" : ""} onClick={() => onMadeYouMode("books")}>The Reading Room</button>
+              <button type="button" className={madeYouMode === "movies" ? "on" : ""} onClick={() => onMadeYouMode("movies")}>The Viewing Room</button>
             </div>
           )}
         </div>

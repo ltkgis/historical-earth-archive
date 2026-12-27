@@ -151,7 +151,7 @@ async function fetchPage(title: string) {
   return response.text();
 }
 
-export async function enrichFromGrokipedia(name: string, kind: "artist" | "author" = "artist"): Promise<GrokipediaEnrichment> {
+export async function enrichFromGrokipedia(name: string, kind: "artist" | "author" | "director" = "artist"): Promise<GrokipediaEnrichment> {
   const key = `${kind}:${genreKey(name)}`;
   const cached = cache.get(key);
   if (cached) return cached;

@@ -57,6 +57,9 @@ import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
 import { ArtistBirthplacePopup, ListeningRoom } from "./ListeningRoom";
 import { ReadingRoom } from "./ReadingRoom";
+import { ViewingRoom } from "./ViewingRoom";
+import { FILM_GENRE_COLORS } from "@/lib/film-genres";
+import { exportPosterCard } from "@/lib/poster-card";
 import { OrthomosaicPanel } from "./OrthomosaicPanel";
 import type { MmeMap, MmeReviewGate } from "@/lib/mme-types";
 import { ExplorePanel } from "./ExplorePanel";
@@ -306,7 +309,19 @@ export function ArchiveApp() {
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
   const [guideStepsOpen, setGuideStepsOpen] = useState(false);
   const [birthYear, setBirthYear] = useState(1968);
-  const [madeYouMode, setMadeYouMode] = useState<"songs" | "books">("songs");
+  const [madeYouMode, setMadeYouMode] = useState<"songs" | "books" | "movies">("songs");
+  const studioSnapshot = useRef<{
+    basemap: Basemap;
+    droneOn: boolean;
+    eventsOn: boolean;
+    timelineOpen: boolean;
+    nlcdEnabled: boolean;
+    lidarOn: boolean;
+    htmcOn: boolean;
+    ohmOn: boolean;
+    mmeOn: boolean;
+    vectorOn: import("@/lib/vector-layers").VectorLayerId[];
+  } | null>(null);
   const [listeningMapOpen, setListeningMapOpen] = useState(false);
   const [roadsNote, setRoadsNote] = useState("");
   const [exploreCategory, setExploreCategory] = useState<string | null>(null);
@@ -372,6 +387,8 @@ export function ArchiveApp() {
   const [studioSavedId, setStudioSavedId] = useState<string | null>(null);
   const [studioMessage, setStudioMessage] = useState("");
   const [uploadPlaced, setUploadPlaced] = useState<{ lat: string; lon: string } | null>(null);
+  const [uploadDraft, setUploadDraft] = useState<{ title: string; category: string; kind: string; previewUrl: string | null; lat: string; lon: string }>({ title: "", category: "", kind: "photo", previewUrl: null, lat: "", lon: "" });
+  const [uploadBanner, setUploadBanner] = useState("");
   const [uploadStops, setUploadStops] = useState<import("./VerifyPlaces").DraftPlace[]>([]);
   const [contributorMaps, setContributorMaps] = useState<{ id: string; title: string; contributor_name: string }[]>([]);
 
@@ -588,6 +605,38 @@ export function ArchiveApp() {
   }, [droneOn, dronePoints]);
 
   useEffect(() => {
+    const studioOpen = guideMode === "studio" && guideStepsOpen;
+    if (studioOpen && !studioSnapshot.current) {
+      studioSnapshot.current = { basemap, droneOn, eventsOn, timelineOpen, nlcdEnabled, lidarOn, htmcOn, ohmOn, mmeOn, vectorOn };
+      setBasemap("political");
+      setTimelineOpen(false);
+      setDroneOn(false);
+      setEventsOn(false);
+      setNlcdEnabled(false);
+      setLidarOn(false);
+      setHtmcOn(false);
+      setOhmOn(false);
+      setMmeOn(false);
+      setVectorOn([]);
+      return;
+    }
+    if (!studioOpen && studioSnapshot.current) {
+      const snap = studioSnapshot.current;
+      studioSnapshot.current = null;
+      setBasemap(snap.basemap);
+      setDroneOn(snap.droneOn);
+      setEventsOn(snap.eventsOn);
+      setTimelineOpen(snap.timelineOpen);
+      setNlcdEnabled(snap.nlcdEnabled);
+      setLidarOn(snap.lidarOn);
+      setHtmcOn(snap.htmcOn);
+      setOhmOn(snap.ohmOn);
+      setMmeOn(snap.mmeOn);
+      setVectorOn(snap.vectorOn);
+    }
+  }, [guideMode, guideStepsOpen]);
+
+  useEffect(() => {
     if (guideMode !== "studio") return;
     const geo = studioMode === "choropleth" ? "states" : studioPayload.geography;
     const layer = geo === "countries" ? "natural-earth" : geo === "counties" ? "us-counties" : "us-states";
@@ -747,9 +796,19 @@ export function ArchiveApp() {
     }
     fetch(`/api/items/${selectedId}`)
       .then((res) => res.json())
-      .then((data) => setDetail(data.item ? data : null))
-      .catch(() => setDetail(null));
-  }, [selectedId]);
+      .then((data) => {
+        if (data.item) {
+          setDetail(data);
+          return;
+        }
+        const local = items.find((item) => item.id === selectedId);
+        setDetail(local ? { item: local, verifications: [] } : null);
+      })
+      .catch(() => {
+        const local = items.find((item) => item.id === selectedId);
+        setDetail(local ? { item: local, verifications: [] } : null);
+      });
+  }, [selectedId, items]);
 
   useEffect(() => {
     const item = detail?.item;
@@ -1583,13 +1642,14 @@ export function ArchiveApp() {
         </div>
       )}
 
+      {uploadBanner && <div className="upload-banner" role="status">{uploadBanner}</div>}
       {guideMode === "songs" && guideStepsOpen && songMapCaption && !artistPopupId && (
         <div className="song-map-caption">{songMapCaption}</div>
       )}
       {guideMode === "songs" && guideStepsOpen && atlasPins.some((pin) => pin.genre) && (
         <div className="genre-legend" aria-label="Music genre colors">
-          {(madeYouMode === "books" ? Object.keys(LITERARY_GENRE_COLORS) : MUSIC_GENRES).filter((genre) => atlasPins.some((pin) => pin.genre === genre)).map((genre) => (
-            <span key={genre}><i style={{ background: madeYouMode === "books" ? LITERARY_GENRE_COLORS[genre as keyof typeof LITERARY_GENRE_COLORS] : GENRE_COLORS[genre as keyof typeof GENRE_COLORS] }} />{genre}</span>
+          {(madeYouMode === "movies" ? Object.keys(FILM_GENRE_COLORS) : madeYouMode === "books" ? Object.keys(LITERARY_GENRE_COLORS) : MUSIC_GENRES).filter((genre) => atlasPins.some((pin) => pin.genre === genre)).map((genre) => (
+            <span key={genre}><i style={{ background: madeYouMode === "movies" ? FILM_GENRE_COLORS[genre as keyof typeof FILM_GENRE_COLORS] : madeYouMode === "books" ? LITERARY_GENRE_COLORS[genre as keyof typeof LITERARY_GENRE_COLORS] : GENRE_COLORS[genre as keyof typeof GENRE_COLORS] }} />{genre}</span>
           ))}
         </div>
       )}
@@ -1605,7 +1665,7 @@ export function ArchiveApp() {
         key={world}
         initialCenter={WORLD_CAMERAS[world].center}
         initialZoom={WORLD_CAMERAS[world].zoom}
-        items={visible}
+        items={guideMode === "studio" && guideStepsOpen ? [] : visible}
         localGeojson={localGeojson}
         globe={world === "earth" ? globe : true}
         terrain={world === "earth" ? terrain : false}
@@ -1655,9 +1715,9 @@ export function ArchiveApp() {
         nlcdSwipe={nlcdCompare && nlcdSwipeOn && nlcdEnabled && nlcdAvailable && (phone ? layersOpen : !nlcdCollapsed)}
         nlcdYearLeft={nlcdYearLeft}
         showRouteLines={showRouteLines}
-        overlayData={vectorData}
-        dronePoints={droneOn ? filteredDronePoints : null}
-        droneTracks={droneOn ? filteredDroneTracks : null}
+        overlayData={guideMode === "studio" && guideStepsOpen ? null : vectorData}
+        dronePoints={guideMode === "studio" && guideStepsOpen ? null : droneOn ? filteredDronePoints : null}
+        droneTracks={guideMode === "studio" && guideStepsOpen ? null : droneOn ? filteredDroneTracks : null}
         droneSelectedId={droneSelectedId}
         onDroneSelect={(id) => setDroneSelectedId(id)}
         mmeFootprints={mmeFootprints}
@@ -1685,7 +1745,7 @@ export function ArchiveApp() {
           if (map) selectMme(map);
         }}
         osmOverlay={vectorOn.includes("osm-overlays")}
-        eventPins={eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon, color: EVENT_COLORS[event.type] })) : []}
+        eventPins={guideMode === "studio" && guideStepsOpen ? [] : eventsOn ? events.map((event) => ({ id: event.id, title: event.title, lat: event.lat, lon: event.lon, color: EVENT_COLORS[event.type] })) : []}
         selectedEventId={selectedEventId}
         studioRegions={guideMode === "studio" ? studioRegions : null}
         studioPaint={studioPaint}
@@ -1790,6 +1850,21 @@ export function ArchiveApp() {
           }}
         />
       )}
+      {guideStepsOpen && guideMode === "songs" && !cleanMap && madeYouMode === "movies" && (
+        <ViewingRoom
+          birthYear={birthYear}
+          onBirthYear={setBirthYear}
+          phone={phone}
+          onHome={() => { setListeningMapOpen(false); setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuideOpen(true); setAtlasPins([]); }}
+          onMadeYouMode={setMadeYouMode}
+          onAtlasMap={(state) => { setAtlasPins(state.pins); }}
+          onPhoneMovieView={(state) => setSongPhoneView(state)}
+          onMapBrowse={(state) => {
+            setListeningMapOpen(state.open);
+            if (state.open && state.target) setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+          }}
+        />
+      )}
       {guideStepsOpen && guideMode === "songs" && !cleanMap && madeYouMode === "songs" && (
         <ListeningRoom
           madeYouMode={madeYouMode}
@@ -1860,6 +1935,7 @@ export function ArchiveApp() {
           onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
           onSelect={(story) => setGuidePreview({ kind: "story", id: story.id })}
+          onImported={() => { void refresh().catch(() => setError("Could not reload stories.")); }}
         />
       )}
       {guidePreview?.kind === "story" && (() => {
@@ -1977,7 +2053,17 @@ export function ArchiveApp() {
           onStops={setUploadStops}
           onPlacing={(value) => setPlacing(value)}
           onClose={() => { setGuideMode(null); setGuideStepsOpen(false); setGuidePreview(null); }}
-          onSaved={(text) => setMessage(text)}
+          onSaved={(text) => { setMessage(text); setUploadBanner(text); }}
+          onDraft={setUploadDraft}
+          onPlace={(lat, lon) => {
+            setUploadPlaced({ lat, lon });
+            setFocus({ center: [Number(lon), Number(lat)], zoom: 12, nonce: Date.now() });
+          }}
+          onPublished={(item) => {
+            setItems((current) => current.some((entry) => entry.id === item.id) ? current : [item, ...current]);
+            setSelectedId(item.id);
+            if (item.lat !== null && item.lon !== null) setFocus({ center: [item.lon, item.lat], zoom: 14, nonce: Date.now() });
+          }}
           phone={phone}
           onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
           onShowOnMap={() => { setPlacing(true); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
@@ -1987,8 +2073,11 @@ export function ArchiveApp() {
       {guidePreview?.kind === "upload" && (
         <UploadPreview
           step={uploadStep}
-          kind="upload"
-          placed={uploadPlaced}
+          kind={uploadDraft.kind || "photo"}
+          placed={uploadPlaced ?? (uploadDraft.lat && uploadDraft.lon ? { lat: uploadDraft.lat, lon: uploadDraft.lon } : null)}
+          title={uploadDraft.title}
+          category={uploadDraft.category}
+          previewUrl={uploadDraft.previewUrl}
           phone={phone}
           onBack={() => setGuidePreview(null)}
           onShowOnMap={() => { setPlacing(true); setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
@@ -2013,11 +2102,18 @@ export function ArchiveApp() {
           phone={phone}
           onBack={() => { setGuideStepsOpen(false); setGuideMode(null); setGuidePreview(null); setGuideOpen(true); }}
           onShowOnMap={() => { setGuideOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}
-          onExport={() => void exportMapPng({
-            title: studioTitle,
-            subtitle: studioSubtitle,
-            legend: studioMode === "regions" ? studioPayload.categories : [{ label: studioPayload.preset, color: "#8d4328" }],
-            citation: studioPayload.citation,
+          onExport={() => void exportPosterCard({
+            title: studioTitle || "Where I've Been",
+            payload: studioPayload,
+            mode: studioMode,
+            regions: studioRegions,
+          })}
+          onPreview={() => void exportPosterCard({
+            title: studioTitle || "Where I've Been",
+            payload: studioPayload,
+            mode: studioMode,
+            regions: studioRegions,
+            preview: true,
           })}
           onSave={() => {
             void fetch("/api/maps", {
@@ -2684,7 +2780,7 @@ export function ArchiveApp() {
         <button type="button" className="restore-chip restore-legend" onClick={() => setLegendCollapsed(false)}>Legend</button>
       )}
 
-      <div className={`timeline ${timelineOpen ? "" : "is-collapsed"}`}>
+      <div className={`timeline ${timelineOpen ? "" : "is-collapsed"}`} hidden={guideMode === "studio" && guideStepsOpen}>
         {timelineOpen && (
           <div className="dual-range" aria-label="Timeline years">
             <div className="dual-range-track">

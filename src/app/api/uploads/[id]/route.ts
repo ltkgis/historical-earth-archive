@@ -7,13 +7,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   await ensureDb();
   const { id } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
-  const approved = await sql<{ n: string }>(
+  const linked = await sql<{ n: string }>(
     `select count(*)::text as n from media_items
-     where (image_url = $1 or video_url = $1) and moderation_status = 'approved'`,
+     where image_url = $1 or video_url = $1`,
     [`/api/uploads/${id}`],
   );
   const admin = await cookieIsAdmin(request.headers.get("cookie"));
-  if (Number(approved[0]?.n ?? 0) === 0 && !admin) {
+  if (Number(linked[0]?.n ?? 0) === 0 && !admin) {
     return new Response("Not found", { status: 404 });
   }
   const rows = await sql<{ content_type: string; bytes: Buffer | Uint8Array }>(

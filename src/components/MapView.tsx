@@ -35,7 +35,7 @@ const COLORS: Record<string, string> = {
   unplaced: "#6d4aa8",
 };
 
-export type Basemap = "esri-imagery" | "us-aerial" | "usgs-imagery-topo" | "usgs-topo" | "satellite" | "osm";
+export type Basemap = "esri-imagery" | "us-aerial" | "usgs-imagery-topo" | "usgs-topo" | "satellite" | "osm" | "political";
 export type OrthoLayer = "none" | "swiss" | "france" | "netherlands" | "spain" | "japan" | "gibs";
 
 export const BASEMAPS: { id: Basemap; label: string }[] = [
@@ -45,6 +45,7 @@ export const BASEMAPS: { id: Basemap; label: string }[] = [
   { id: "usgs-topo", label: "USGS Topo" },
   { id: "satellite", label: "Global Satellite" },
   { id: "osm", label: "OpenStreetMap" },
+  { id: "political", label: "Political Boundaries" },
 ];
 
 export const ORTHO_LAYERS: { id: OrthoLayer; label: string }[] = [
@@ -67,6 +68,8 @@ const USGS_IMAGERY = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSI
 const USGS_TOPO = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
 const EOX_SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg";
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const POLITICAL_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const POLITICAL_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
 const SWISS_ORTHO = "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg";
 const FRANCE_ORTHO = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg";
 const NL_ORTHO = "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg";
@@ -123,10 +126,23 @@ function rasterSource(
 function styleFor(basemap: Basemap, ortho: OrthoLayer = "none"): maplibregl.StyleSpecification {
   const sources: maplibregl.StyleSpecification["sources"] = {};
   const layers: maplibregl.LayerSpecification[] = [
-    { id: "background", type: "background", paint: { "background-color": "#1c3d4a" } },
+    { id: "background", type: "background", paint: { "background-color": basemap === "political" ? "#e7eef2" : "#1c3d4a" } },
   ];
   const usBounds: [number, number, number, number] = [-179.9, 17.5, -64.0, 71.5];
   const regional = ortho !== "none";
+
+  if (basemap === "political") {
+    sources.political = rasterSource([POLITICAL_TILES], "Esri, HERE, Garmin, © OpenStreetMap contributors", 16);
+    sources.politicalLabels = rasterSource([POLITICAL_LABELS], "Esri, HERE, Garmin, © OpenStreetMap contributors", 16);
+    layers.push({ id: "political", type: "raster", source: "political" });
+    layers.push({ id: "political-labels", type: "raster", source: "politicalLabels" });
+    return {
+      version: 8,
+      glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
+      sources,
+      layers,
+    };
+  }
 
   if (basemap !== "osm" || regional) {
     sources.eox = rasterSource(
@@ -1729,7 +1745,7 @@ function MapViewInner({
     const pinSource = map.getSource("atlas-pins") as GeoJSONSource | undefined;
     if (pinSource) pinSource.setData(pinData);
     if (pinSource && map.getLayer("atlas-pins")) {
-      map.setPaintProperty("atlas-pins", "circle-color", ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "#0F766E"]]);
+      map.setPaintProperty("atlas-pins", "circle-color", ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "Action", "#DC2626", "Sci-Fi", "#0891B2", "Drama", "#7C3AED", "Comedy", "#DB2777", "Western", "#D97706", "Thriller", "#1D4ED8", "Animation", "#EA580C", "Adventure", "#0F766E", "#0F766E"]]);
     }
     else if (!pinSource) {
       map.addSource("atlas-pins", { type: "geojson", data: pinData });
@@ -1739,7 +1755,7 @@ function MapViewInner({
         source: "atlas-pins",
         paint: {
           "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, ["==", ["get", "kind"], "birthplace"], 8, 6],
-          "circle-color": ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "#0F766E"]],
+          "circle-color": ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "Action", "#DC2626", "Sci-Fi", "#0891B2", "Drama", "#7C3AED", "Comedy", "#DB2777", "Western", "#D97706", "Thriller", "#1D4ED8", "Animation", "#EA580C", "Adventure", "#0F766E", "#0F766E"]],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
         },

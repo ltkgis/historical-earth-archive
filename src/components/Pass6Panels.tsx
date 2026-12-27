@@ -2,7 +2,6 @@
 
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
 import { EVENT_COLORS, EVENT_KEY_LABELS, downloadIcs, eventCoversDay, eventOverlapsMonth, formatAgendaDate, formatEventSpan, isLongEvent, type CommunityEvent } from "@/lib/events";
@@ -14,6 +13,7 @@ import { SourceBadge } from "./SourceBadge";
 import { MatterportMark, PhotoMark, SubstackMark, VideoMark, XMark } from "./BrandPills";
 import { VerifyPlaces, type DraftPlace } from "./VerifyPlaces";
 import type { SubstackArticle } from "@/lib/substack";
+import { CATEGORIES, type MediaItem } from "@/lib/types";
 
 const UPLOAD_KINDS = [
   { id: "photo", label: "Photo", hint: "JPEG, PNG, or WebP with a map pin", Mark: PhotoMark },
@@ -114,6 +114,7 @@ export function StoriesShelf({
   onSelect,
   onBack,
   onShowOnMap,
+  onImported,
 }: {
   items: MediaItem[];
   selectedId: string | null;
@@ -121,12 +122,79 @@ export function StoriesShelf({
   onSelect: (item: MediaItem) => void;
   onBack?: () => void;
   onShowOnMap: () => void;
+  onImported?: () => void;
 }) {
   const stories = items.filter((item) => (isSubstackStory(item) || isArticleStory(item) || item.media_type === "story" || item.culture_kind === "story") && !isBookItem(item));
+  const [importUrl, setImportUrl] = useState("");
+  const [importCredit, setImportCredit] = useState("");
+  const [importNote, setImportNote] = useState("");
+  const [importing, setImporting] = useState(false);
+
+  async function importStory() {
+    setImporting(true);
+    setImportNote("Reading the Substack story…");
+    try {
+      const articleRes = await fetch(`/api/substack-article?url=${encodeURIComponent(importUrl)}`);
+      const articleData = await articleRes.json();
+      if (!articleRes.ok || !articleData.article) {
+        setImportNote(articleData.error || "Could not read that Substack story.");
+        return;
+      }
+      const placesRes = await fetch("/api/substack-extract-places", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: importUrl, text: articleData.article.text }),
+      });
+      const placesData = await placesRes.json();
+      const places = Array.isArray(placesData.places) ? placesData.places : [];
+      if (!places.length) {
+        setImportNote("No story stops were found. Add a place name in the article, then try again.");
+        return;
+      }
+      const importRes = await fetch("/api/substack-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: importUrl,
+          contributor_name: importCredit || articleData.article.author || "Substack",
+          rights_attestation: true,
+          related_places: places.map((place: { name: string; lat: number; lng: number; snippet?: string; confidence?: string }) => ({
+            name: place.name,
+            lat: place.lat,
+            lng: place.lng,
+            snippet: place.snippet,
+            confidence: place.confidence,
+          })),
+        }),
+      });
+      const importData = await importRes.json();
+      if (!importRes.ok) {
+        setImportNote(importData.error || "Could not import that Substack story.");
+        return;
+      }
+      setImportNote(`Imported “${articleData.article.title}”.`);
+      setImportUrl("");
+      onImported?.();
+    } catch {
+      setImportNote("Could not import that Substack story.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <section className="mode-panel cascade-col-2 panel-stories">
       <h2>Read Current Stories</h2>
       <p className="help">Substack, X Articles, and current stories. Classic books live in Songs, Books & Movies.</p>
+      <div className="story-import">
+        <strong>Substack Story Importer</strong>
+        <input value={importUrl} onChange={(event) => setImportUrl(event.target.value)} placeholder="https://example.substack.com/p/story-name" aria-label="Substack story URL" />
+        <input value={importCredit} onChange={(event) => setImportCredit(event.target.value)} placeholder="Public credit name" aria-label="Public credit name" />
+        <button type="button" className="primary" disabled={importing || importUrl.trim().length < 8} onClick={() => void importStory()}>{importing ? "Importing…" : "Import Substack Story"}</button>
+        {importNote && <p className="help">{importNote}</p>}
+      </div>
+      {!items.length && <p className="help">Loading stories…</p>}
+      {items.length > 0 && !stories.length && <p className="help">No Substack stories or X Articles are in the archive yet.</p>}
       <ul className="mode-list">
         {stories.map((item) => (
           <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : isBookItem(item) ? "book" : ""}`}>
@@ -737,6 +805,7 @@ export function MapStudio({
   savedId,
   message,
   onExport,
+  onPreview,
   phone,
   onBack,
   onShowOnMap,
@@ -757,6 +826,7 @@ export function MapStudio({
   savedId: string | null;
   message: string;
   onExport: () => void;
+  onPreview?: () => void;
   phone?: boolean;
   onBack?: () => void;
   onShowOnMap: () => void;
@@ -824,14 +894,15 @@ export function MapStudio({
       )}
       <button type="button" className="primary" onClick={onSave}>Save map</button>
       <button type="button" onClick={onExport}>Export PNG</button>
+      {onPreview && <button type="button" onClick={onPreview}>Poster Preview</button>}
+      <a className="primary" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(savedId ? `${title} — ${permalink}` : title)}`} target="_blank" rel="noreferrer">Post to X</a>
       {savedId && (
         <>
           <p><a href={`/maps/${savedId}`}>Open permalink</a></p>
-          <a className="primary" href={tweet} target="_blank" rel="noreferrer">Post to X</a>
           <button type="button" onClick={() => { void navigator.clipboard.writeText(permalink); }}>Copy permalink</button>
-          <p className="help">Download the PNG, then attach it in the X composer.</p>
         </>
       )}
+      <p className="help">Download the poster PNG, then attach it in the X composer.</p>
       {message && <p className="help">{message}</p>}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
@@ -845,6 +916,9 @@ export function UploadWizard({
   stops,
   onStops,
   onSaved,
+  onPublished,
+  onDraft,
+  onPlace,
   phone,
   onBack,
   onShowOnMap,
@@ -856,6 +930,9 @@ export function UploadWizard({
   stops: DraftPlace[];
   onStops: (stops: DraftPlace[]) => void;
   onSaved: (message: string) => void;
+  onPublished?: (item: MediaItem) => void;
+  onDraft?: (draft: { title: string; category: string; kind: string; previewUrl: string | null; lat: string; lon: string }) => void;
+  onPlace?: (lat: string, lon: string) => void;
   phone?: boolean;
   onBack?: () => void;
   onShowOnMap: () => void;
@@ -879,6 +956,33 @@ export function UploadWizard({
   const [matterport, setMatterport] = useState("");
   const [attested, setAttested] = useState(false);
   const [note, setNote] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+  const [publishOk, setPublishOk] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeNote, setPlaceNote] = useState("");
+
+  useEffect(() => {
+    if (!file || !(file.type.startsWith("image/") || file.type.startsWith("video/"))) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  useEffect(() => {
+    onDraft?.({
+      title,
+      category,
+      kind,
+      previewUrl,
+      lat: placed?.lat || lat,
+      lon: placed?.lon || lon,
+    });
+  }, [title, category, kind, previewUrl, placed, lat, lon, onDraft]);
 
   async function onFile(next: File | null) {
     setFile(next);
@@ -888,7 +992,33 @@ export function UploadWizard({
     if (fix.lon !== undefined) setLon(fix.lon.toFixed(6));
     if (fix.heading !== undefined) setHeading(String(fix.heading));
     if (fix.date) setDate(fix.date);
-    if (fix.lat !== undefined) setNote("EXIF GPS, date, and heading were read from the photo.");
+    if (fix.lat !== undefined && fix.lon !== undefined) {
+      onPlace?.(fix.lat.toFixed(6), fix.lon.toFixed(6));
+      setNote("EXIF GPS, date, and heading were read from the photo.");
+    } else {
+      setNote(next.type.startsWith("video/") ? "Video selected. Search a place or click the map to drop the pin." : "Photo selected. Search a place or click the map if the photo has no GPS.");
+    }
+  }
+
+  async function searchPlace() {
+    const query = placeQuery.trim();
+    if (query.length < 2) {
+      setPlaceNote("Add a place name to search.");
+      return;
+    }
+    setPlaceNote("Searching for that place…");
+    const res = await fetch(`/api/place-search?q=${encodeURIComponent(query)}`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !Number.isFinite(data?.lat) || !Number.isFinite(data?.lon)) {
+      setPlaceNote(data?.error || "No place matched that search.");
+      return;
+    }
+    const nextLat = Number(data.lat).toFixed(6);
+    const nextLon = Number(data.lon).toFixed(6);
+    setLat(nextLat);
+    setLon(nextLon);
+    onPlace?.(nextLat, nextLon);
+    setPlaceNote(`Pin placed at ${data.label || query}.`);
   }
 
   async function fetchSubstack() {
@@ -958,45 +1088,96 @@ export function UploadWizard({
   }
 
   async function submit() {
+    setPublishError("");
+    setPublishOk("");
     if (kind === "substack") {
-      await publishSubstack();
+      setPublishing(true);
+      try {
+        await publishSubstack();
+      } catch (error) {
+        setPublishError(error instanceof Error ? error.message : "Could not publish the StoryMap.");
+      } finally {
+        setPublishing(false);
+      }
       return;
     }
     if (!attested) {
-      setNote("Check the rights affirmation before publishing.");
+      setPublishError("Check the rights affirmation before publishing.");
       return;
     }
-    const body = new FormData();
-    body.set("title", title);
-    body.set("media_type", kind === "video" ? "film_clip" : kind === "story" ? "story" : "photo");
-    body.set("capture_date", date || "2026");
-    body.set("date_precision", date ? "day" : "year");
-    body.set("lat", placed?.lat || lat);
-    body.set("lon", placed?.lon || lon);
-    body.set("camera_heading_deg", heading);
-    body.set("category", category);
-    body.set("contributor_name", credit);
-    body.set("license", "cc_by_4_owner");
-    body.set("rights_attestation", "true");
-    body.set("original_format", "print");
-    body.set("alteration_flag", "unedited_scan");
-    body.set("world", "earth");
-    if (excerpt) body.set("excerpt", excerpt);
-    if (matterport) body.set("matterport_url", matterport);
-    if (file && kind !== "video") body.set("image", file);
-    if (file && kind === "video") body.set("video", file);
-    const res = await fetch("/api/contribute", { method: "POST", body });
-    const data = await res.json();
-    if (!res.ok) {
-      setNote(data.error || "Could not submit");
+    if (!title.trim()) {
+      setPublishError("Add a title on step 3 before publishing.");
       return;
     }
-    onSaved("Saved to the moderation queue. It appears on the map after approval.");
-    onClose();
+    if (!credit.trim()) {
+      setPublishError("Add a public credit name on step 3 before publishing.");
+      return;
+    }
+    const pinLat = placed?.lat || lat;
+    const pinLon = placed?.lon || lon;
+    if (!pinLat || !pinLon) {
+      setPublishError("Drop a map pin or enter coordinates before publishing.");
+      return;
+    }
+    if ((kind === "photo" || kind === "matterport") && !file) {
+      setPublishError("Choose a photo on step 2 before publishing.");
+      return;
+    }
+    if (kind === "video" && !file) {
+      setPublishError("Choose a video on step 2 before publishing.");
+      return;
+    }
+    if (kind === "story" && !excerpt.trim()) {
+      setPublishError("Add the story text on step 2 before publishing.");
+      return;
+    }
+    if (kind === "matterport" && !matterport.trim()) {
+      setPublishError("Add a Matterport link on step 2 before publishing.");
+      return;
+    }
+    setPublishing(true);
+    try {
+      const body = new FormData();
+      body.set("title", title.trim());
+      body.set("media_type", kind === "video" ? "film_clip" : kind === "story" ? "story" : "photo");
+      body.set("capture_date", date || "2026");
+      body.set("date_precision", date ? "day" : "year");
+      body.set("lat", pinLat);
+      body.set("lon", pinLon);
+      body.set("camera_heading_deg", heading);
+      body.set("category", category);
+      body.set("contributor_name", credit.trim());
+      body.set("license", "cc_by_4_owner");
+      body.set("rights_attestation", "true");
+      body.set("original_format", "print");
+      body.set("alteration_flag", "unedited_scan");
+      body.set("world", "earth");
+      if (excerpt) body.set("excerpt", excerpt);
+      if (matterport) body.set("matterport_url", matterport);
+      if (file && kind !== "video") body.set("image", file);
+      if (file && kind === "video") {
+        body.set("video", file);
+        body.set("image_url", "");
+      }
+      const res = await fetch("/api/contribute", { method: "POST", body });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setPublishError(data?.error || "Could not publish this item.");
+        return;
+      }
+      const success = `Published “${title.trim()}” at ${pinLat}, ${pinLon}. The pin is on the map.`;
+      setPublishOk(success);
+      onSaved(success);
+      if (data.item) onPublished?.(data.item as MediaItem);
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "Could not publish this item.");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   return (
-    <section className="mode-panel cascade-col-2 panel-upload">
+    <section className="mode-panel cascade-col-2 panel-upload" data-kind={kind}>
       <div className="upload-wizard-head">
         <h2>Upload wizard</h2>
         <p className="help">Step {step} of 4</p>
@@ -1067,7 +1248,18 @@ export function UploadWizard({
               <button type="button" onClick={() => onPlacing(true)}>Click the map to add a stop</button>
             </>
           ) : (
-            <label className="upload-drop">Drop or choose a file<input type="file" accept={kind === "video" ? "video/mp4" : "image/jpeg,image/png,image/webp"} onChange={(event) => void onFile(event.target.files?.[0] ?? null)} /></label>
+            <label
+              className="upload-drop"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                void onFile(event.dataTransfer.files?.[0] ?? null);
+              }}
+            >
+              Drop or choose a file
+              <input type="file" accept={kind === "video" ? "video/mp4" : "image/jpeg,image/png,image/webp"} onChange={(event) => void onFile(event.target.files?.[0] ?? null)} />
+              {file && <span className="help">{file.name}</span>}
+            </label>
           )}
           {kind === "story" && <textarea value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="Story text" />}
           {(kind === "matterport" || kind === "photo") && (
@@ -1076,7 +1268,14 @@ export function UploadWizard({
               <input value={matterport} onChange={(event) => setMatterport(event.target.value)} placeholder="https://my.matterport.com/show/?m=… or space id" />
             </label>
           )}
+          {kind !== "substack" && (
+            <form className="place-search" onSubmit={(event) => { event.preventDefault(); void searchPlace(); }}>
+              <input value={placeQuery} onChange={(event) => setPlaceQuery(event.target.value)} placeholder="Search a place to pin" aria-label="Search a place to pin" />
+              <button type="submit">Find place</button>
+            </form>
+          )}
           {kind !== "substack" && <button type="button" onClick={() => onPlacing(true)}>Click map to drop a pin</button>}
+          {placeNote && <p className="help">{placeNote}</p>}
           <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : lat && lon ? `${lat}, ${lon}` : "No location yet"}</p>
           {note && <p className="help">{note}</p>}
         </>
@@ -1084,8 +1283,11 @@ export function UploadWizard({
       {step === 3 && (
         <>
           <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" />
-          <input value={date} onChange={(event) => setDate(event.target.value)} placeholder="Era or date" />
-          <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Category" />
+          <input value={date} onChange={(event) => setDate(event.target.value)} placeholder="Year or date" />
+          <textarea value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="Description" />
+          <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Category">
+            {CATEGORIES.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+          </select>
           <input value={credit} onChange={(event) => setCredit(event.target.value)} placeholder="Public credit" />
         </>
       )}
@@ -1095,10 +1297,13 @@ export function UploadWizard({
           I have the rights to share this, and the location is safe to publish.
         </label>
       )}
+      {publishing && <p className="upload-status loading" role="status">Publishing into the archive…</p>}
+      {publishError && <p className="upload-status error" role="alert">{publishError}</p>}
+      {publishOk && <p className="upload-status ok" role="status">{publishOk}</p>}
       <div className="row">
         {step > 1 && <button type="button" onClick={() => { const next = step - 1; setStep(next); onStep?.(next); }}>Back</button>}
         {step < 4 && <button type="button" className="primary" onClick={() => { const next = step + 1; setStep(next); onStep?.(next); }}>Next</button>}
-        {step === 4 && <button type="button" className="primary" onClick={() => void submit()}>Publish into the archive</button>}
+        {step === 4 && <button type="button" className="primary" disabled={publishing || Boolean(publishOk)} onClick={() => void submit()}>{publishing ? "Publishing…" : "Publish into the archive"}</button>}
       </div>
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
     </section>
@@ -1109,6 +1314,9 @@ export function UploadPreview({
   step,
   kind,
   placed,
+  title,
+  category,
+  previewUrl,
   phone,
   onBack,
   onShowOnMap,
@@ -1116,17 +1324,26 @@ export function UploadPreview({
   step: number;
   kind: string;
   placed: { lat: string; lon: string } | null;
+  title?: string;
+  category?: string;
+  previewUrl?: string | null;
   phone?: boolean;
   onBack?: () => void;
   onShowOnMap: () => void;
 }) {
+  const categoryLabel = CATEGORIES.find((entry) => entry.id === category)?.label || category || "No category yet";
   return (
-    <section className="mode-panel cascade-col-3 panel-upload">
+    <section className="mode-panel cascade-col-3 panel-upload" data-kind={kind}>
       <div className="upload-wizard-head">
         <h2>Upload preview</h2>
         <p className="help">Step {step} of 4 · {kind}</p>
       </div>
-      <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : "No map pin yet. Show on Map to drop one."}</p>
+      <div className="upload-preview-card">
+        {previewUrl && kind === "video" ? <video src={previewUrl} controls playsInline /> : previewUrl ? <img src={previewUrl} alt={title || "Upload preview"} /> : <p className="help">No thumbnail yet.</p>}
+        <strong>{title?.trim() || "Untitled upload"}</strong>
+        <p className="help">{categoryLabel}</p>
+        <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : "No map pin yet. Show on Map to drop one."}</p>
+      </div>
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>
   );

@@ -192,6 +192,16 @@ export function isPublicDomainBook(book: { year: number; gutenbergId: number | n
   return Boolean(book.gutenbergId) && book.year < 1931;
 }
 
+export function publicDomainShelf() {
+  return CATALOG.filter((book) => isPublicDomainBook(book)).map((book) => ({
+    id: book.gutenbergId as number,
+    title: book.title,
+    authors: [book.author],
+    year: book.year,
+    story: book.story,
+  }));
+}
+
 export function topTenBooks(birthYear: number): MadeYouBook[] {
   const teenStart = birthYear + 12;
   const teenEnd = birthYear + 18;

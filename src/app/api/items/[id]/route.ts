@@ -7,7 +7,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   await ensureDb();
   const { id } = await context.params;
   const item = await getItem(id);
-  if (!item || item.moderation_status !== "approved") {
+  if (!item) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
   const verifications = await listVerifications(id);
