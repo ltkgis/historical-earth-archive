@@ -11,8 +11,17 @@ import stateStats from "@/lib/state-stats.json";
 import { readJpegExif } from "@/lib/exif";
 import { MORE_WORLDS, PRIMARY_WORLDS, type WorldId } from "@/lib/worlds";
 import { SourceBadge } from "./SourceBadge";
+import { MatterportMark, PhotoMark, SubstackMark, VideoMark, XMark } from "./BrandPills";
 import { VerifyPlaces, type DraftPlace } from "./VerifyPlaces";
 import type { SubstackArticle } from "@/lib/substack";
+
+const UPLOAD_KINDS = [
+  { id: "photo", label: "Photo", hint: "JPEG, PNG, or WebP with a map pin", Mark: PhotoMark },
+  { id: "video", label: "Video", hint: "A short film clip pinned to a place", Mark: VideoMark },
+  { id: "story", label: "X Story / Article", hint: "A written story or X article", Mark: XMark },
+  { id: "substack", label: "Substack Story", hint: "Import a public Substack post", Mark: SubstackMark },
+  { id: "matterport", label: "Matterport 3D Walkthrough", hint: "A my.matterport.com space link", Mark: MatterportMark },
+] as const;
 
 const WORLD_ORDER: WorldId[] = ["earth", "moon", "mars", "venus", "ceres", "vesta", "europa", "titan", "bennu", "ryugu", "sky"];
 
@@ -934,12 +943,26 @@ export function UploadWizard({
 
   return (
     <section className="mode-panel cascade-col-2 panel-upload">
-      <h2>Upload wizard</h2>
-      <p className="help">Step {step} of 4</p>
+      <div className="upload-wizard-head">
+        <h2>Upload wizard</h2>
+        <p className="help">Step {step} of 4</p>
+      </div>
       {step === 1 && (
-        <div className="guide-cards">
-          {([["photo", "Photo"], ["video", "Video"], ["story", "Story / Article"], ["substack", "Substack Story"], ["matterport", "Matterport 3D Walkthrough"]] as const).map(([id, label]) => (
-            <button key={id} type="button" className={kind === id ? "active" : ""} onClick={() => setKind(id)}>{label}</button>
+        <div className="upload-kind-cards">
+          {UPLOAD_KINDS.map(({ id, label, hint, Mark }) => (
+            <button
+              key={id}
+              type="button"
+              className={`upload-kind upload-kind-${id}${kind === id ? " active" : ""}`}
+              aria-pressed={kind === id}
+              onClick={() => setKind(id)}
+            >
+              <span className="upload-kind-icon"><Mark /></span>
+              <span className="upload-kind-copy">
+                <strong>{label}</strong>
+                <span>{hint}</span>
+              </span>
+            </button>
           ))}
         </div>
       )}
@@ -1045,8 +1068,10 @@ export function UploadPreview({
 }) {
   return (
     <section className="mode-panel cascade-col-3 panel-upload">
-      <h2>Upload preview</h2>
-      <p className="help">Step {step} of 4 · {kind}</p>
+      <div className="upload-wizard-head">
+        <h2>Upload preview</h2>
+        <p className="help">Step {step} of 4 · {kind}</p>
+      </div>
       <p className="help">{placed ? `${placed.lat}, ${placed.lon}` : "No map pin yet. Show on Map to drop one."}</p>
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} showLabel="Go to Map" />
     </section>

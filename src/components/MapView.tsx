@@ -82,7 +82,7 @@ export type MapFocus = {
   zoom?: number;
   pitch?: number;
   bearing?: number;
-  padding?: number;
+  padding?: number | { top: number; bottom: number; left: number; right: number };
   maxZoom?: number;
   nonce: number;
 };
@@ -2443,6 +2443,7 @@ function MapViewInner({
           zoom: focus.zoom,
           pitch: focus.pitch ?? map.getPitch(),
           bearing: focus.bearing ?? map.getBearing(),
+          padding: focus.padding ?? 0,
           duration: 1400,
           essential: true,
         });

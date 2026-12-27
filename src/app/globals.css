@@ -96,7 +96,9 @@ a { color: var(--copper-dark); }
   height: 100%;
   max-height: 100%;
   overflow: hidden;
+  transition: transform 250ms ease, opacity 250ms ease;
 }
+.masthead-cards.has-active button:not(.active) { opacity: 0.62; }
 .masthead-cards button.active { background: #fffdf8; }
 .masthead-cards button strong {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -1099,6 +1101,113 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .events-drawer.cascade-col-2 .events-calendar-layout { grid-template-columns: 1fr; }
 .cascade-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .app-shell.cascade-open.mode-explore .panel { z-index: 7; width: min(340px, calc(100vw - 28px)); }
+@media (min-width: 769px) {
+  @keyframes dock-slide-left {
+    from { transform: translateX(-104%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes dock-slide-right {
+    from { transform: translateX(104%); }
+    to { transform: translateX(0); }
+  }
+  .app-shell.dock-left .explore-panel,
+  .app-shell.dock-left .panel.explore-panel,
+  .app-shell.dock-left .mode-panel.cascade-col-2,
+  .app-shell.dock-left.cascade-open .mode-panel.cascade-col-2,
+  .app-shell.dock-left.cascade-open:not(.guide-open) .mode-panel.cascade-col-2 {
+    left: 0;
+    right: auto;
+    top: var(--header-offset);
+    bottom: 86px;
+    width: min(360px, 32vw);
+    border-radius: 0;
+    border-left: 0;
+    animation: dock-slide-left 220ms ease-out;
+  }
+  .app-shell.dock-left .mode-panel.cascade-col-3,
+  .app-shell.dock-left.cascade-open:not(.guide-open) .mode-panel.cascade-col-3,
+  .app-shell.dock-left .pass4-panel,
+  .app-shell.dock-left .pass4-panel.historic-maps-panel {
+    left: min(360px, 32vw);
+    right: auto;
+    top: var(--header-offset);
+    animation: dock-slide-left 220ms ease-out;
+  }
+  .app-shell.dock-right .mode-panel.cascade-col-2,
+  .app-shell.dock-right.cascade-open .mode-panel.cascade-col-2,
+  .app-shell.dock-right.cascade-open:not(.guide-open) .mode-panel.cascade-col-2,
+  .app-shell.dock-right .events-drawer,
+  .app-shell.dock-right .events-drawer.cascade-col-2,
+  .app-shell.dock-right.cascade-open:not(.guide-open) .events-drawer.cascade-col-2 {
+    left: auto;
+    right: 0;
+    top: var(--header-offset);
+    bottom: 86px;
+    width: min(400px, 34vw);
+    max-height: none;
+    border-radius: 0;
+    border-right: 0;
+    animation: dock-slide-right 220ms ease-out;
+  }
+  .app-shell.dock-right .mode-panel.cascade-col-3,
+  .app-shell.dock-right.cascade-open:not(.guide-open) .mode-panel.cascade-col-3,
+  .app-shell.dock-right.cascade-events .mode-panel.cascade-col-3,
+  .app-shell.dock-right.cascade-events.cascade-open:not(.guide-open) .mode-panel.cascade-col-3 {
+    left: auto;
+    right: min(400px, 34vw);
+    top: var(--header-offset);
+    animation: dock-slide-right 220ms ease-out;
+  }
+  .app-shell.dock-right.drawer-open .drawer {
+    left: 0;
+    right: auto;
+  }
+  .app-shell.dock-left.cascade-open .maplibregl-map .maplibregl-ctrl-bottom-left,
+  .app-shell.dock-left.cascade-events.cascade-open .maplibregl-map .maplibregl-ctrl-bottom-left {
+    left: calc(min(360px, 32vw) + 8px);
+  }
+  .app-shell.dock-right.cascade-open .maplibregl-map .maplibregl-ctrl-bottom-left,
+  .app-shell.dock-right.cascade-events.cascade-open .maplibregl-map .maplibregl-ctrl-bottom-left {
+    left: 8px;
+  }
+  .app-shell.listening.dock-right .listening-room {
+    left: auto;
+    right: 0;
+    top: var(--header-offset);
+    bottom: 0;
+    width: min(560px, 46vw);
+    border-right: 0;
+    border-left: 3px solid #7C3AED;
+    border-radius: 0;
+    animation: dock-slide-right 220ms ease-out;
+  }
+  .app-shell.listening.dock-right .map-root {
+    left: 0;
+    width: 100%;
+  }
+  .app-shell.listening.dock-right .timeline,
+  .app-shell.listening.dock-right .legend {
+    display: flex;
+  }
+  .app-shell.listening.dock-right .listening-stage,
+  .app-shell.listening.dock-right .listening-picker {
+    grid-template-columns: 1fr;
+  }
+  .app-shell.listening.dock-right .song-map-caption {
+    left: 12px;
+    right: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.dock-left .explore-panel,
+  .app-shell.dock-left .mode-panel,
+  .app-shell.dock-left .pass4-panel,
+  .app-shell.dock-right .mode-panel,
+  .app-shell.dock-right .events-drawer,
+  .app-shell.listening.dock-right .listening-room {
+    animation: none;
+  }
+}
 .vector-popup { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(360px, calc(100vw - 28px)); }
 .guide-head, .guide-foot, .mode-panel .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: nowrap; }
 .guide-head h2 { margin: 0; font-size: 1.05rem; }
@@ -1221,8 +1330,81 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   border-radius: 16px; border-color: #e7c9a0; box-shadow: 0 12px 28px rgba(120, 72, 18, 0.14);
   background: rgba(255, 248, 236, 0.92);
 }
-.panel-upload { border-radius: 12px; border: 1.5px solid #059669; }
-.panel-upload .upload-drop { display: grid; gap: 6px; margin: 8px 0; padding: 16px; border: 1.5px dashed #059669; border-radius: 12px; background: rgba(5, 150, 105, 0.06); }
+.panel-upload {
+  border-radius: 12px;
+  border: 1.5px solid #059669;
+  border-top: 4px solid #059669;
+  background: rgba(236, 253, 245, 0.95);
+  color: #064e3b;
+}
+.panel-upload h2 { color: #047857; }
+.panel-upload .help { color: #065f46; }
+.panel-upload .upload-wizard-head {
+  margin: -12px -12px 12px;
+  padding: 12px 12px 10px;
+  background: #059669;
+  color: white;
+}
+.panel-upload .upload-wizard-head h2,
+.panel-upload .upload-wizard-head .help { color: white; margin: 0; }
+.panel-upload .upload-wizard-head .help { margin-top: 2px; opacity: 0.92; }
+.panel-upload .upload-drop {
+  display: grid; gap: 6px; margin: 8px 0; padding: 16px;
+  border: 1.5px dashed #059669; border-radius: 12px; background: rgba(5, 150, 105, 0.08);
+}
+.panel-upload input, .panel-upload textarea, .panel-upload select {
+  border: 1px solid #6ee7b7; background: white; color: #064e3b; border-radius: 6px; padding: 6px 8px;
+}
+.panel-upload button {
+  border: 1px solid #059669; background: white; color: #047857; border-radius: 8px;
+}
+.panel-upload button.primary,
+.panel-upload .row button.primary {
+  background: #059669; color: white; border-color: #047857;
+}
+.panel-upload button:disabled { opacity: 0.55; }
+.panel-upload .upload-kind-cards { display: grid; gap: 8px; margin: 4px 0 8px; }
+.panel-upload button.upload-kind {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid currentColor;
+  background: white;
+}
+.panel-upload .upload-kind-icon {
+  width: 40px; height: 40px; border-radius: 9px;
+  display: grid; place-items: center;
+  color: white;
+}
+.panel-upload .upload-kind-icon .pill-mark { width: 22px; height: 22px; display: block; }
+.panel-upload .upload-kind-copy { display: grid; gap: 2px; min-width: 0; }
+.panel-upload .upload-kind-copy strong { font-size: 0.92rem; line-height: 1.2; color: inherit; }
+.panel-upload .upload-kind-copy span { display: block; color: inherit; opacity: 0.82; font-size: 0.74rem; line-height: 1.25; margin-top: 0; }
+.panel-upload button.upload-kind-photo { color: #0369a1; background: #f0f9ff; border-color: #0284c7; }
+.panel-upload button.upload-kind-photo .upload-kind-icon { background: #0284c7; }
+.panel-upload button.upload-kind-video { color: #3730a3; background: #eef2ff; border-color: #4f46e5; }
+.panel-upload button.upload-kind-video .upload-kind-icon { background: #4f46e5; }
+.panel-upload button.upload-kind-story { color: #f8fafc; background: #0f1419; border-color: #0f1419; }
+.panel-upload button.upload-kind-story .upload-kind-icon { background: #111827; color: white; }
+.panel-upload button.upload-kind-story .upload-kind-copy span { color: #e5e7eb; }
+.panel-upload button.upload-kind-substack { color: #9a3412; background: #fff7ed; border-color: #ff6719; }
+.panel-upload button.upload-kind-substack .upload-kind-icon { background: #ff6719; }
+.panel-upload button.upload-kind-matterport { color: #9f1239; background: #fff1f2; border-color: #ff3158; }
+.panel-upload button.upload-kind-matterport .upload-kind-icon { background: #ff3158; }
+.panel-upload button.upload-kind.active {
+  box-shadow: inset 0 0 0 2px currentColor, 0 0 0 2px rgba(5, 150, 105, 0.28);
+}
+.panel-upload button.upload-kind-photo.active { background: #e0f2fe; }
+.panel-upload button.upload-kind-video.active { background: #e0e7ff; }
+.panel-upload button.upload-kind-story.active { background: #0f1419; color: white; }
+.panel-upload button.upload-kind-substack.active { background: #ffedd5; }
+.panel-upload button.upload-kind-matterport.active { background: #ffe4e6; }
+.panel-upload .cascade-actions button { border-color: #059669; color: #047857; }
 .panel-songs {
   border-radius: 16px; color: #f5f3ff; background: rgba(24, 16, 40, 0.78);
   border: 1px solid rgba(124, 58, 237, 0.7); box-shadow: 0 0 24px rgba(124, 58, 237, 0.35);
@@ -1345,6 +1527,10 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 }
 .app-shell.listening .map-root { left: 72%; width: 28%; }
 .app-shell.listening .timeline, .app-shell.listening .legend, .app-shell.listening .guide-panel { display: none; }
+@media (min-width: 769px) {
+  .app-shell.listening.dock-right .timeline,
+  .app-shell.listening.dock-right .legend { display: flex; }
+}
 .listening-head {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
 }
@@ -1497,6 +1683,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .phone-worlds button,
   .chip,
   .guide-cards button,
+  .upload-kind-cards .upload-kind,
   .guide-foot button,
   .guide-fold,
   .guide-tab,

@@ -46,7 +46,7 @@ import {
   TourPlayer,
   confidenceLabel,
 } from "./Pass4Chrome";
-import { GUIDE_CARDS, GuidePanel, MastheadCardButton, guideColor, type GuideMode } from "./GuidePanel";
+import { GUIDE_CARDS, GuidePanel, MastheadPillRow, guideColor, type GuideMode } from "./GuidePanel";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
@@ -1053,10 +1053,73 @@ export function ArchiveApp() {
     if (id === "songs") { setGuideOpen(false); setShowRouteLines(false); }
     if (id === "upload") setPlacing(false);
     if (id === "gis") setPass4Panel("maps");
-    if (id === "worlds") setMoreWorldsOpen(true);
-    if (id === "studio") { setPlacing(true); switchWorld("earth"); }
-    if (id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
+    if (id === "worlds") setMoreWorldsOpen(false);
+    if (id === "studio") setPlacing(true);
+    if (id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); }
+    else setEventsOpen(false);
     if (id !== "gis") setPass4Panel(null);
+    flyGuideCamera(id);
+  }
+
+  function guideCameraPadding(id: GuideMode) {
+    if (phone) return { top: 250, bottom: 300, left: 28, right: 28 };
+    if (id === "songs") return { top: 160, bottom: 110, left: 48, right: 580 };
+    if (GUIDE_CARDS.find((card) => card.id === id)?.path === "fun") return { top: 160, bottom: 110, left: 48, right: 420 };
+    return { top: 160, bottom: 110, left: 380, right: 56 };
+  }
+
+  function fitGuideBounds(points: { lat: number; lon: number }[], padding: { top: number; bottom: number; left: number; right: number }, maxZoom: number) {
+    if (!points.length) return false;
+    const lons = points.map((point) => point.lon);
+    const lats = points.map((point) => point.lat);
+    setFocus({
+      bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      padding,
+      maxZoom,
+      nonce: Date.now(),
+    });
+    return true;
+  }
+
+  function flyGuideCamera(id: GuideMode) {
+    const padding = guideCameraPadding(id);
+    if (id === "worlds") {
+      switchWorld("moon");
+      setFocus({ center: WORLD_CAMERAS.moon.center, zoom: WORLD_CAMERAS.moon.zoom, padding, nonce: Date.now() });
+      return;
+    }
+    if (world !== "earth") switchWorld("earth");
+    if (id === "explore") {
+      setFocus({ center: WORLD_CAMERAS.earth.center, zoom: WORLD_CAMERAS.earth.zoom, padding, nonce: Date.now() });
+      return;
+    }
+    if (id === "gis") {
+      setFocus({ bounds: [[-125, 24.4], [-66.9, 49.4]], padding, maxZoom: 4.2, nonce: Date.now() });
+      return;
+    }
+    if (id === "upload") {
+      setFocus({ center: [-105.78, 32.92], zoom: 8.6, padding, nonce: Date.now() });
+      return;
+    }
+    if (id === "studio") {
+      setFocus({ bounds: [[-140, 18], [-52, 58]], padding, maxZoom: 3.8, nonce: Date.now() });
+      return;
+    }
+    if (id === "songs") {
+      const songs = items.filter((item) => item.culture_kind === "song" && item.lat !== null && item.lon !== null).map((item) => ({ lat: item.lat as number, lon: item.lon as number }));
+      if (fitGuideBounds(songs, padding, 4.4)) return;
+      setFocus({ bounds: [[-125, 24.4], [-66.9, 49.4]], padding, maxZoom: 4.2, nonce: Date.now() });
+      return;
+    }
+    if (id === "stories") {
+      const stories = items.filter((item) => (item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel") && item.lat !== null && item.lon !== null).map((item) => ({ lat: item.lat as number, lon: item.lon as number }));
+      if (fitGuideBounds(stories, padding, 4.8)) return;
+      setFocus({ center: [-80.588, 41.056], zoom: 5.2, padding, nonce: Date.now() });
+      return;
+    }
+    if (id === "events") {
+      setFocus({ center: [-105.742, 32.957], zoom: 11.2, padding, nonce: Date.now() });
+    }
   }
 
   function exitCleanMap() {
@@ -1495,8 +1558,12 @@ export function ArchiveApp() {
     }
   }
 
+  const dockSide = guideStepsOpen && guideMode && guideMode !== "all"
+    ? (GUIDE_CARDS.find((card) => card.id === guideMode)?.path === "fun" ? "dock-right" : "dock-left")
+    : "";
+
   return (
-    <div className={`app-shell ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open guide-launcher" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
+    <div className={`app-shell ${dockSide} ${guideMode === "songs" && guideStepsOpen ? "listening" : ""} ${songPhoneView.open ? "song-phone-open" : ""} ${songPhoneView.open && songPhoneView.zone === "map" ? "song-phone-map" : ""} ${guideMode ? `mode-${guideMode}` : "mode-home"} ${guideMode === "all" || guideMode === "gis" ? "gis-open" : ""} ${guideMode === "all" ? "tools-all" : ""} ${guideOpen ? "guide-open guide-launcher" : ""} ${guideStepsOpen && guideMode && guideMode !== "all" ? "cascade-open" : ""} ${guidePreview ? "cascade-preview" : ""} ${guideMode === "events" ? "cascade-events" : ""} ${selected && !drawerCollapsed ? "drawer-open" : ""} ${filtersOpen ? "filters-open" : ""} ${phone ? "is-phone" : ""} ${phone ? `phone-step-${guidePreview ? 3 : guideStepsOpen && guideMode && guideMode !== "all" ? 2 : guideOpen ? 1 : 0}` : ""} ${timelineOpen ? "timeline-open" : ""} ${layersOpen ? "layers-open" : ""} ${menuOpen ? "menu-open" : ""} ${pass4Panel === "maps" ? "maps-open" : ""} ${measureOn ? "measuring" : ""} ${nlcdAvailable && !phone && !nlcdCollapsed && world === "earth" ? "nlcd-open" : ""} ${cleanMap ? "clean-map" : ""} ${world !== "earth" ? "is-planetary" : ""} ${toolbarCollapsed ? "tools-hidden" : ""}`}>
       {drawingRoute && (
         <div className="route-draw-banner">
           <span>Click the map to add route points</span>
@@ -2036,11 +2103,7 @@ export function ArchiveApp() {
 
       <div className={`toolbar masthead ${toolbarCollapsed ? "is-collapsed" : ""}`}>
         <div className="masthead-band">
-        <div className={`masthead-cards study ${studyOpen ? "" : "is-off"}`} aria-hidden={!studyOpen}>
-          {GUIDE_CARDS.filter((card) => card.path === "study").map((card) => (
-            <MastheadCardButton key={card.id} card={card} active={guideMode === card.id && guideStepsOpen} onClick={() => openOrToggleGuideCard(card.id)} />
-          ))}
-        </div>
+        <MastheadPillRow path="study" activeId={guideStepsOpen ? guideMode : null} open={studyOpen} onChoose={openOrToggleGuideCard} />
         <div className="masthead-center">
         <div className="masthead-title">
           <h1>Historical Earth Archive</h1>
@@ -2065,11 +2128,7 @@ export function ArchiveApp() {
           </button>
         </div>
         </div>
-        <div className={`masthead-cards fun ${funOpen ? "" : "is-off"}`} aria-hidden={!funOpen}>
-          {GUIDE_CARDS.filter((card) => card.path === "fun").map((card) => (
-            <MastheadCardButton key={card.id} card={card} active={guideMode === card.id && guideStepsOpen} onClick={() => openOrToggleGuideCard(card.id)} />
-          ))}
-        </div>
+        <MastheadPillRow path="fun" activeId={guideStepsOpen ? guideMode : null} open={funOpen} onChoose={openOrToggleGuideCard} />
         </div>
         <div className="masthead-tools-row">
         {!toolbarCollapsed && (

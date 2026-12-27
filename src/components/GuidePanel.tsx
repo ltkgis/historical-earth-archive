@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type GuideMode = "explore" | "upload" | "songs" | "stories" | "gis" | "worlds" | "studio" | "events";
@@ -49,6 +49,7 @@ export function MastheadCardButton({
         title={`${card.title}. ${card.blurb}`}
         aria-pressed={!!active}
         className={active ? "active" : ""}
+        data-card-id={card.id}
         style={{ borderLeftColor: card.color, boxShadow: active ? `inset 0 0 0 2px ${card.color}` : undefined }}
         onMouseEnter={showTip}
         onMouseLeave={() => setTip(null)}
@@ -69,6 +70,67 @@ export function MastheadCardButton({
         document.body,
       )}
     </>
+  );
+}
+
+export function MastheadPillRow({
+  path,
+  activeId,
+  open,
+  onChoose,
+}: {
+  path: GuidePath;
+  activeId: GuideMode | "all" | null;
+  open: boolean;
+  onChoose: (id: GuideMode) => void;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const prevRects = useRef(new Map<string, DOMRect>());
+  const cards = useMemo(() => GUIDE_CARDS.filter((card) => card.path === path), [path]);
+  const activeHere = cards.some((card) => card.id === activeId) ? activeId : null;
+  const ordered = useMemo(() => {
+    if (!activeHere || activeHere === "all") return cards;
+    const active = cards.find((card) => card.id === activeHere);
+    if (!active) return cards;
+    const rest = cards.filter((card) => card.id !== activeHere);
+    return path === "study" ? [active, ...rest] : [...rest, active];
+  }, [activeHere, cards, path]);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || window.innerWidth < 769) {
+      prevRects.current = new Map();
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const buttons = [...row.querySelectorAll<HTMLButtonElement>("button[data-card-id]")];
+    const next = new Map<string, DOMRect>();
+    for (const button of buttons) {
+      const id = button.dataset.cardId;
+      if (!id) continue;
+      const rect = button.getBoundingClientRect();
+      next.set(id, rect);
+      const prev = prevRects.current.get(id);
+      if (!prev || reduce) continue;
+      const dx = prev.left - rect.left;
+      const dy = prev.top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      button.style.transition = "none";
+      button.style.transform = `translate(${dx}px, ${dy}px)`;
+      requestAnimationFrame(() => {
+        button.style.transition = "transform 250ms ease";
+        button.style.transform = "translate(0px, 0px)";
+      });
+    }
+    prevRects.current = next;
+  }, [ordered, activeHere]);
+
+  return (
+    <div ref={rowRef} className={`masthead-cards ${path} ${open ? "" : "is-off"} ${activeHere ? "has-active" : ""}`} aria-hidden={!open}>
+      {ordered.map((card) => (
+        <MastheadCardButton key={card.id} card={card} active={activeHere === card.id} onClick={() => onChoose(card.id)} />
+      ))}
+    </div>
   );
 }
 
