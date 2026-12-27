@@ -14,7 +14,7 @@
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
   --atlas: var(--font-atlas), "Palatino Linotype", Palatino, "Iowan Old Style", "Times New Roman", serif;
   --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
-  --header-offset: 138px;
+  --header-offset: 148px;
 }
 
 * { box-sizing: border-box; }
@@ -24,7 +24,7 @@ button { cursor: pointer; }
 a { color: var(--copper-dark); }
 
 .app-shell { position: relative; height: 100vh; overflow: hidden; }
-.app-shell.tools-hidden { --header-offset: 138px; }
+.app-shell.tools-hidden { --header-offset: 148px; }
 .map-root,
 .map-root.maplibregl-map {
   position: absolute;
@@ -91,7 +91,7 @@ a { color: var(--copper-dark); }
   border-left: 5px solid #1b1712;
   background: white;
   border-radius: 10px;
-  padding: 5px 7px;
+  padding: 4px 5px;
   min-height: 0;
   height: 100%;
   max-height: 100%;
@@ -99,7 +99,7 @@ a { color: var(--copper-dark); }
 }
 .masthead-cards button strong {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
-  font-size: 0.66rem; font-weight: 800; line-height: 1.08;
+  font-size: 0.8125rem; font-weight: 800; line-height: 1.12; color: inherit;
 }
 .masthead-card-tip {
   position: fixed; z-index: 40; width: min(240px, calc(100vw - 16px));
@@ -153,8 +153,8 @@ a { color: var(--copper-dark); }
 .guide-cards-large button strong { display: block; font-size: 1rem; line-height: 1.25; }
 .guide-cards-large button span { display: block; margin-top: 6px; color: var(--ink-soft); font-size: 0.86rem; line-height: 1.35; }
 .masthead-title h1 {
-  margin: 0; font-family: var(--atlas); font-style: italic; font-weight: 700;
-  font-size: clamp(1.45rem, 2.1vw, 2rem); line-height: 1.02; letter-spacing: 0.012em;
+  margin: 0; font-family: var(--atlas); font-style: italic; font-weight: 800;
+  font-size: clamp(2rem, 2.9vw, 2.75rem); line-height: 1.02; letter-spacing: 0.008em;
   white-space: nowrap;
 }
 .masthead-title p {
@@ -278,21 +278,30 @@ a { color: var(--copper-dark); }
 }
 
 .legend {
-  position: absolute; left: 10px; bottom: 76px; z-index: 6; padding: 6px 10px; font-size: 0.78rem;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
-  max-width: min(520px, calc(50vw - 24px));
+  position: absolute; left: 50%; bottom: 92px; z-index: 6; padding: 6px 10px; font-size: 0.78rem;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
+  width: max-content; max-width: min(640px, calc(100vw - 260px));
+  transform: translateX(-50%);
 }
 .app-shell.guide-open .legend,
-.app-shell.guide-open .restore-legend { left: 348px; }
+.app-shell.guide-open .restore-legend,
 .app-shell.cascade-open .legend,
-.app-shell.cascade-open .restore-legend { left: 702px; }
+.app-shell.cascade-open .restore-legend,
 .app-shell.cascade-preview .legend,
-.app-shell.cascade-preview .restore-legend { left: 1036px; }
+.app-shell.cascade-preview .restore-legend,
 .app-shell.cascade-events.cascade-open .legend,
-.app-shell.cascade-events.cascade-open .restore-legend { left: 922px; }
+.app-shell.cascade-events.cascade-open .restore-legend,
 .app-shell.cascade-events.cascade-preview .legend,
-.app-shell.cascade-events.cascade-preview .restore-legend { left: 1256px; }
-.app-shell.timeline-open .legend { bottom: 76px; }
+.app-shell.cascade-events.cascade-preview .restore-legend,
+.app-shell.guide-launcher .legend,
+.app-shell.guide-launcher .restore-legend,
+.app-shell.guide-launcher .timeline,
+.app-shell.guide-launcher .timeline.is-collapsed {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.app-shell.timeline-open .legend { bottom: 92px; }
 .legend .panel-collapse { float: none; margin: 0; }
 .nlcd-panel {
   position: absolute; right: 14px; top: calc(var(--header-offset) + 8px); z-index: 4; width: min(280px, calc(100vw - 28px));
@@ -477,11 +486,12 @@ a { color: var(--copper-dark); }
 .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
 .timeline {
-  position: absolute; left: 220px; right: 220px; bottom: 30px; z-index: 4;
+  position: absolute; left: 50%; right: auto; bottom: 30px; z-index: 4;
+  width: min(920px, calc(100vw - 260px));
   min-height: 40px; height: auto; padding: 4px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
   overflow: visible;
+  transform: translateX(-50%);
 }
-.app-shell.guide-open .timeline { left: 348px; }
 .timeline .year-readout { display: none; }
 .timeline input[type="range"] { height: 18px; }
 .timeline input[type="range"] { width: 100%; }
@@ -527,10 +537,10 @@ a { color: var(--copper-dark); }
 .timeline-hidden-pill { align-self: center; border: 1px solid #b45309; background: #fff7ed; color: #9a3412; padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
 .clear-layers { margin: 0 0 8px; }
 .timeline.is-collapsed {
-  display: flex; justify-content: flex-end; padding: 6px 10px;
-  left: 220px; right: 220px; width: auto; transform: none;
+  display: flex; justify-content: center; padding: 6px 10px;
+  left: 50%; right: auto; width: min(920px, calc(100vw - 260px));
+  transform: translateX(-50%);
 }
-.app-shell.guide-open .timeline.is-collapsed { left: 348px; }
 .panel-collapse { float: right; margin: 0 0 6px 8px; }
 .restore-chip {
   position: absolute; z-index: 5; pointer-events: auto;
@@ -539,7 +549,7 @@ a { color: var(--copper-dark); }
   box-shadow: var(--shadow);
 }
 .restore-nlcd { right: 14px; top: calc(var(--header-offset) + 8px); }
-.restore-legend { left: 10px; bottom: 30px; }
+.restore-legend { left: 50%; bottom: 30px; transform: translateX(-50%); }
 .app-shell.timeline-open .restore-legend { bottom: 168px; }
 .restore-drawer { right: 14px; top: calc(var(--header-offset) + 48px); }
 .app-shell.nlcd-open .restore-drawer { right: 310px; top: calc(var(--header-offset) + 8px); }
@@ -779,7 +789,14 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .admin-page h1 { font-family: var(--serif); }
 
 @media (max-width: 767px) {
-  .toolbar, .toolbar.masthead, .legend, .nlcd-panel, .restore-chip { display: none; }
+  .toolbar, .toolbar.masthead, .nlcd-panel, .restore-chip { display: none; }
+  .legend {
+    display: flex; left: 50%; right: auto; bottom: 112px;
+    width: max-content; max-width: calc(100vw - 16px);
+    transform: translateX(-50%);
+    padding: 5px 8px; font-size: 0.72rem;
+  }
+  .app-shell.timeline-open .legend { bottom: calc(34vh + 56px); }
   .phone-bar {
     display: flex; align-items: center; gap: 6px;
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 7;
@@ -814,7 +831,12 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     max-height: 46vh; z-index: 8;
   }
   .drawer video { max-height: 168px; }
-  .timeline { left: 8px; right: 8px; bottom: 8px; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px; }
+  .timeline, .timeline.is-collapsed, .app-shell.guide-launcher .timeline, .app-shell.guide-launcher .timeline.is-collapsed {
+    left: 8px; right: 8px; bottom: 8px; width: auto; transform: none;
+    grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px;
+  }
+  .ltk-map-badge { bottom: 70px; }
+  .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { bottom: 70px; }
   .timeline > * { min-width: 0; max-width: 100%; }
   .timeline-handle { width: 100%; max-width: 100%; }
   .timeline.is-collapsed { padding: 6px 8px; }
@@ -822,11 +844,11 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .timeline .chip-row { flex-wrap: nowrap; overflow-x: auto; }
   .timeline .chip { flex: 0 0 auto; white-space: nowrap; }
   .timeline .help { display: none; }
-  .north-arrow { bottom: 64px; right: 10px; }
+  .north-arrow { bottom: 168px; right: 10px; }
   .measure-toggle { right: 10px; bottom: 118px; }
   .measure-panel { left: 8px; right: 8px; top: 58px; bottom: auto; width: auto; transform: none; max-height: 34vh; overflow: auto; }
-  .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: 78px; right: 62px; }
-  .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { right: 6px; bottom: 2px; max-width: calc(100vw - 12px); }
+  .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: 168px; right: 62px; }
+  .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { right: 6px; bottom: 70px; max-width: calc(100vw - 12px); }
   .maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
     max-width: 150px; max-height: 48px; overflow: auto; font-size: 10px; line-height: 1.25;
   }
@@ -1027,11 +1049,11 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 @media (min-width: 769px) and (max-width: 1280px) {
   .toolbar.masthead { flex-direction: column; }
   .masthead-band {
-    grid-template-columns: minmax(0, 1fr) minmax(420px, 460px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(440px, 480px) minmax(0, 1fr);
   }
   .masthead-tools-row .toolbar-actions { max-width: calc(50vw - 168px); }
-  .masthead-title h1 { font-size: 1.35rem; }
-  .masthead-cards button strong { font-size: 0.64rem; }
+  .masthead-title h1 { font-size: 2.05rem; }
+  .masthead-cards button strong { font-size: 0.8125rem; -webkit-line-clamp: 5; }
   .toolbar-actions { justify-content: flex-start; padding-left: 0; }
   .path-toggle { font-size: 0.82rem; padding: 6px 8px; }
   .panel { top: calc(var(--header-offset) + 8px); }
@@ -1103,9 +1125,6 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .guide-cards-large button strong { display: block; font-size: 1.02rem; line-height: 1.25; }
 .guide-cards-large button span { font-size: 0.86rem; margin-top: 6px; line-height: 1.35; }
 .app-shell.guide-launcher .panel,
-.app-shell.guide-launcher .timeline,
-.app-shell.guide-launcher .timeline.is-collapsed,
-.app-shell.guide-launcher .restore-legend,
 .app-shell.guide-launcher .maplibregl-map .maplibregl-ctrl-bottom-left,
 .app-shell.guide-launcher .events-drawer { left: 588px; }
 .guide-foot { margin-top: 4px; }
@@ -1292,13 +1311,18 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     top: auto; bottom: 12px; left: 8px; right: 8px; width: auto; max-height: 46vh;
   }
   .guide-tab { top: auto; bottom: 88px; left: 0; }
-  .app-shell.guide-open .panel,
+  .app-shell.guide-open .panel { left: 8px; }
   .app-shell.guide-open .legend,
   .app-shell.guide-open .restore-legend,
   .app-shell.cascade-open .legend,
   .app-shell.cascade-open .restore-legend,
   .app-shell.cascade-preview .legend,
   .app-shell.cascade-preview .restore-legend,
+  .app-shell.guide-launcher .legend {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
   .app-shell.cascade-open .maplibregl-map .maplibregl-ctrl-bottom-left,
   .app-shell.cascade-preview .maplibregl-map .maplibregl-ctrl-bottom-left { left: 8px; }
   .app-shell.phone-step-2 .guide-panel,
@@ -1558,7 +1582,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     max-height: 28dvh;
     z-index: 22;
   }
-  .ltk-map-badge { z-index: 6; bottom: 8px; right: 8px; }
+  .ltk-map-badge { z-index: 6; bottom: 70px; right: 8px; }
   .app-shell.maps-open .ltk-map-badge,
   .app-shell.layers-open .ltk-map-badge,
   .app-shell.menu-open .ltk-map-badge,
@@ -1623,10 +1647,13 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .timeline,
   .timeline.is-collapsed,
   .app-shell.guide-open .timeline,
-  .app-shell.guide-open .timeline.is-collapsed {
+  .app-shell.guide-open .timeline.is-collapsed,
+  .app-shell.guide-launcher .timeline,
+  .app-shell.guide-launcher .timeline.is-collapsed {
     left: 8px;
     right: 8px;
     width: auto;
+    transform: none;
   }
   .timeline.is-collapsed {
     justify-content: stretch;
@@ -1636,7 +1663,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .carto-scale {
     left: 8px;
     right: auto;
-    bottom: 118px;
+    bottom: 168px;
     max-width: calc(100vw - 86px);
     min-width: 0;
     padding: 5px 10px 4px;
