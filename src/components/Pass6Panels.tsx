@@ -731,7 +731,7 @@ export function MapStudio({
           </div>
           <div className="chip-row">
             {payload.categories.map((category) => (
-              <button key={category.id} type="button" className={`chip ${activeCategory === category.id ? "on" : ""}`} style={{ borderColor: category.color }} onClick={() => onCategory(category.id)}>{category.label}</button>
+              <button key={category.id} type="button" className={`chip ${activeCategory === category.id ? "on" : ""}`} onClick={() => onCategory(category.id)}>{category.label}</button>
             ))}
           </div>
           <p className="help">{paintedCount} painted · {payload.geography === "states" ? `${paintedCount} / 50 States` : payload.geography === "countries" ? `${paintedCount} Countries` : `${paintedCount} Counties`}</p>

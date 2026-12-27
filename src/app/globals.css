@@ -1422,6 +1422,45 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .panel-worlds .help, .panel-worlds button { color: #eef2ff; }
 .panel-worlds button { background: rgba(79, 70, 229, 0.28); border-color: #4F46E5; }
 .panel-studio { border-radius: 8px; border: 3px double #E11D48; background: #fff7f8; }
+.panel-studio h2 { color: #be123c; }
+.panel-studio .chip,
+.panel-studio button,
+.panel-studio a.primary {
+  border: 1.5px solid #E11D48;
+  background: #fff1f2;
+  color: #9f1239;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.panel-studio .chip:hover,
+.panel-studio button:hover,
+.panel-studio a.primary:hover {
+  background: #ffe4e6;
+  color: #881337;
+  border-color: #be123c;
+}
+.panel-studio .chip.on,
+.panel-studio button.primary,
+.panel-studio a.primary {
+  background: #E11D48;
+  color: #fff;
+  border-color: #be123c;
+}
+.panel-studio .chip.on:hover,
+.panel-studio button.primary:hover,
+.panel-studio a.primary:hover {
+  background: #be123c;
+  color: #fff;
+  border-color: #9f1239;
+}
+.panel-studio input,
+.panel-studio select {
+  border: 1.5px solid #fda4af;
+  background: white;
+  color: #881337;
+  border-radius: 8px;
+}
+.panel-studio .help { color: #9f1239; }
 .panel-events { border-radius: 12px; overflow: auto; }
 .panel-events .guide-head { margin: -12px -12px 10px; padding: 10px 12px; background: #0D9488; color: white; }
 .panel-events .guide-head h2 { color: white; margin: 0; }
