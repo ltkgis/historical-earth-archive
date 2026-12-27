@@ -34,7 +34,7 @@ a { color: var(--copper-dark); }
 }
 
 .toolbar.masthead {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 20;
   display: flex; flex-direction: column; align-items: stretch; pointer-events: none;
   background: rgba(246, 240, 228, 0.88);
   border-bottom: 1px solid rgba(215, 204, 182, 0.92);
@@ -97,6 +97,7 @@ a { color: var(--copper-dark); }
   max-height: 100%;
   overflow: hidden;
 }
+.masthead-cards button.active { background: #fffdf8; }
 .masthead-cards button strong {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
   font-size: 0.8125rem; font-weight: 800; line-height: 1.12; color: inherit;
@@ -744,7 +745,7 @@ a { color: var(--copper-dark); }
 .audit li { margin-bottom: 6px; font-size: 0.84rem; }
 
 .modal-backdrop {
-  position: absolute; inset: 0; background: rgba(27, 23, 18, 0.38); z-index: 8;
+  position: absolute; inset: 0; background: rgba(27, 23, 18, 0.38); z-index: 40;
   display: flex; align-items: center; justify-content: center; padding: 16px;
 }
 .modal {
@@ -799,7 +800,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .app-shell.timeline-open .legend { bottom: calc(34vh + 56px); }
   .phone-bar {
     display: flex; align-items: center; gap: 6px;
-    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 7;
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20;
     padding: 6px 8px; pointer-events: auto;
     background: rgba(246, 240, 228, 0.78);
     border: 1px solid rgba(215, 204, 182, 0.92);
@@ -847,7 +848,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .north-arrow { bottom: 168px; right: 10px; }
   .measure-toggle { right: 10px; bottom: 118px; }
   .measure-panel { left: 8px; right: 8px; top: 58px; bottom: auto; width: auto; transform: none; max-height: 34vh; overflow: auto; }
-  .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: 168px; right: 62px; }
+  .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: 196px; right: 62px; }
   .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { right: 6px; bottom: 70px; max-width: calc(100vw - 12px); }
   .maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
     max-width: 150px; max-height: 48px; overflow: auto; font-size: 10px; line-height: 1.25;
@@ -1605,7 +1606,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     max-height: calc(100dvh - 196px);
   }
   .listening-room {
-    top: 132px;
+    top: 236px;
     bottom: 36%;
     left: 0;
     right: 0;
@@ -1672,7 +1673,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .carto-scale-labels .start { transform: none; }
   .carto-scale-labels .end { transform: translateX(-100%); }
   .app-shell.timeline-open .carto-scale { left: 8px; right: auto; bottom: 186px; }
-  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 8px; bottom: 186px; }
+  .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right { right: 8px; bottom: calc(34vh + 112px); }
   .app-shell.timeline-open .north-arrow { right: 10px; bottom: 266px; }
   .app-shell.timeline-open .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { bottom: 132px; }
   .app-shell.timeline-open .ltk-map-badge { bottom: 132px; }
@@ -1764,7 +1765,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .path-bar { display: none; }
   .phone-path-bar {
     display: grid; grid-template-columns: 1fr; gap: 8px;
-    position: absolute; top: 132px; left: 8px; right: 8px; z-index: 8;
+    position: absolute; top: 132px; left: 8px; right: 8px; z-index: 20;
   }
   .phone-path-bar .path-toggle { width: 100%; min-height: 44px; white-space: normal; }
   .guide-panel.guide-side,
@@ -1776,7 +1777,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   .app-shell:has(.guide-side-study) .guide-panel.guide-side-study { max-height: 28dvh; }
   .app-shell:has(.guide-side-study) .guide-panel.guide-side-fun { top: calc(236px + 28dvh + 8px); bottom: 52px; max-height: none; }
   .guide-cards-large button, .phone-path-bar .path-toggle { min-height: 44px; }
-  .phone-sheet, .panel, .saved-panel, .pass4-panel, .more-worlds-sheet { top: 184px; }
+  .phone-sheet, .panel, .saved-panel, .pass4-panel, .more-worlds-sheet, .mode-panel, .events-drawer, .explore-panel { top: 236px; }
   .listening-player-col { display: none; }
   .listening-room.song-view-open {
     top: 132px;

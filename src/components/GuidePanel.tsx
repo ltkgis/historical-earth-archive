@@ -23,9 +23,11 @@ export function guideColor(mode: GuideMode | "all" | null) {
 
 export function MastheadCardButton({
   card,
+  active,
   onClick,
 }: {
   card: (typeof GUIDE_CARDS)[number];
+  active?: boolean;
   onClick: () => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -45,7 +47,9 @@ export function MastheadCardButton({
         ref={buttonRef}
         type="button"
         title={`${card.title}. ${card.blurb}`}
-        style={{ borderLeftColor: card.color }}
+        aria-pressed={!!active}
+        className={active ? "active" : ""}
+        style={{ borderLeftColor: card.color, boxShadow: active ? `inset 0 0 0 2px ${card.color}` : undefined }}
         onMouseEnter={showTip}
         onMouseLeave={() => setTip(null)}
         onFocus={showTip}

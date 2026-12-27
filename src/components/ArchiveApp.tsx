@@ -1012,6 +1012,53 @@ export function ArchiveApp() {
     setPrintOpen(false);
   }
 
+  function closeGuideToMap() {
+    setGuideMode(null);
+    setGuideStepsOpen(false);
+    setGuidePreview(null);
+    setGuideOpen(!hideGuide);
+    setStudyOpen(!phone);
+    setFunOpen(!phone);
+    setFiltersOpen(false);
+    setFiltersCollapsed(true);
+    setTimelineOpen(false);
+    setPass4Panel(null);
+    setEventsOpen(false);
+    setEventsOn(false);
+    setShowRouteLines(false);
+    setSelectedId(null);
+    setVectorPopup(null);
+    setPlacing(false);
+    setMeasureOn(false);
+    setLidarOn(false);
+    setHtmcOn(false);
+    setOhmOn(false);
+    setNlcdEnabled(false);
+    setMoreWorldsOpen(false);
+  }
+
+  function openOrToggleGuideCard(id: GuideMode) {
+    if (guideMode === id) {
+      closeGuideToMap();
+      return;
+    }
+    setGuideMode(id);
+    setGuideOpen(false);
+    setStudyOpen(!phone);
+    setFunOpen(!phone);
+    setGuideStepsOpen(true);
+    setGuidePreview(null);
+    setUploadStep(1);
+    if (id === "explore") { setFiltersOpen(false); setTimelineOpen(true); }
+    if (id === "songs") { setGuideOpen(false); setShowRouteLines(false); }
+    if (id === "upload") setPlacing(false);
+    if (id === "gis") setPass4Panel("maps");
+    if (id === "worlds") setMoreWorldsOpen(true);
+    if (id === "studio") { setPlacing(true); switchWorld("earth"); }
+    if (id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
+    if (id !== "gis") setPass4Panel(null);
+  }
+
   function exitCleanMap() {
     const snap = cleanSnapshot.current;
     setCleanMap(false);
@@ -1643,35 +1690,7 @@ export function ArchiveApp() {
             window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
             if (value) { setGuideOpen(false); setStudyOpen(false); setFunOpen(false); }
           }}
-          onChoose={(mode) => {
-            setGuideMode(mode);
-            setGuideOpen(false);
-            setStudyOpen(false);
-            setFunOpen(false);
-            setGuideStepsOpen(true);
-            setGuidePreview(null);
-            setUploadStep(1);
-            if (mode === "explore") {
-              setFiltersOpen(false);
-              setTimelineOpen(true);
-            }
-            if (mode === "songs") setGuideOpen(false);
-            if (mode === "upload") setPlacing(false);
-            if (mode === "songs") setShowRouteLines(false);
-            if (mode === "gis") setPass4Panel("maps");
-            if (mode === "worlds") setMoreWorldsOpen(true);
-            if (mode === "studio") {
-              setPlacing(true);
-              switchWorld("earth");
-            }
-            if (mode === "events") {
-              setEventsOn(true);
-              setEventsOpen(true);
-              setMenuOpen(false);
-              switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 });
-            }
-            if (mode !== "gis") setPass4Panel(null);
-          }}
+          onChoose={(mode) => openOrToggleGuideCard(mode)}
         />
       )}
       {guideStepsOpen && guideMode === "songs" && !cleanMap && (
@@ -2019,22 +2038,7 @@ export function ArchiveApp() {
         <div className="masthead-band">
         <div className={`masthead-cards study ${studyOpen ? "" : "is-off"}`} aria-hidden={!studyOpen}>
           {GUIDE_CARDS.filter((card) => card.path === "study").map((card) => (
-            <MastheadCardButton key={card.id} card={card} onClick={() => {
-              setGuideMode(card.id);
-              setGuideOpen(false);
-              setStudyOpen(false);
-              setFunOpen(false);
-              setGuideStepsOpen(true);
-              setGuidePreview(null);
-              if (card.id === "explore") { setFiltersOpen(false); setTimelineOpen(true); }
-              if (card.id === "songs") { setGuideOpen(false); setShowRouteLines(false); }
-              if (card.id === "upload") setPlacing(false);
-              if (card.id === "gis") setPass4Panel("maps");
-              if (card.id === "worlds") setMoreWorldsOpen(true);
-              if (card.id === "studio") { setPlacing(true); switchWorld("earth"); }
-              if (card.id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
-              if (card.id !== "gis") setPass4Panel(null);
-            }} />
+            <MastheadCardButton key={card.id} card={card} active={guideMode === card.id && guideStepsOpen} onClick={() => openOrToggleGuideCard(card.id)} />
           ))}
         </div>
         <div className="masthead-center">
@@ -2063,18 +2067,7 @@ export function ArchiveApp() {
         </div>
         <div className={`masthead-cards fun ${funOpen ? "" : "is-off"}`} aria-hidden={!funOpen}>
           {GUIDE_CARDS.filter((card) => card.path === "fun").map((card) => (
-            <MastheadCardButton key={card.id} card={card} onClick={() => {
-              setGuideMode(card.id);
-              setGuideOpen(false);
-              setStudyOpen(false);
-              setFunOpen(false);
-              setGuideStepsOpen(true);
-              setGuidePreview(null);
-              if (card.id === "songs") { setShowRouteLines(false); }
-              if (card.id === "studio") { setPlacing(true); switchWorld("earth"); }
-              if (card.id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
-              if (card.id !== "gis") setPass4Panel(null);
-            }} />
+            <MastheadCardButton key={card.id} card={card} active={guideMode === card.id && guideStepsOpen} onClick={() => openOrToggleGuideCard(card.id)} />
           ))}
         </div>
         </div>
@@ -2287,7 +2280,13 @@ export function ArchiveApp() {
 
       <div className="phone-bar">
         <strong>{world === "earth" ? "Historical Earth Archive" : worldLabel(world)}</strong>
-        <button type="button" onClick={() => { const next = !(studyOpen || funOpen); setStudyOpen(next); setFunOpen(next); setGuideOpen(next); if (guideMode && guideMode !== "all") setGuideStepsOpen(true); }}>Guide</button>
+        <button type="button" onClick={() => {
+          const next = !(studyOpen || funOpen);
+          setStudyOpen(next);
+          setFunOpen(next);
+          setGuideOpen(next);
+          if (next && guideMode && guideMode !== "all") setGuideStepsOpen(false);
+        }}>Guide</button>
         <button type="button" onClick={enterCleanMap}>Clean Map</button>
         <button type="button" className={layersOpen ? "active" : ""} onClick={() => { setLayersOpen((value) => !value); setMenuOpen(false); setFiltersOpen(false); setGuideOpen(false); }}>Layers</button>
         <button type="button" className={filtersOpen && !filtersCollapsed ? "active" : ""} onClick={() => {
