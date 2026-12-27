@@ -1729,7 +1729,7 @@ function MapViewInner({
     const pinSource = map.getSource("atlas-pins") as GeoJSONSource | undefined;
     if (pinSource) pinSource.setData(pinData);
     if (pinSource && map.getLayer("atlas-pins")) {
-      map.setPaintProperty("atlas-pins", "circle-color", ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz/Blues", "#2563EB", "Folk/Americana", "#15803D", "Electronic/Dance", "#0891B2", "Classical/Other", "#78716C", "#7C3AED"]]);
+      map.setPaintProperty("atlas-pins", "circle-color", ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "#0F766E"]]);
     }
     else if (!pinSource) {
       map.addSource("atlas-pins", { type: "geojson", data: pinData });
@@ -1739,7 +1739,7 @@ function MapViewInner({
         source: "atlas-pins",
         paint: {
           "circle-radius": ["case", ["==", ["get", "kind"], "top10"], 9, ["==", ["get", "kind"], "birthplace"], 8, 6],
-          "circle-color": ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz/Blues", "#2563EB", "Folk/Americana", "#15803D", "Electronic/Dance", "#0891B2", "Classical/Other", "#78716C", "#7C3AED"]],
+          "circle-color": ["case", ["==", ["get", "kind"], "top10"], "#b45309", ["match", ["get", "genre"], "Rock", "#DC2626", "Country", "#D97706", "Pop", "#DB2777", "R&B", "#7C3AED", "R&B/Soul", "#7C3AED", "Hip-Hop", "#111827", "Jazz", "#2563EB", "Jazz/Blues", "#2563EB", "Folk", "#15803D", "Folk/Americana", "#15803D", "Electro", "#0891B2", "Electronic/Dance", "#0891B2", "Classic", "#78716C", "Classical/Other", "#78716C", "Other", "#0F766E", "Classic/Literary", "#7C3AED", "Sci-Fi/Fantasy", "#0891B2", "Adventure/Western", "#D97706", "Mystery/Thriller", "#1D4ED8", "Historical", "#B45309", "Nonfiction/Memoir", "#15803D", "Young Adult", "#DB2777", "Horror", "#111827", "#0F766E"]],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
         },
@@ -2742,8 +2742,47 @@ function MapViewInner({
             className="north-arrow-dial"
             style={{ transform: `rotateX(${Math.min(pitch, 60)}deg) rotate(${-bearing}deg)` }}
           >
-            <span className="north-arrow-n">N</span>
-            <span className="north-arrow-needle" />
+            <svg className="compass-rose" viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="46" fill="#f6efe0" stroke="#6b4f2a" strokeWidth="1.4" />
+              <circle cx="50" cy="50" r="41.5" fill="none" stroke="#8d6a3a" strokeWidth="0.6" />
+              <circle cx="50" cy="50" r="34" fill="none" stroke="#c4a46a" strokeWidth="0.5" />
+              {Array.from({ length: 36 }, (_, index) => {
+                const angle = (index * 10 * Math.PI) / 180;
+                const outer = 45.2;
+                const inner = index % 9 === 0 ? 40.2 : 42.4;
+                const round = (value: number) => Math.round(value * 1000) / 1000;
+                return (
+                  <line
+                    key={index}
+                    x1={round(50 + Math.sin(angle) * inner)}
+                    y1={round(50 - Math.cos(angle) * inner)}
+                    x2={round(50 + Math.sin(angle) * outer)}
+                    y2={round(50 - Math.cos(angle) * outer)}
+                    stroke="#6b4f2a"
+                    strokeWidth={index % 9 === 0 ? 1.1 : 0.5}
+                  />
+                );
+              })}
+              <polygon points="50,8 54.2,38 50,50 45.8,38" fill="#7a1f1f" />
+              <polygon points="50,8 54.2,38 50,50" fill="#a33b32" />
+              <polygon points="50,92 45.8,62 50,50 54.2,62" fill="#3f3428" />
+              <polygon points="50,92 45.8,62 50,50" fill="#6d5a45" />
+              <polygon points="92,50 62,45.8 50,50 62,54.2" fill="#5c4a32" />
+              <polygon points="92,50 62,45.8 50,50" fill="#8a7048" />
+              <polygon points="8,50 38,54.2 50,50 38,45.8" fill="#5c4a32" />
+              <polygon points="8,50 38,54.2 50,50" fill="#8a7048" />
+              <polygon points="74,26 58,42 50,50 62,38" fill="#b08948" />
+              <polygon points="74,26 58,42 50,50" fill="#d7bc7a" />
+              <polygon points="74,74 62,62 50,50 58,58" fill="#8d6a3a" />
+              <polygon points="74,74 62,62 50,50" fill="#c4a46a" />
+              <polygon points="26,74 42,58 50,50 38,62" fill="#b08948" />
+              <polygon points="26,74 42,58 50,50" fill="#d7bc7a" />
+              <polygon points="26,26 38,38 50,50 42,42" fill="#8d6a3a" />
+              <polygon points="26,26 38,38 50,50" fill="#c4a46a" />
+              <circle cx="50" cy="50" r="5.2" fill="#f6efe0" stroke="#6b4f2a" strokeWidth="1" />
+              <circle cx="50" cy="50" r="2.1" fill="#7a1f1f" />
+              <text x="50" y="18.5" textAnchor="middle" fontFamily="Georgia, 'Times New Roman', serif" fontSize="9" fontWeight="700" fill="#7a1f1f">N</text>
+            </svg>
           </span>
         </button>
       )}

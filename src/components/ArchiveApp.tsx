@@ -51,10 +51,12 @@ import {
 } from "./Pass4Chrome";
 import { GUIDE_CARDS, MastheadPillRow, guideColor, type GuideMode } from "./GuidePanel";
 import { GENRE_COLORS, MUSIC_GENRES } from "@/lib/music-genres";
+import { LITERARY_GENRE_COLORS } from "@/lib/literary-genres";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
 import { ArtistBirthplacePopup, ListeningRoom } from "./ListeningRoom";
+import { ReadingRoom } from "./ReadingRoom";
 import { OrthomosaicPanel } from "./OrthomosaicPanel";
 import type { MmeMap, MmeReviewGate } from "@/lib/mme-types";
 import { ExplorePanel } from "./ExplorePanel";
@@ -304,6 +306,7 @@ export function ArchiveApp() {
   const [guideMode, setGuideMode] = useState<GuideMode | "all" | null>(null);
   const [guideStepsOpen, setGuideStepsOpen] = useState(false);
   const [birthYear, setBirthYear] = useState(1968);
+  const [madeYouMode, setMadeYouMode] = useState<"songs" | "books">("songs");
   const [listeningMapOpen, setListeningMapOpen] = useState(false);
   const [roadsNote, setRoadsNote] = useState("");
   const [exploreCategory, setExploreCategory] = useState<string | null>(null);
@@ -764,7 +767,7 @@ export function ArchiveApp() {
     return items.filter((item) => {
       if ((item.world || "earth") !== world) return false;
       if (guideMode === "songs" && item.culture_kind !== "song") return false;
-      if (guideMode === "stories" && !(item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel")) return false;
+      if (guideMode === "stories" && !(isSubstackStory(item) || isArticleStory(item) || ((item.media_type === "story" || item.culture_kind === "story") && !isBookItem(item)))) return false;
       if (guideMode === "explore") {
         const scan = Boolean(item.matterport_url);
         if (!["photo", "film_clip", "film_still"].includes(item.media_type) && !scan) return false;
@@ -1566,6 +1569,7 @@ export function ArchiveApp() {
     }
   }
 
+  const showArchiveLegend = !cleanMap && (!guideMode || guideMode === "explore" || guideMode === "gis" || guideMode === "all");
   const dockSide = guideStepsOpen && guideMode && guideMode !== "all"
     ? (GUIDE_CARDS.find((card) => card.id === guideMode)?.path === "fun" ? "dock-right" : "dock-left")
     : "";
@@ -1584,8 +1588,8 @@ export function ArchiveApp() {
       )}
       {guideMode === "songs" && guideStepsOpen && atlasPins.some((pin) => pin.genre) && (
         <div className="genre-legend" aria-label="Music genre colors">
-          {MUSIC_GENRES.filter((genre) => atlasPins.some((pin) => pin.genre === genre)).map((genre) => (
-            <span key={genre}><i style={{ background: GENRE_COLORS[genre] }} />{genre}</span>
+          {(madeYouMode === "books" ? Object.keys(LITERARY_GENRE_COLORS) : MUSIC_GENRES).filter((genre) => atlasPins.some((pin) => pin.genre === genre)).map((genre) => (
+            <span key={genre}><i style={{ background: madeYouMode === "books" ? LITERARY_GENRE_COLORS[genre as keyof typeof LITERARY_GENRE_COLORS] : GENRE_COLORS[genre as keyof typeof GENRE_COLORS] }} />{genre}</span>
           ))}
         </div>
       )}
@@ -1773,8 +1777,23 @@ export function ArchiveApp() {
         }}
       />
 
-      {guideStepsOpen && guideMode === "songs" && !cleanMap && (
+      {guideStepsOpen && guideMode === "songs" && !cleanMap && madeYouMode === "books" && (
+        <ReadingRoom
+          birthYear={birthYear}
+          onBirthYear={setBirthYear}
+          onHome={() => { setListeningMapOpen(false); setGuideMode(null); setGuideStepsOpen(false); setGuideOpen(true); setAtlasPins([]); }}
+          onMadeYouMode={setMadeYouMode}
+          onAtlasMap={(state) => { setAtlasPins(state.pins); }}
+          onMapBrowse={(state) => {
+            setListeningMapOpen(state.open);
+            if (state.open && state.target) setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+          }}
+        />
+      )}
+      {guideStepsOpen && guideMode === "songs" && !cleanMap && madeYouMode === "songs" && (
         <ListeningRoom
+          madeYouMode={madeYouMode}
+          onMadeYouMode={setMadeYouMode}
           tabRequest={listeningTab}
           atlasRequest={listeningAtlas}
           artistFilterId={artistFilterId}
@@ -2310,8 +2329,9 @@ export function ArchiveApp() {
             )}
           </div>
         )}
-        <div className="path-bar" role="group" aria-label="Study Maps or Have Fun">
+        <div className="path-bar" role="group" aria-label="Study Maps, add to the archive, or Have Fun">
           <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Want to Study Maps?</button>
+          <button type="button" className={`path-toggle add ${guideMode === "upload" && guideStepsOpen ? "on" : ""}`} aria-pressed={guideMode === "upload" && guideStepsOpen} onClick={() => openOrToggleGuideCard("upload")}>I Want to Add to the Archive</button>
           <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>♫ Want to Have Fun?</button>
         </div>
         </div>
@@ -2338,8 +2358,9 @@ export function ArchiveApp() {
         ))}
         <button type="button" data-world="more" className={MORE_WORLDS.some((option) => option.id === world) ? "active" : ""} onClick={() => setMoreWorldsOpen((value) => !value)}>More ▾</button>
       </div>
-      <div className="phone-path-bar" role="group" aria-label="Study Maps or Have Fun">
+      <div className="phone-path-bar" role="group" aria-label="Study Maps, add to the archive, or Have Fun">
         <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => !value)}>Want to Study Maps?</button>
+        <button type="button" className={`path-toggle add ${guideMode === "upload" && guideStepsOpen ? "on" : ""}`} aria-pressed={guideMode === "upload" && guideStepsOpen} onClick={() => openOrToggleGuideCard("upload")}>I Want to Add to the Archive</button>
         <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => !value)}>♫ Want to Have Fun?</button>
       </div>
       {phone && !cleanMap && (studyOpen || funOpen) && !(guideStepsOpen && guideMode && guideMode !== "all") && (
@@ -2649,8 +2670,9 @@ export function ArchiveApp() {
 
       {null}
 
-      {!legendCollapsed && (
-        <div className="legend">
+      {showArchiveLegend && !legendCollapsed && (
+        <div className="legend" aria-label="Map Key">
+          <strong className="legend-title">Map Key</strong>
           <span><i className="swatch" style={{ background: "#0f7a4d" }} /> Exact</span>
           <span><i className="swatch" style={{ background: "#1d5f9a" }} /> Community</span>
           <span><i className="swatch" style={{ background: "#b7791f" }} /> Candidate</span>
@@ -2658,7 +2680,7 @@ export function ArchiveApp() {
           <button type="button" className="panel-collapse" title="Hide the pin legend" onClick={() => setLegendCollapsed(true)}>Collapse</button>
         </div>
       )}
-      {legendCollapsed && !phone && (
+      {showArchiveLegend && legendCollapsed && !phone && (
         <button type="button" className="restore-chip restore-legend" onClick={() => setLegendCollapsed(false)}>Legend</button>
       )}
 

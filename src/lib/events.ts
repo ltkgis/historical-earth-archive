@@ -10,7 +10,7 @@ export const EVENT_COLORS: Record<EventType, string> = {
   holiday: "#C94A7C",
   school: "#D9702B",
   sports: "#1F9D8B",
-  other: "#64748B",
+  other: "#C2410C",
 };
 
 export const EVENT_KEY_LABELS: { type: EventType; label: string }[] = [
@@ -125,4 +125,11 @@ export function downloadIcs(event: CommunityEvent) {
 export function formatAgendaDate(day: string) {
   const date = new Date(`${day}T00:00:00Z`);
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+export function formatEventSpan(event: Pick<CommunityEvent, "date" | "end_date" | "time">) {
+  const start = formatAgendaDate(event.date);
+  const end = event.end_date && event.end_date !== event.date ? formatAgendaDate(event.end_date) : "";
+  const range = end ? `${start} – ${end}` : start;
+  return event.time ? `${range} · ${event.time}` : range;
 }

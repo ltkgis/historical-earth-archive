@@ -41,6 +41,133 @@ const FLAGS: Record<string, string> = {
   Morocco: morocco(),
   Thailand: thailand(),
   Turkey: turkey(),
+  Barbados: barbados(),
+  Netherlands: stripes(["#ae1c28", "#ffffff", "#21468b"], true),
+  "Puerto Rico": puertoRico(),
+  Denmark: nordic("#c8102e", "#ffffff"),
+  Switzerland: switzerland(),
+  Greece: greece(),
+  Portugal: portugal(),
+  "Trinidad and Tobago": trinidad(),
+  Ukraine: stripes(["#0057b7", "#ffd700"], true),
+  China: china(),
+  Philippines: philippines(),
+  Israel: israel(),
+  Chile: chile(),
+  Peru: stripes(["#d91023", "#ffffff", "#d91023"]),
+  Venezuela: venezuela(),
+  Romania: stripes(["#002b7f", "#fcd116", "#ce1126"]),
+  Serbia: stripes(["#c6363c", "#0c4076", "#ffffff"], true),
+  Croatia: stripes(["#ff0000", "#ffffff", "#171796"], true),
+  Ghana: ghana(),
+  Kenya: kenya(),
+  Ethiopia: stripes(["#078930", "#fcd116", "#da121a"], true),
+  Algeria: algeria(),
+  Lebanon: lebanon(),
+  Iran: stripes(["#239f40", "#ffffff", "#da0000"], true),
+  Iraq: stripes(["#ce1126", "#ffffff", "#000000"], true),
+  "Saudi Arabia": stripes(["#006c35", "#006c35"]),
+  Vietnam: vietnam(),
+  Indonesia: stripes(["#ff0000", "#ffffff"], true),
+  Singapore: singapore(),
+  Malaysia: malaysia(),
+  Bangladesh: bangladesh(),
+  "Sri Lanka": stripes(["#ffb700", "#8d153a"]),
+  Nepal: nepal(),
+  Scotland: scotland(),
+  Wales: wales(),
+  England: england(),
+  "Northern Ireland": uk(),
+  Bahamas: bahamas(),
+  Haiti: stripes(["#00209f", "#d21034"], true),
+  "Dominican Republic": dominican(),
+  Panama: panama(),
+  Uruguay: uruguay(),
+  Ecuador: colombia(),
+  Bolivia: stripes(["#d52b1e", "#f9e300", "#007934"], true),
+  Paraguay: stripes(["#d52b1e", "#ffffff", "#0038a8"], true),
+  Guatemala: stripes(["#4997d0", "#ffffff", "#4997d0"]),
+  Honduras: stripes(["#00bce4", "#ffffff", "#00bce4"], true),
+  "Costa Rica": costaRica(),
+  Nicaragua: stripes(["#0067c6", "#ffffff", "#0067c6"], true),
+  "El Salvador": stripes(["#0f47af", "#ffffff", "#0f47af"], true),
+  Belize: stripes(["#003f87", "#003f87"]),
+  Luxembourg: stripes(["#ed2939", "#ffffff", "#00a1de"], true),
+  Slovakia: stripes(["#ffffff", "#0b4ea2", "#ee1c25"], true),
+  Slovenia: stripes(["#ffffff", "#0000ff", "#ff0000"], true),
+  Bulgaria: stripes(["#ffffff", "#00966e", "#d62612"], true),
+  Lithuania: stripes(["#fdb913", "#006a44", "#c1272d"], true),
+  Latvia: latvia(),
+  Estonia: stripes(["#0072ce", "#000000", "#ffffff"], true),
+  Armenia: stripes(["#d90012", "#0033a0", "#f2a800"], true),
+  Georgia: georgia(),
+  Azerbaijan: stripes(["#00b5e2", "#ef3340", "#509e2f"], true),
+  Kazakhstan: stripes(["#00afca", "#00afca"]),
+  Uzbekistan: stripes(["#1eb53a", "#ffffff", "#0099b5"], true),
+  Mongolia: stripes(["#c4272f", "#015197", "#c4272f"]),
+  Cambodia: stripes(["#032ea1", "#e00025", "#032ea1"], true),
+  Laos: stripes(["#ce1126", "#002868", "#ce1126"], true),
+  Myanmar: stripes(["#fecb00", "#34b233", "#ea2839"], true),
+  "Hong Kong": china(),
+  Macau: stripes(["#00785e", "#00785e"]),
+  Cyprus: stripes(["#ffffff", "#ffffff"]),
+  Malta: stripes(["#ffffff", "#cf142b"]),
+  Greenland: stripes(["#ffffff", "#d00c33"], true),
+  Zimbabwe: stripes(["#319208", "#ffd200", "#de2010", "#000000", "#de2010", "#ffd200", "#319208"], true),
+  Uganda: stripes(["#000000", "#fcdc04", "#d90000", "#000000", "#fcdc04", "#d90000"], true),
+  Cameroon: stripes(["#007a5e", "#ce1126", "#fcd116"]),
+  "Ivory Coast": stripes(["#f77f00", "#ffffff", "#009e60"]),
+  Tunisia: tunisia(),
+  Libya: stripes(["#e70013", "#000000", "#239e46"], true),
+  Sudan: stripes(["#d21034", "#ffffff", "#000000"], true),
+  Somalia: stripes(["#4189dd", "#4189dd"]),
+  Rwanda: stripes(["#00a1de", "#fad201", "#20603d"], true),
+  Zambia: stripes(["#198a00", "#198a00"]),
+  Botswana: stripes(["#75aadb", "#ffffff", "#000000", "#ffffff", "#75aadb"], true),
+  Namibia: namibia(),
+  Mozambique: stripes(["#009739", "#000000", "#fce100"], true),
+  Angola: stripes(["#c8102e", "#000000"], true),
+  Congo: stripes(["#009543", "#fbde4a", "#dc241f"]),
+  "Democratic Republic of the Congo": stripes(["#007fff", "#007fff"]),
+  Madagascar: stripes(["#ffffff", "#fc3d32", "#007e3a"]),
+  Mauritius: stripes(["#ea2839", "#1a206d", "#ffd500", "#00a551"], true),
+  Fiji: stripes(["#68bfe5", "#68bfe5"]),
+  Samoa: stripes(["#ce1126", "#ce1126"]),
+  Tonga: stripes(["#c10000", "#c10000"]),
+  "Papua New Guinea": stripes(["#000000", "#ce1126"], true),
+  "South Sudan": stripes(["#000000", "#da121a", "#078930"], true),
+  Eritrea: stripes(["#4189dd", "#12ad2b", "#ea0437"]),
+  Qatar: stripes(["#8d1b3d", "#ffffff"]),
+  Kuwait: stripes(["#007a3d", "#ffffff", "#ce1126"], true),
+  "United Arab Emirates": stripes(["#00732f", "#ffffff", "#000000"], true),
+  Oman: stripes(["#ffffff", "#db161b", "#008000"], true),
+  Jordan: stripes(["#000000", "#ffffff", "#007a3d"], true),
+  Syria: stripes(["#ce1126", "#ffffff", "#000000"], true),
+  Yemen: stripes(["#ce1126", "#ffffff", "#000000"], true),
+  Palestine: stripes(["#000000", "#ffffff", "#007a3d"], true),
+  Afghanistan: stripes(["#000000", "#d32011", "#007a36"]),
+  Bhutan: stripes(["#ffcc33", "#ff4e12"], true),
+  Maldives: stripes(["#d21034", "#007e3a"]),
+  Brunei: stripes(["#f7e017", "#f7e017"]),
+  "Timor-Leste": stripes(["#dc241f", "#dc241f"]),
+  "North Korea": stripes(["#024fa2", "#ed1c27", "#024fa2"], true),
+  "Czechia": czech(),
+  "Vatican City": stripes(["#ffe000", "#ffffff"]),
+  Monaco: stripes(["#ce1126", "#ffffff"], true),
+  Andorra: stripes(["#10069f", "#fedf00", "#d0103a"]),
+  Liechtenstein: stripes(["#002b7f", "#ce1126"], true),
+  "San Marino": stripes(["#ffffff", "#5eb6e4"], true),
+  Montenegro: stripes(["#c40308", "#c40308"]),
+  "Bosnia and Herzegovina": stripes(["#002395", "#fecb00"]),
+  "North Macedonia": stripes(["#d20000", "#d20000"]),
+  Albania: stripes(["#e41e20", "#e41e20"]),
+  Kosovo: stripes(["#244aa5", "#244aa5"]),
+  Moldova: stripes(["#003da5", "#ffd200", "#cc092f"]),
+  Belarus: stripes(["#c8313e", "#c8313e", "#4aa657"], true),
+  Kyrgyzstan: stripes(["#e8112d", "#e8112d"]),
+  Tajikistan: stripes(["#cc0000", "#ffffff", "#006600"], true),
+  Turkmenistan: stripes(["#00843d", "#00843d"]),
+  Suriname: stripes(["#377e3f", "#ffffff", "#b40a2d", "#ffffff", "#377e3f"], true),
 };
 
 function svg(body: string) {
@@ -156,7 +283,187 @@ function turkey() {
   return svg(`<rect width="60" height="40" fill="#e30a17"/><circle cx="24" cy="20" r="9" fill="#ffffff"/><circle cx="27.2" cy="20" r="7.2" fill="#e30a17"/><path d="M36.2 20 L39.4 21.1 L38.2 17.8 L40.8 16.1 L37.4 16.1 L36.2 12.8 L35 16.1 L31.6 16.1 L34.2 17.8 L33 21.1 Z" fill="#ffffff"/>`);
 }
 
-export function flagBackground(country: string | null | undefined) {
+function barbados() {
+  return svg(`<rect width="20" height="40" fill="#00267f"/><rect x="20" width="20" height="40" fill="#ffc726"/><rect x="40" width="20" height="40" fill="#00267f"/><path d="M30 12 L32 20 L30 28 L28 20 Z" fill="#000000"/>`);
+}
+
+function puertoRico() {
+  return svg(`${[0, 1, 2, 3, 4].map((index) => `<rect y="${index * 8}" width="60" height="8" fill="${index % 2 ? "#ffffff" : "#ed0000"}"/>`).join("")}<path d="M0 0 L26 20 L0 40 Z" fill="#0050f0"/><path d="M8 14 L9.4 18.2 L14 18.2 L10.3 20.8 L11.7 25 L8 22.4 L4.3 25 L5.7 20.8 L2 18.2 L6.6 18.2 Z" fill="#ffffff"/>`);
+}
+
+function switzerland() {
+  return svg(`<rect width="60" height="40" fill="#ff0000"/><rect x="26" y="8" width="8" height="24" fill="#ffffff"/><rect x="18" y="16" width="24" height="8" fill="#ffffff"/>`);
+}
+
+function greece() {
+  return svg(`${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => `<rect y="${index * (40 / 9)}" width="60" height="${40 / 9}" fill="${index % 2 ? "#ffffff" : "#0d5eaf"}"/>`).join("")}<rect width="22" height="22" fill="#0d5eaf"/><rect x="9" width="4" height="22" fill="#ffffff"/><rect y="9" width="22" height="4" fill="#ffffff"/>`);
+}
+
+function portugal() {
+  return svg(`<rect width="24" height="40" fill="#006600"/><rect x="24" width="36" height="40" fill="#ff0000"/><circle cx="24" cy="20" r="7" fill="#ffe000" stroke="#ffffff" stroke-width="1.2"/>`);
+}
+
+function trinidad() {
+  return svg(`<rect width="60" height="40" fill="#da1a35"/><path d="M0 0 L18 0 L60 40 L42 40 Z" fill="#ffffff"/><path d="M4 0 L16 0 L56 40 L44 40 Z" fill="#000000"/>`);
+}
+
+function china() {
+  return svg(`<rect width="60" height="40" fill="#de2910"/><path d="M10 8 L11.5 12.5 L16 12.5 L12.4 15.2 L13.8 19.6 L10 17 L6.2 19.6 L7.6 15.2 L4 12.5 L8.5 12.5 Z" fill="#ffde00"/>`);
+}
+
+function philippines() {
+  return svg(`<rect width="60" height="20" fill="#0038a8"/><rect y="20" width="60" height="20" fill="#ce1126"/><path d="M0 0 L28 20 L0 40 Z" fill="#ffffff"/><circle cx="9" cy="20" r="3.2" fill="#fcd116"/>`);
+}
+
+function israel() {
+  return svg(`<rect width="60" height="40" fill="#ffffff"/><rect y="5" width="60" height="5" fill="#0038b8"/><rect y="30" width="60" height="5" fill="#0038b8"/><path d="M30 13 L34 20 L30 27 L26 20 Z" fill="none" stroke="#0038b8" stroke-width="1.4"/><path d="M30 15.5 L32.4 20 L30 24.5 L27.6 20 Z" fill="none" stroke="#0038b8" stroke-width="1.4"/>`);
+}
+
+function chile() {
+  return svg(`<rect width="60" height="20" fill="#ffffff"/><rect y="20" width="60" height="20" fill="#d52b1e"/><rect width="20" height="20" fill="#0039a6"/><path d="M10 5 L11.2 8.6 L15 8.6 L12 10.8 L13.1 14.4 L10 12.2 L6.9 14.4 L8 10.8 L5 8.6 L8.8 8.6 Z" fill="#ffffff"/>`);
+}
+
+function venezuela() {
+  return svg(`<rect width="60" height="13.3" fill="#ffcc00"/><rect y="13.3" width="60" height="13.4" fill="#00247d"/><rect y="26.7" width="60" height="13.3" fill="#cf142b"/>`);
+}
+
+function ghana() {
+  return svg(`<rect width="60" height="13.3" fill="#ce1126"/><rect y="13.3" width="60" height="13.4" fill="#fcd116"/><rect y="26.7" width="60" height="13.3" fill="#006b3f"/><path d="M30 15 L31.4 19.2 L36 19.2 L32.3 21.8 L33.7 26 L30 23.4 L26.3 26 L27.7 21.8 L24 19.2 L28.6 19.2 Z" fill="#000000"/>`);
+}
+
+function kenya() {
+  return svg(`<rect width="60" height="12" fill="#000000"/><rect y="14" width="60" height="12" fill="#bb0000"/><rect y="28" width="60" height="12" fill="#006600"/><rect y="12" width="60" height="2" fill="#ffffff"/><rect y="26" width="60" height="2" fill="#ffffff"/>`);
+}
+
+function algeria() {
+  return svg(`<rect width="30" height="40" fill="#006233"/><rect x="30" width="30" height="40" fill="#ffffff"/><circle cx="32" cy="20" r="8" fill="#d21034"/><circle cx="35" cy="20" r="6.4" fill="#ffffff"/>`);
+}
+
+function lebanon() {
+  return svg(`<rect width="60" height="10" fill="#ed1c24"/><rect y="10" width="60" height="20" fill="#ffffff"/><rect y="30" width="60" height="10" fill="#ed1c24"/><path d="M30 14 L34 26 L30 23 L26 26 Z" fill="#00a651"/>`);
+}
+
+function vietnam() {
+  return svg(`<rect width="60" height="40" fill="#da251d"/><path d="M30 10 L32.4 17.2 L40 17.2 L33.8 21.6 L36.2 28.8 L30 24.4 L23.8 28.8 L26.2 21.6 L20 17.2 L27.6 17.2 Z" fill="#ffff00"/>`);
+}
+
+function singapore() {
+  return svg(`<rect width="60" height="20" fill="#ed2939"/><rect y="20" width="60" height="20" fill="#ffffff"/><circle cx="14" cy="10" r="6" fill="#ffffff"/><circle cx="16.5" cy="10" r="4.8" fill="#ed2939"/>`);
+}
+
+function malaysia() {
+  return svg(`${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((index) => `<rect y="${index * (40 / 14)}" width="60" height="${40 / 14}" fill="${index % 2 ? "#ffffff" : "#cc0001"}"/>`).join("")}<rect width="30" height="22" fill="#010066"/><circle cx="12" cy="11" r="6" fill="#ffcc00"/><circle cx="14.2" cy="11" r="4.8" fill="#010066"/>`);
+}
+
+function bangladesh() {
+  return svg(`<rect width="60" height="40" fill="#006a4e"/><circle cx="27" cy="20" r="10" fill="#f42a41"/>`);
+}
+
+function nepal() {
+  return svg(`<path d="M8 2 L34 16 L18 16 L40 34 L8 34 Z" fill="#dc143c" stroke="#003893" stroke-width="2"/>`);
+}
+
+function scotland() {
+  return svg(`<rect width="60" height="40" fill="#005eb8"/><path d="M0 0 L60 40 M60 0 L0 40" stroke="#ffffff" stroke-width="6"/>`);
+}
+
+function wales() {
+  return svg(`<rect width="60" height="20" fill="#ffffff"/><rect y="20" width="60" height="20" fill="#00ab39"/><path d="M18 24 Q30 14 42 24 Q36 30 30 28 Q24 30 18 24" fill="#d30731"/>`);
+}
+
+function england() {
+  return svg(`<rect width="60" height="40" fill="#ffffff"/><rect x="26" width="8" height="40" fill="#ce1124"/><rect y="16" width="60" height="8" fill="#ce1124"/>`);
+}
+
+function bahamas() {
+  return svg(`<rect width="60" height="13.3" fill="#00abc9"/><rect y="13.3" width="60" height="13.4" fill="#fae042"/><rect y="26.7" width="60" height="13.3" fill="#00abc9"/><path d="M0 0 L22 20 L0 40 Z" fill="#000000"/>`);
+}
+
+function dominican() {
+  return svg(`<rect width="30" height="20" fill="#002d62"/><rect x="30" width="30" height="20" fill="#ce1126"/><rect y="20" width="30" height="20" fill="#ce1126"/><rect x="30" y="20" width="30" height="20" fill="#002d62"/><rect x="26" width="8" height="40" fill="#ffffff"/><rect y="16" width="60" height="8" fill="#ffffff"/>`);
+}
+
+function panama() {
+  return svg(`<rect width="30" height="20" fill="#ffffff"/><rect x="30" width="30" height="20" fill="#da121a"/><rect y="20" width="30" height="20" fill="#072357"/><rect x="30" y="20" width="30" height="20" fill="#ffffff"/><path d="M15 6 L16.2 9.4 L20 9.4 L17 11.5 L18.1 15 L15 12.9 L11.9 15 L13 11.5 L10 9.4 L13.8 9.4 Z" fill="#072357"/><path d="M45 26 L46.2 29.4 L50 29.4 L47 31.5 L48.1 35 L45 32.9 L41.9 35 L43 31.5 L40 29.4 L43.8 29.4 Z" fill="#da121a"/>`);
+}
+
+function uruguay() {
+  return svg(`${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => `<rect y="${index * (40 / 9)}" width="60" height="${40 / 9}" fill="${index % 2 ? "#ffffff" : "#0038a8"}"/>`).join("")}<rect width="22" height="22" fill="#ffffff"/><circle cx="11" cy="11" r="5" fill="#fcd116"/>`);
+}
+
+function costaRica() {
+  return svg(`<rect width="60" height="8" fill="#002b7f"/><rect y="8" width="60" height="6" fill="#ffffff"/><rect y="14" width="60" height="12" fill="#ce1126"/><rect y="26" width="60" height="6" fill="#ffffff"/><rect y="32" width="60" height="8" fill="#002b7f"/>`);
+}
+
+function latvia() {
+  return svg(`<rect width="60" height="16" fill="#9e3039"/><rect y="16" width="60" height="8" fill="#ffffff"/><rect y="24" width="60" height="16" fill="#9e3039"/>`);
+}
+
+function georgia() {
+  return svg(`<rect width="60" height="40" fill="#ffffff"/><rect x="26" width="8" height="40" fill="#ff0000"/><rect y="16" width="60" height="8" fill="#ff0000"/>`);
+}
+
+function tunisia() {
+  return svg(`<rect width="60" height="40" fill="#e70013"/><circle cx="30" cy="20" r="10" fill="#ffffff"/><circle cx="32" cy="20" r="7" fill="#e70013"/><circle cx="34.5" cy="20" r="5.4" fill="#ffffff"/>`);
+}
+
+function namibia() {
+  return svg(`<rect width="60" height="40" fill="#003580"/><path d="M0 40 L60 0 L60 12 L12 40 Z" fill="#ffffff"/><path d="M0 40 L60 0 L60 8 L8 40 Z" fill="#d21034"/><path d="M0 28 L32 0 L0 0 Z" fill="#009543"/><circle cx="12" cy="10" r="4" fill="#ffce00"/>`);
+}
+
+const COUNTRY_ALIASES: Record<string, string> = {
+  usa: "United States",
+  us: "United States",
+  "u.s.": "United States",
+  "u.s.a.": "United States",
+  america: "United States",
+  "united states of america": "United States",
+  uk: "United Kingdom",
+  "u.k.": "United Kingdom",
+  britain: "United Kingdom",
+  "great britain": "United Kingdom",
+  england: "United Kingdom",
+  scotland: "United Kingdom",
+  wales: "United Kingdom",
+  "northern ireland": "United Kingdom",
+  "republic of ireland": "Ireland",
+  eire: "Ireland",
+  holland: "Netherlands",
+  "the netherlands": "Netherlands",
+  czechia: "Czech Republic",
+  "russian federation": "Russia",
+  ussr: "Russia",
+  "soviet union": "Russia",
+  "south korea": "South Korea",
+  korea: "South Korea",
+  "north korea": "North Korea",
+  "ivory coast": "Ivory Coast",
+  "cote d'ivoire": "Ivory Coast",
+  "trinidad": "Trinidad and Tobago",
+  "trinidad & tobago": "Trinidad and Tobago",
+  "puerto rico": "Puerto Rico",
+  pr: "Puerto Rico",
+  uae: "United Arab Emirates",
+  "viet nam": "Vietnam",
+  burma: "Myanmar",
+  persia: "Iran",
+  "hong kong": "Hong Kong",
+  "cape verde": "Cape Verde",
+  "cabo verde": "Cape Verde",
+};
+
+export function normalizeCountry(country: string | null | undefined) {
   if (!country) return null;
-  return FLAGS[country] ?? null;
+  const trimmed = country.trim();
+  if (!trimmed) return null;
+  if (FLAGS[trimmed]) return trimmed;
+  const folded = trimmed.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
+  const dotted = trimmed.toLowerCase().replace(/\s+/g, " ");
+  return COUNTRY_ALIASES[dotted] ?? COUNTRY_ALIASES[folded] ?? COUNTRY_ALIASES[folded.replace(/\./g, "")] ?? trimmed;
+}
+
+export function flagBackground(country: string | null | undefined) {
+  const normalized = normalizeCountry(country);
+  if (!normalized) return null;
+  return FLAGS[normalized] ?? FLAGS[country ?? ""] ?? null;
 }

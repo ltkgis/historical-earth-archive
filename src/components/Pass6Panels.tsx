@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { MediaItem } from "@/lib/types";
 import { isArticleStory, isBookItem, isStoryMapItem, isSubstackStory, storyReadLabel } from "@/lib/stories";
 import { RASTER_LAYER_LABELS, VECTOR_LAYERS, VECTOR_LEGEND, VECTOR_SWATCH, type VectorLayerId } from "@/lib/vector-layers";
-import { EVENT_COLORS, EVENT_KEY_LABELS, downloadIcs, eventCoversDay, eventOverlapsMonth, formatAgendaDate, isLongEvent, type CommunityEvent } from "@/lib/events";
+import { EVENT_COLORS, EVENT_KEY_LABELS, downloadIcs, eventCoversDay, eventOverlapsMonth, formatAgendaDate, formatEventSpan, isLongEvent, type CommunityEvent } from "@/lib/events";
 import { DEFAULT_CATEGORIES, emptyPayload, type CustomMapPayload, type MapMode } from "@/lib/custom-maps";
 import stateStats from "@/lib/state-stats.json";
 import { readJpegExif } from "@/lib/exif";
@@ -122,11 +122,11 @@ export function StoriesShelf({
   onBack?: () => void;
   onShowOnMap: () => void;
 }) {
-  const stories = items.filter((item) => item.media_type === "story" || item.culture_kind === "story" || item.culture_kind === "novel" || item.gutenberg_url);
+  const stories = items.filter((item) => (isSubstackStory(item) || isArticleStory(item) || item.media_type === "story" || item.culture_kind === "story") && !isBookItem(item));
   return (
     <section className="mode-panel cascade-col-2 panel-stories">
-      <h2>Stories, novels & articles</h2>
-      <p className="help">Pick a story to preview it, then Show on Map or open the StoryMap.</p>
+      <h2>Read Current Stories</h2>
+      <p className="help">Substack, X Articles, and current stories. Classic books live in Songs, Books & Movies.</p>
       <ul className="mode-list">
         {stories.map((item) => (
           <li key={item.id} className={`story-card ${isSubstackStory(item) ? "substack" : isArticleStory(item) ? "x-article" : isBookItem(item) ? "book" : ""}`}>
@@ -503,6 +503,12 @@ export function EventsCalendar({
     if (dayCloseTimer.current) window.clearTimeout(dayCloseTimer.current);
   }, []);
   const [addOpen, setAddOpen] = useState(false);
+  const [reopenAdd, setReopenAdd] = useState(false);
+  useEffect(() => {
+    if (!reopenAdd || !draft.lat || !draft.lon) return;
+    setAddOpen(true);
+    setReopenAdd(false);
+  }, [draft.lat, draft.lon, reopenAdd]);
   const days = useMemo(() => {
     const [year, mon] = month.split("-").map(Number);
     const first = new Date(Date.UTC(year, mon - 1, 1));
@@ -540,7 +546,7 @@ export function EventsCalendar({
         <div className="chip-row">
           <button type="button" className={`chip ${view === "month" ? "on" : ""}`} onClick={() => onView("month")}>Calendar</button>
           <button type="button" className={`chip ${view === "list" ? "on" : ""}`} onClick={() => onView("list")}>List</button>
-          <button type="button" className={`chip ${addOpen ? "on" : ""}`} onClick={() => setAddOpen((value) => !value)}>Add Community Event</button>
+          <button type="button" className={`chip ${addOpen ? "on" : ""}`} onClick={() => setAddOpen(true)}>+ Add Community Event</button>
           <button type="button" className="chip" onClick={onClose}>Close</button>
         </div>
       </div>
@@ -576,7 +582,21 @@ export function EventsCalendar({
                 );
               })}
             </div>
-            <p className="events-key">Key: {EVENT_KEY_LABELS.map((item) => item.label).join(" · ")}</p>
+            <div className="events-key" aria-label="Event color key">
+              {EVENT_KEY_LABELS.map((item) => (
+                <span
+                  key={item.type}
+                  className="events-key-pill"
+                  style={{
+                    borderColor: EVENT_COLORS[item.type],
+                    background: `color-mix(in srgb, ${EVENT_COLORS[item.type]} 18%, white)`,
+                  }}
+                >
+                  <i style={{ background: EVENT_COLORS[item.type] }} />
+                  {item.label}
+                </span>
+              ))}
+            </div>
             {ongoing.length > 0 && (
               <div className="events-ongoing">
                 <h3>Ongoing / Multi-Day Exhibits</h3>
@@ -585,7 +605,10 @@ export function EventsCalendar({
                     <li key={event.id}>
                       <button type="button" onClick={() => onSelect(event)}>
                         <i style={{ background: EVENT_COLORS[event.type] }} />
-                        <span>{event.title}</span>
+                        <span>
+                          <strong>{event.title}</strong>
+                          <em>{formatEventSpan(event)}</em>
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -604,20 +627,26 @@ export function EventsCalendar({
           ))}
         </ul>
       )}
-      {addOpen && (
-        <div className="events-add">
-          <h3>Add Community Event</h3>
-          <input placeholder="Title" value={draft.title} onChange={(event) => onDraft({ ...draft, title: event.target.value })} />
-          <input type="datetime-local" value={draft.starts_at} onChange={(event) => onDraft({ ...draft, starts_at: event.target.value })} />
-          <input placeholder="Venue name" value={draft.venue} onChange={(event) => onDraft({ ...draft, venue: event.target.value })} />
-          <input placeholder="Category" value={draft.category} onChange={(event) => onDraft({ ...draft, category: event.target.value })} />
-          <textarea placeholder="Description" value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} />
-          <input placeholder="Optional https URL" value={draft.url} onChange={(event) => onDraft({ ...draft, url: event.target.value })} />
-          <button type="button" onClick={onPlace}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
-          <p className="help">{draft.lat && draft.lon ? `${draft.lat}, ${draft.lon}` : "No pin yet"}</p>
-          <button type="button" className="primary" onClick={onSave}>Save event</button>
-          {message && <p className="help">{message}</p>}
-        </div>
+      {addOpen && typeof document !== "undefined" && createPortal(
+        <div className="event-add-backdrop" role="presentation" onClick={() => setAddOpen(false)}>
+          <div className="event-add-modal" role="dialog" aria-modal="true" aria-label="Add Community Event" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <h3>Add Community Event</h3>
+              <button type="button" className="ghost" aria-label="Close" onClick={() => setAddOpen(false)}>×</button>
+            </header>
+            <input placeholder="Title" value={draft.title} onChange={(event) => onDraft({ ...draft, title: event.target.value })} />
+            <input type="datetime-local" value={draft.starts_at} onChange={(event) => onDraft({ ...draft, starts_at: event.target.value })} />
+            <input placeholder="Venue name" value={draft.venue} onChange={(event) => onDraft({ ...draft, venue: event.target.value })} />
+            <input placeholder="Category" value={draft.category} onChange={(event) => onDraft({ ...draft, category: event.target.value })} />
+            <textarea placeholder="Description" value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} />
+            <input placeholder="Optional https URL" value={draft.url} onChange={(event) => onDraft({ ...draft, url: event.target.value })} />
+            <button type="button" onClick={() => { setAddOpen(false); setReopenAdd(true); onPlace(); }}>{placing ? "Click the map to place the pin" : "Click map to place pin"}</button>
+            <p className="help">{draft.lat && draft.lon ? `${draft.lat}, ${draft.lon}` : "No pin yet"}</p>
+            <button type="button" className="primary" onClick={onSave}>Save event</button>
+            {message && <p className="help">{message}</p>}
+          </div>
+        </div>,
+        document.body,
       )}
       <CascadeActions phone={phone} onBack={onBack} onShowOnMap={onShowOnMap} />
       {selectedDay && typeof document !== "undefined" && createPortal(
@@ -631,8 +660,13 @@ export function EventsCalendar({
             const detail = usefulEventDetail(event);
             return (
               <article key={event.id} className="event-day-card">
+                <p className="event-day-category">
+                  <i style={{ background: EVENT_COLORS[event.type] }} />
+                  <span style={{ color: EVENT_COLORS[event.type] }}>{EVENT_KEY_LABELS.find((item) => item.type === event.type)?.label ?? event.type}</span>
+                </p>
                 <h3>{event.title}</h3>
-                <p className="help">{[event.time, event.place || event.venue].filter(Boolean).join(" · ")}</p>
+                <p className="help">{isLongEvent(event) || (event.end_date && event.end_date !== event.date) ? formatEventSpan(event) : [event.time, event.place || event.venue].filter(Boolean).join(" · ")}</p>
+                {(isLongEvent(event) || (event.end_date && event.end_date !== event.date)) && (event.place || event.venue) && <p className="help">{event.place || event.venue}</p>}
                 {detail && <p>{detail}</p>}
                 {event.url && <p><a href={event.url} target="_blank" rel="noreferrer">Source</a></p>}
                 <button type="button" className="primary" onClick={() => { setSelectedDay(null); setDayDrawerOpen(false); onSeeOnMap(event); }}>See on Map</button>

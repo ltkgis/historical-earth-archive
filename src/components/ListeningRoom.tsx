@@ -8,7 +8,7 @@ import type { SongNotes } from "@/lib/song-notes";
 import { ARTIST_BIRTHPLACES, ARTIST_GENRES, PLACE_REGIONS, PLACE_SONGS, findBirthplace, loadMusicAtlas, milesBetween, type AtlasPin } from "@/lib/music-atlas";
 import { originCountry } from "@/lib/artist-origins";
 import { flagBackground } from "@/lib/country-flags";
-import { genreColor, genreForArtist } from "@/lib/music-genres";
+import { genreColor, genreForArtist, localGenreForArtist } from "@/lib/music-genres";
 import { grokipediaFromWikipediaUrl } from "@/lib/grokipedia";
 import { GrokMark } from "./BrandPills";
 
@@ -81,6 +81,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   artistFilterId = null,
   playAtlasId = null,
   onClearArtistFilter,
+  madeYouMode = "songs",
+  onMadeYouMode,
 }: {
   birthYear: number;
   onBirthYear: (year: number) => void;
@@ -101,6 +103,8 @@ export const ListeningRoom = memo(function ListeningRoom({
   artistFilterId?: string | null;
   playAtlasId?: string | null;
   onClearArtistFilter?: () => void;
+  madeYouMode?: "songs" | "books";
+  onMadeYouMode?: (mode: "songs" | "books") => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(generationFor(birthYear));
   const [yearData, setYearData] = useState<MadeYouYear | null>(null);
@@ -113,6 +117,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   const onAtlasMapRef = useRef(onAtlasMap);
   onAtlasMapRef.current = onAtlasMap;
   const [autoScroll, setAutoScroll] = useState(true);
+  const [enrichment, setEnrichment] = useState<Record<string, { country: string | null; musicGenre: string | null }>>({});
   const [atlasMode, setAtlasMode] = useState<"places" | "birthplaces" | "both">("places");
   useEffect(() => {
     if (tabRequest) setTab(tabRequest);
@@ -221,6 +226,34 @@ export const ListeningRoom = memo(function ListeningRoom({
   }, [autoScroll, selected, context, notes, notesLoading]);
 
   const songs = useMemo(() => topTenSongs(yearData?.songs ?? [], birthYear), [yearData, birthYear]);
+  useEffect(() => {
+    let cancelled = false;
+    const names = [...new Set(songs.map((song) => song.artist))];
+    for (const name of names) {
+      const needsCountry = !countryForArtist(name);
+      const needsGenre = !localGenreForArtist(name);
+      if (!needsCountry && !needsGenre) continue;
+      void fetch(`/api/grokipedia-enrich?kind=artist&name=${encodeURIComponent(name)}`)
+        .then((res) => res.json())
+        .then(async (data) => {
+          let country = typeof data?.country === "string" ? data.country : null;
+          if (!country && needsCountry) {
+            const fallback = await fetch(`/api/artist-origin?artist=${encodeURIComponent(name)}`).then((res) => res.json()).catch(() => null);
+            country = typeof fallback?.country === "string" ? fallback.country : null;
+          }
+          if (cancelled) return;
+          setEnrichment((current) => ({
+            ...current,
+            [name]: {
+              country,
+              musicGenre: typeof data?.musicGenre === "string" ? data.musicGenre : null,
+            },
+          }));
+        })
+        .catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [songs]);
   const madeYouHref = tab === "places" || tab === "top10"
     ? "https://www.summitinnnm.com/songs-that-made-you.html"
     : `https://www.summitinnnm.com/songs-that-made-you/born-in-${birthYear}.html`;
@@ -482,7 +515,7 @@ export const ListeningRoom = memo(function ListeningRoom({
   }
 
   return (
-    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"} ${mapBrowse ? "map-browse" : ""}`} aria-label="Songs That Made You Listening Room">
+    <section className={`listening-room ${phonePlayer && songViewOpen ? "song-view-open" : ""} ${tab === "places" || tab === "top10" ? "listening-atlas" : "listening-wide"} ${mapBrowse ? "map-browse" : ""}`} aria-label="The Listening Room">
       {mapBrowse && (
         <button type="button" className={tab === "places" || tab === "top10" ? "show-atlas-list" : "back-to-video"} onClick={closeMapBrowse}>
           {tab === "places" || tab === "top10" ? "Show List" : "← Back to Video & Info"}
@@ -560,7 +593,13 @@ export const ListeningRoom = memo(function ListeningRoom({
             <a href={madeYouHref} target="_blank" rel="noopener noreferrer">Songs That Made You</a>
             {" · 1928–1996"}
           </p>
-          <h2>Listening Room</h2>
+          <h2>The Listening Room</h2>
+          {onMadeYouMode && (
+            <div className="made-you-switch" role="group" aria-label="Listening Room or Reading Room">
+              <button type="button" className={madeYouMode === "songs" ? "on" : ""} onClick={() => onMadeYouMode("songs")}>The Listening Room</button>
+              <button type="button" className={madeYouMode === "books" ? "on" : ""} onClick={() => onMadeYouMode("books")}>The Reading Room</button>
+            </div>
+          )}
         </div>
         <div className="listening-head-actions">
           {!phonePlayer && (
@@ -706,7 +745,7 @@ export const ListeningRoom = memo(function ListeningRoom({
                     onClick={() => void playAtlas(pin)}
                     style={{ ["--genre" as string]: color, ...(flag ? { ["--song-flag" as string]: `url("${flag}")` } : {}) }}
                   >
-                    <span className="genre-badge">{pin.genre || "Classical/Other"}</span>
+                    <span className="genre-badge">{pin.genre || "Other"}</span>
                     <span className="atlas-card-copy">
                       <strong>{pin.kind === "birthplace" ? pin.artist : pin.title}</strong>
                       <span>{pin.kind === "birthplace" ? `${pin.place} · ${pin.year}` : `${pin.artist} · ${pin.place}`}{pin.distanceMi !== undefined ? ` · ${pin.distanceMi.toFixed(1)} mi` : ""}</span>
@@ -733,9 +772,9 @@ export const ListeningRoom = memo(function ListeningRoom({
           ) : (
             <ul className="listening-playlist">
               {songs.map((song) => {
-                const country = countryForArtist(song.artist);
+                const country = countryForArtist(song.artist) || enrichment[song.artist]?.country || null;
                 const flag = flagBackground(country);
-                const genreName = genreForArtist(song.artist, findBirthplace(song.artist)?.genre, song.year);
+                const genreName = localGenreForArtist(song.artist) || enrichment[song.artist]?.musicGenre || genreForArtist(song.artist, findBirthplace(song.artist)?.genre, song.year);
                 const color = genreColor(genreName);
                 return (
                 <li key={song.id}>
@@ -746,10 +785,12 @@ export const ListeningRoom = memo(function ListeningRoom({
                     style={{ ["--genre" as string]: color, ...(flag ? { ["--song-flag" as string]: `url("${flag}")` } : {}) }}
                   >
                     <span className="song-rank">#{song.rank}</span>
-                    <span className="genre-badge">{genreName}</span>
                     <span className="song-card-copy">
                       <strong>{song.title}</strong>
-                      <span>{song.artist} · {song.year}</span>
+                      <span className="song-card-meta">
+                        <span className="genre-badge">{genreName}</span>
+                        <span>{song.artist} · {song.year}</span>
+                      </span>
                     </span>
                   </button>
                 </li>

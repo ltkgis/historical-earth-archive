@@ -416,6 +416,39 @@ const ORIGINS: Record<string, string> = {
   "stan getz and joão gilberto featuring astrud gilberto": "United States",
   "bastille": "United Kingdom",
   "madness": "United Kingdom",
+  "gilbert osullivan": "Ireland",
+  "sammy davis jr": "United States",
+  "carpenters": "United States",
+  "temptations": "United States",
+  "supremes": "United States",
+  "four tops": "United States",
+  "jackson 5": "United States",
+  "rolling stones": "United Kingdom",
+  "air supply": "Australia",
+  "helen reddy": "Australia",
+  "peter allen": "Australia",
+  "peter frampton": "United Kingdom",
+  "eric clapton": "United Kingdom",
+  "police": "United Kingdom",
+  "depeche mode": "United Kingdom",
+  "the cure": "United Kingdom",
+  "duranduran": "United Kingdom",
+  "cranberries": "Ireland",
+  "bob marley and the wailers": "Jamaica",
+  "shaggy": "Jamaica",
+  "sarah mclachlan": "Canada",
+  "guess who": "Canada",
+  "loverboy": "Canada",
+  "glass tiger": "Canada",
+  "alannah myles": "Canada",
+  "roch voisine": "Canada",
+  "nana mouskouri": "Greece",
+  "juan gabriel": "Mexico",
+  "rocio durcal": "Spain",
+  "julio": "Spain",
+  "boney m": "Germany",
+  "aqua": "Denmark",
+  "a ha": "Norway",
 };
 
 export function normalizeArtist(artist: string) {
@@ -436,14 +469,27 @@ function lookupOrigin(key: string) {
   return ORIGINS[key] ?? ORIGINS[key.replace(/^the\s+/, "")] ?? ORIGINS[`the ${key.replace(/^the\s+/, "")}`] ?? null;
 }
 
+export function leadArtist(artist: string) {
+  const folded = foldArtist(artist)
+    .replace(/\s+featuring\s+.*$/, "")
+    .replace(/\s+feat\.?\s+.*$/, "")
+    .replace(/\s+with\s+.*$/, "")
+    .replace(/\s+and (?:his|her) orchestra$/, "");
+  const lead = folded.split(/\s+(?:&|and|x|\/)\s+|,\s+/)[0]?.trim() ?? folded;
+  return lead.replace(/\s+jr\.?$/, "").trim();
+}
+
 export function originCountry(artist: string) {
   const folded = foldArtist(artist);
   const direct = lookupOrigin(folded);
   if (direct) return direct;
   const stripped = folded
     .replace(/\s+featuring\s+.*$/, "")
-    .replace(/\s+feat\.\s+.*$/, "")
+    .replace(/\s+feat\.?\s+.*$/, "")
+    .replace(/\s+with\s+.*$/, "")
     .replace(/\s+and (?:his|her) orchestra$/, "")
     .replace(/\s+and the pied pipers$/, "");
-  return lookupOrigin(stripped);
+  const strippedHit = lookupOrigin(stripped);
+  if (strippedHit) return strippedHit;
+  return lookupOrigin(leadArtist(artist));
 }

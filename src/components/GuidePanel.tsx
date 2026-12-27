@@ -11,10 +11,10 @@ export const GUIDE_CARDS: { id: GuideMode; title: string; blurb: string; color: 
   { id: "gis", path: "study", title: "Historic Maps, LiDAR & GIS Analysis", blurb: "Historic topos, LiDAR, Then & Now, orthomosaics, drone flights, and raster vs. vector.", color: "#2563EB" },
   { id: "upload", path: "study", title: "Upload a Photo, Video, or Story", blurb: "A short wizard for photos, video, stories, or a Matterport walkthrough.", color: "#059669" },
   { id: "worlds", path: "study", title: "Explore Moon, Mars & Deep Sky", blurb: "Planetary globes, rover and Apollo tracks, and Milky Way pins.", color: "#4F46E5" },
-  { id: "songs", path: "fun", title: "Play Songs & See Their Locations", blurb: "Song pins, lyric stops, Songs That Made You, and the player.", color: "#7C3AED" },
-  { id: "stories", path: "fun", title: "Read Stories, Novels & Articles", blurb: "Struthers, LTKAK articles, Substack, and literary routes.", color: "#15803D" },
-  { id: "studio", path: "fun", title: "Create My Own Map (Share to X)", blurb: "Paint where you have lived, worked, or visited, then share a permalink.", color: "#E11D48" },
+  { id: "songs", path: "fun", title: "Songs, Books & Movies", blurb: "Songs That Made You, Books That Made You, birthplaces, places, and free Gutenberg classics.", color: "#7C3AED" },
+  { id: "stories", path: "fun", title: "Read Current Stories", blurb: "Substack, X Articles, and current stories.", color: "#15803D" },
   { id: "events", path: "fun", title: "Local Events & Pull-Up Calendar", blurb: "Cloudcroft and Sacramento Mountains events, synced with map pins.", color: "#0D9488" },
+  { id: "studio", path: "fun", title: "Create My Own Map (Share to X)", blurb: "Paint where you have lived, worked, or visited, then share a permalink.", color: "#E11D48" },
 ];
 
 export function guideColor(mode: GuideMode | "all" | null) {
@@ -93,7 +93,7 @@ export function MastheadPillRow({
     const active = cards.find((card) => card.id === activeHere);
     if (!active) return cards;
     const rest = cards.filter((card) => card.id !== activeHere);
-    return path === "study" ? [active, ...rest] : [...rest, active];
+    return path === "study" ? [active, ...rest] : cards;
   }, [activeHere, cards, path]);
 
   useLayoutEffect(() => {
