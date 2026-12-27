@@ -46,7 +46,7 @@ import {
   TourPlayer,
   confidenceLabel,
 } from "./Pass4Chrome";
-import { GuidePanel, guideColor, type GuideMode } from "./GuidePanel";
+import { GUIDE_CARDS, GuidePanel, guideColor, type GuideMode } from "./GuidePanel";
 import { SourceBadge } from "./SourceBadge";
 import { GrokLookup } from "./GrokLookup";
 import { CascadeActions, EventPreview, EventsCalendar, LayerManager, MapStudio, StoriesShelf, StoryPreview, UploadPreview, UploadWizard, WorldPreview, WorldsExplorer } from "./Pass6Panels";
@@ -2016,13 +2016,34 @@ export function ArchiveApp() {
       )}
 
       <div className={`toolbar masthead ${toolbarCollapsed ? "is-collapsed" : ""}`}>
-        <div className="masthead-title masthead-paths">
-          <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
-          <div>
-            <h1>Historical Earth Archive</h1>
-            <p>From Street Corners to Deep Sky</p>
-          </div>
-          <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
+        <div className="masthead-band">
+        <div className={`masthead-cards study ${studyOpen ? "" : "is-off"}`} aria-hidden={!studyOpen}>
+          {GUIDE_CARDS.filter((card) => card.path === "study").map((card) => (
+            <button key={card.id} type="button" style={{ borderLeftColor: card.color }} onClick={() => {
+              setGuideMode(card.id);
+              setGuideOpen(false);
+              setStudyOpen(false);
+              setFunOpen(false);
+              setGuideStepsOpen(true);
+              setGuidePreview(null);
+              if (card.id === "explore") { setFiltersOpen(false); setTimelineOpen(true); }
+              if (card.id === "songs") { setGuideOpen(false); setShowRouteLines(false); }
+              if (card.id === "upload") setPlacing(false);
+              if (card.id === "gis") setPass4Panel("maps");
+              if (card.id === "worlds") setMoreWorldsOpen(true);
+              if (card.id === "studio") { setPlacing(true); switchWorld("earth"); }
+              if (card.id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
+              if (card.id !== "gis") setPass4Panel(null);
+            }}>
+              <strong style={{ color: card.color }}>{card.title}</strong>
+              <span>{card.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <div className="masthead-center">
+        <div className="masthead-title">
+          <h1>Historical Earth Archive</h1>
+          <p>From Street Corners to Deep Sky</p>
         </div>
         <div className="masthead-worlds">
           <div className="world-switcher" role="group" aria-label="World switcher">
@@ -2214,6 +2235,43 @@ export function ArchiveApp() {
             )}
           </div>
         )}
+        <div className="path-bar" role="group" aria-label="Study Maps or Have Fun">
+          <button type="button" className={`path-toggle study ${studyOpen ? "on" : ""}`} aria-pressed={studyOpen} onClick={() => setStudyOpen((value) => { const next = !value; setGuideOpen(next || funOpen); return next; })}>Study Maps</button>
+          <div className="path-bar-foot">
+            <button type="button" onClick={() => { setGuideMode("all"); setGuideOpen(false); setStudyOpen(false); setFunOpen(false); setGuideStepsOpen(false); setGuidePreview(null); }}>Skip to Full Map</button>
+            <label>
+              <input type="checkbox" checked={hideGuide} onChange={(event) => {
+                const value = event.target.checked;
+                setHideGuide(value);
+                window.localStorage.setItem("hea-guide-hide", value ? "1" : "0");
+                if (value) { setGuideOpen(false); setStudyOpen(false); setFunOpen(false); }
+              }} />
+              Don’t show on startup
+            </label>
+          </div>
+          <button type="button" className={`path-toggle fun ${funOpen ? "on" : ""}`} aria-pressed={funOpen} onClick={() => setFunOpen((value) => { const next = !value; setGuideOpen(studyOpen || next); return next; })}>Have Fun</button>
+        </div>
+        </div>
+        <div className={`masthead-cards fun ${funOpen ? "" : "is-off"}`} aria-hidden={!funOpen}>
+          {GUIDE_CARDS.filter((card) => card.path === "fun").map((card) => (
+            <button key={card.id} type="button" style={{ borderLeftColor: card.color }} onClick={() => {
+              setGuideMode(card.id);
+              setGuideOpen(false);
+              setStudyOpen(false);
+              setFunOpen(false);
+              setGuideStepsOpen(true);
+              setGuidePreview(null);
+              if (card.id === "songs") { setShowRouteLines(false); }
+              if (card.id === "studio") { setPlacing(true); switchWorld("earth"); }
+              if (card.id === "events") { setEventsOn(true); setEventsOpen(true); setMenuOpen(false); switchWorld("earth", { center: [-105.742, 32.957], zoom: 12.4 }); }
+              if (card.id !== "gis") setPass4Panel(null);
+            }}>
+              <strong style={{ color: card.color }}>{card.title}</strong>
+              <span>{card.blurb}</span>
+            </button>
+          ))}
+        </div>
+        </div>
       </div>
 
       <div className="phone-bar">
