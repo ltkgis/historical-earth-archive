@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
 export type GuideMode = "explore" | "upload" | "songs" | "stories" | "gis" | "worlds" | "studio" | "events";
 export type GuidePath = "study" | "fun";
 
@@ -16,6 +19,53 @@ export const GUIDE_CARDS: { id: GuideMode; title: string; blurb: string; color: 
 
 export function guideColor(mode: GuideMode | "all" | null) {
   return GUIDE_CARDS.find((card) => card.id === mode)?.color ?? "#1b1712";
+}
+
+export function MastheadCardButton({
+  card,
+  onClick,
+}: {
+  card: (typeof GUIDE_CARDS)[number];
+  onClick: () => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [tip, setTip] = useState<{ left: number; top: number } | null>(null);
+
+  const showTip = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(240, window.innerWidth - 16);
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    setTip({ left, top: rect.bottom + 6 });
+  };
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        title={`${card.title}. ${card.blurb}`}
+        style={{ borderLeftColor: card.color }}
+        onMouseEnter={showTip}
+        onMouseLeave={() => setTip(null)}
+        onFocus={showTip}
+        onBlur={() => setTip(null)}
+        onClick={() => {
+          setTip(null);
+          onClick();
+        }}
+      >
+        <strong style={{ color: card.color }}>{card.title}</strong>
+      </button>
+      {tip && typeof document !== "undefined" && createPortal(
+        <div className="masthead-card-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>
+          <strong style={{ color: card.color }}>{card.title}</strong>
+          <span>{card.blurb}</span>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
 }
 
 export function GuidePanel({
