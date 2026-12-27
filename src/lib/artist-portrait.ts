@@ -17,13 +17,14 @@ function namesMatch(left: string, right: string) {
   const a = fold(left);
   const b = fold(right);
   if (!a || !b) return false;
-  return a === b || a.includes(b) || b.includes(a);
+  return a === b;
 }
 
 async function fetchJson(url: string) {
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT },
     cache: "no-store",
+    signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) return null;
   return response.json();

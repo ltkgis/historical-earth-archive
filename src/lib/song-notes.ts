@@ -19,7 +19,16 @@ export type SongNotes = {
 };
 
 const cache = new Map<string, { at: number; data: SongNotes }>();
-const pageCache = new Map<string, { title: string; html: string } | null>();
+const pageCache = new Map<string, { title: string; paragraphs: string[] } | null>();
+const PAGE_CACHE_LIMIT = 80;
+
+function rememberPage(key: string, page: { title: string; paragraphs: string[] } | null) {
+  if (pageCache.size >= PAGE_CACHE_LIMIT) {
+    const oldest = pageCache.keys().next().value;
+    if (oldest) pageCache.delete(oldest);
+  }
+  pageCache.set(key, page);
+}
 
 function fold(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -49,20 +58,58 @@ function pageExists(html: string | null) {
   return /class="article-body"/i.test(html) || /Fact-checked by Grok/i.test(html);
 }
 
+function decodeEntities(value: string) {
+  return value
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+}
+
 function cleanParagraph(value: string) {
-  return stripHtml(value)
+  const withoutRefs = value.replace(/<sup\b[\s\S]*?<\/sup>/gi, "");
+  return decodeEntities(stripHtml(withoutRefs))
+    .replace(/\[([^\]]+)\]\(\/page\/[^)]+\)/g, "$1")
     .replace(/\[\d+\]/g, "")
     .replace(/\s+/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
 }
 
-export function leadParagraphs(html: string, count: number) {
+function ttsBlocks(html: string) {
   const start = html.search(/<div class="article-body">/i);
-  const body = start >= 0 ? html.slice(start, start + 12000) : "";
-  const blocks = [...body.matchAll(/<(?:span|p)\b[^>]*>([\s\S]*?)<\/(?:span|p)>/gi)]
-    .map((match) => cleanParagraph(match[1]))
-    .filter((part) => part.length > 70);
-  return blocks.slice(0, count);
+  if (start < 0) return [];
+  const body = html.slice(start);
+  const blocks: string[] = [];
+  const opener = /<span\b[^>]*data-tts-block="true"[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = opener.exec(body)) && blocks.length < 4) {
+    const contentStart = match.index + match[0].length;
+    const tags = /<\/?span\b[^>]*>/gi;
+    tags.lastIndex = contentStart;
+    let depth = 1;
+    let close = -1;
+    let tag: RegExpExecArray | null;
+    while ((tag = tags.exec(body))) {
+      depth += tag[0].startsWith("</") ? -1 : 1;
+      if (depth === 0) {
+        close = tag.index;
+        break;
+      }
+    }
+    if (close < 0) break;
+    blocks.push(body.slice(contentStart, close));
+    opener.lastIndex = close;
+  }
+  return blocks;
+}
+
+export function leadParagraphs(html: string, count: number) {
+  return ttsBlocks(html)
+    .map((block) => cleanParagraph(block))
+    .filter((part) => part.length > 70 && /[.!?]["']?$/.test(part))
+    .slice(0, count);
 }
 
 function songCandidates(title: string, artist: string) {
@@ -95,14 +142,14 @@ async function loadPage(candidate: string) {
   const key = candidate.toLowerCase();
   if (pageCache.has(key)) return pageCache.get(key) ?? null;
   const html = await fetchGrokipediaPage(candidate).catch(() => null);
-  const page = html && pageExists(html) ? { title: pageTitle(html, candidate), html } : null;
-  pageCache.set(key, page);
+  const page = html && pageExists(html) ? { title: pageTitle(html, candidate), paragraphs: leadParagraphs(html, 2) } : null;
+  rememberPage(key, page);
   return page;
 }
 
-function looksLikeSong(page: { title: string; html: string }, title: string, artist: string) {
+function looksLikeSong(page: { title: string; paragraphs: string[] }, title: string, artist: string) {
   if (/disambiguation/i.test(page.title) || /^(list of|billboard)\b/i.test(page.title)) return false;
-  const lead = leadParagraphs(page.html, 2).join(" ");
+  const lead = page.paragraphs.join(" ");
   const hay = `${page.title} ${lead}`;
   if (!overlap(hay, title)) return false;
   const songLike = /\b(song|single|track|ballad|recorded|released)\b/i.test(hay);
@@ -111,15 +158,15 @@ function looksLikeSong(page: { title: string; html: string }, title: string, art
   return true;
 }
 
-function looksLikeArtist(page: { title: string; html: string }, artist: string) {
+function looksLikeArtist(page: { title: string; paragraphs: string[] }, artist: string) {
   if (/disambiguation/i.test(page.title) || /^(list of|billboard)\b/i.test(page.title)) return false;
   if (!overlap(page.title, artist)) return false;
-  const lead = leadParagraphs(page.html, 2).join(" ");
-  return /\b(singer|band|musician|songwriter|rapper|composer|group|duo|orchestra)\b/i.test(lead);
+  const lead = page.paragraphs.join(" ");
+  return /\b(singer|singer-songwriter|vocalist|band|musician|songwriter|rapper|composer|group|duo|trio|quartet|ensemble|orchestra|guitarist|pianist|drummer|bassist|producer|rock|pop|jazz|country|soul|folk|blues)\b/i.test(lead);
 }
 
-function sectionFrom(page: { title: string; html: string }, count: number): SongNotesSection | null {
-  const paragraphs = leadParagraphs(page.html, count);
+function sectionFrom(page: { title: string; paragraphs: string[] }, count: number): SongNotesSection | null {
+  const paragraphs = page.paragraphs.slice(0, count);
   if (!paragraphs.length) return null;
   return {
     pageTitle: page.title,

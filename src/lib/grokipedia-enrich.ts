@@ -83,6 +83,8 @@ export function stripHtml(html: string) {
     .replace(/&#34;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -149,6 +151,7 @@ export async function fetchGrokipediaPage(title: string) {
   const response = await fetch(grokipediaPage(title), {
     headers: { Accept: "text/html", "User-Agent": USER_AGENT },
     cache: "no-store",
+    signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) return null;
   return response.text();
