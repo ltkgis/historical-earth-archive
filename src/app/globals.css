@@ -2099,6 +2099,24 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
 .listening-head {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
 }
+.app-shell.listening.dock-right:has(.listening-atlas) .listening-room {
+  top: calc(var(--header-offset) + 52px);
+  padding-top: 10px;
+}
+.app-shell.listening.dock-right .listening-atlas .listening-head {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+}
+.app-shell.listening.dock-right .listening-atlas .listening-head-actions {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.app-shell.listening.dock-right .listening-atlas .listening-head-title h2,
+.app-shell.listening.dock-right .listening-atlas .listening-head-title p {
+  white-space: nowrap;
+}
+.app-shell.listening.dock-right .listening-atlas .listening-head-title h2 { font-size: 1.45rem; }
+.app-shell.listening.dock-right .listening-atlas .listening-head-title p { display: none; }
 .listening-head-title { text-align: center; }
 .listening-head-title p {
   margin: 0; font-family: var(--atlas); font-style: italic; letter-spacing: 0.08em;
@@ -2658,7 +2676,14 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     min-height: 0;
     overflow: hidden;
   }
-  .listening-atlas .listening-head-title h2 { font-size: 1.35rem; }
+  .listening-atlas .listening-head {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+  }
+  .listening-atlas .listening-head-actions { grid-column: 1 / -1; justify-content: space-between; }
+  .listening-atlas .listening-head-title h2 { font-size: 1.35rem; white-space: nowrap; }
+  .listening-atlas .listening-head-title p { white-space: nowrap; font-size: 0.78rem; }
+  .listening-atlas .made-you-switch { justify-content: center; }
   .listening-atlas .birth-year-hero input { font-size: 1.7rem; }
   .listening-atlas .listening-picker-controls {
     display: flex;
@@ -2989,13 +3014,21 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
     top: 188px;
     left: 8px;
     width: calc(100% - 16px);
-    height: 44vh;
+    height: 38vh;
     z-index: 8;
   }
+  .app-shell.song-phone-map .song-phone-stage.is-map { height: 38vh; }
+  .app-shell.song-phone-map .song-phone-notes {
+    min-height: 28vh;
+    margin-top: 8px;
+  }
   .app-shell.song-phone-map .listening-room.song-view-open {
+    bottom: 0;
     background: transparent;
     pointer-events: none;
   }
+  .app-shell.song-phone-map .song-phone-view { flex: 1 1 auto; }
+  .app-shell.song-phone-map .song-phone-notes { flex: 1 1 auto; }
   .app-shell.song-phone-map .song-phone-head,
   .app-shell.song-phone-map .song-phone-notes {
     pointer-events: auto;
@@ -3024,7 +3057,12 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 4p
   background: rgba(27, 23, 18, 0.62); padding: 18px;
 }
 .poster-preview img { max-width: min(960px, 100%); max-height: calc(100dvh - 80px); border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,0.35); }
-.poster-preview button { position: absolute; top: 16px; right: 16px; }
+.poster-preview-frame { position: relative; display: grid; place-items: center; }
+.poster-preview button {
+  position: absolute; top: 10px; right: 10px; z-index: 1;
+  border: 0; border-radius: 999px; padding: 8px 14px;
+  background: #1b1712; color: #fff; font-weight: 800;
+}
 .book-showcase {
   min-height: 220px;
   padding: 16px;

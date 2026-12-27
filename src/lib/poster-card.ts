@@ -2,6 +2,16 @@ import type { CustomMapPayload, MapMode } from "@/lib/custom-maps";
 import stateStats from "@/lib/state-stats.json";
 
 const STATE_CODES = ["AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY"];
+const LABEL_NUDGE: Record<string, [number, number]> = {
+  VT: [-10, -12],
+  NH: [12, -8],
+  MA: [22, 2],
+  CT: [2, 12],
+  RI: [16, 12],
+  NJ: [12, 2],
+  DE: [14, 0],
+  MD: [10, 8],
+};
 
 type Ring = number[][];
 
@@ -174,10 +184,11 @@ export async function renderPosterCard(options: {
       if (!labelPoints.length) continue;
       const cx = labelPoints.reduce((sum, point) => sum + point[0], 0) / labelPoints.length;
       const cy = labelPoints.reduce((sum, point) => sum + point[1], 0) / labelPoints.length;
+      const nudge = LABEL_NUDGE[code] ?? [0, 0];
       ctx.fillStyle = luminance(fill) < 150 ? "#ffffff" : "#1b1712";
-      ctx.font = "700 16px Palatino, serif";
+      ctx.font = LABEL_NUDGE[code] ? "700 12px Palatino, serif" : "700 16px Palatino, serif";
       ctx.textAlign = "center";
-      ctx.fillText(code, cx, cy + 5);
+      ctx.fillText(code, cx + nudge[0], cy + 5 + nudge[1]);
     }
   }
 
@@ -258,7 +269,11 @@ export async function exportPosterCard(options: {
     close.type = "button";
     close.textContent = "Close";
     close.onclick = () => dialog.remove();
-    dialog.append(close, image);
+    const frame = document.createElement("div");
+    frame.className = "poster-preview-frame";
+    frame.append(close, image);
+    dialog.append(frame);
+    dialog.onclick = (event) => { if (event.target === dialog) dialog.remove(); };
     document.body.append(dialog);
     return;
   }

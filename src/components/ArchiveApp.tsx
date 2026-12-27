@@ -194,10 +194,13 @@ export function ArchiveApp() {
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [songPhoneView, setSongPhoneView] = useState<{ open: boolean; zone: "video" | "map" }>({ open: false, zone: "video" });
   const onPhoneSongView = useCallback((state: { open: boolean; zone: "video" | "map"; target: { lat: number; lng: number } | null }) => {
-    setSongPhoneView({ open: state.open, zone: state.zone });
+    setSongPhoneView((current) => current.open === state.open && current.zone === state.zone ? current : { open: state.open, zone: state.zone });
     if (state.open && state.zone === "map" && state.target) {
       setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
     }
+  }, []);
+  const onPhoneMovieView = useCallback((state: { open: boolean; zone: "video" | "map" }) => {
+    setSongPhoneView((current) => current.open === state.open && current.zone === state.zone ? current : state);
   }, []);
   const songPlayerRef = useRef<SongPlayerHandle | null>(null);
   const urlReady = useRef(false);
@@ -329,6 +332,8 @@ export function ArchiveApp() {
   const [songPins, setSongPins] = useState<RelatedPlace[]>([]);
   const [songMapCaption, setSongMapCaption] = useState("");
   const [atlasPins, setAtlasPins] = useState<import("@/lib/music-atlas").AtlasPin[]>([]);
+  const atlasPinsRef = useRef(atlasPins);
+  atlasPinsRef.current = atlasPins;
   const [artistPopupId, setArtistPopupId] = useState<string | null>(null);
   const [artistFilterId, setArtistFilterId] = useState<string | null>(null);
   const [playAtlasId, setPlayAtlasId] = useState<string | null>(null);
@@ -1857,11 +1862,16 @@ export function ArchiveApp() {
           phone={phone}
           onHome={() => { setListeningMapOpen(false); setSongPhoneView({ open: false, zone: "video" }); setGuideMode(null); setGuideStepsOpen(false); setGuideOpen(true); setAtlasPins([]); }}
           onMadeYouMode={setMadeYouMode}
-          onAtlasMap={(state) => { setAtlasPins(state.pins); }}
-          onPhoneMovieView={(state) => setSongPhoneView(state)}
+          onAtlasMap={(state) => { atlasPinsRef.current = state.pins; setAtlasPins(state.pins); }}
+          onPhoneMovieView={onPhoneMovieView}
           onMapBrowse={(state) => {
             setListeningMapOpen(state.open);
-            if (state.open && state.target) setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+            if (!state.open) return;
+            if (state.target) {
+              setFocus({ center: [state.target.lng, state.target.lat], zoom: 6, nonce: Date.now() });
+              return;
+            }
+            fitGuideBounds(atlasPinsRef.current.map((pin) => ({ lat: pin.lat, lon: pin.lng })), { top: 170, bottom: 90, left: 48, right: 48 }, 2.8);
           }}
         />
       )}

@@ -168,7 +168,7 @@ export const ViewingRoom = memo(function ViewingRoom({
   function openMap() {
     setMapBrowse(true);
     setZone("map");
-    onMapBrowse?.({ open: true, target: selected ? { lat: selected.lat, lng: selected.lng } : null });
+    onMapBrowse?.({ open: true, target: null });
   }
   function closeMap() {
     setMapBrowse(false);
